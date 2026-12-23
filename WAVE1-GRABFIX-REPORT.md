@@ -73,3 +73,36 @@ In the PICO Emulator, physical keyboard **`F`** and physical **mouse clicks** dr
 - Fenced files untouched: `handrail_registry.gd` (since `cf80a3c`), `exterior_view.gd`, `cabin_builder.gd`, `callouts_wave1.json`, `ship_state.gd`, `crew_display.gd`, `main.gd`, `pipeline/manifest.json`.
 - Muse's untracked files untouched and unstaged: `evidence/muse-w1-up.png`, `evidence/muse-w1-verify.png`.
 - `files/verify_input.json` verified deleted from device (`run-as ... ls files/` shows only `profileInstalled`, `sdkapi_base`, `shader_cache`); clean `0.1.5-wave1-grabfix2` app running on `emulator-5554`. Local commit only (no push).
+
+---
+
+## Addendum — `0.1.6-wave1-grabstop` (version/code=8)
+
+**Request:** After grabbing a rail (or braking to a stop), releasing at rest must stay stopped (`0.00 m/s`) so the player can stand still or choose a new direction, instead of ambient drift restarting 2 seconds later. Spawn ambient drift stays active for zero-input sessions (AC 1b).
+
+**APK:** `game/build/shackleton-wave1.apk` (`79,717,333` bytes, SHA-256 `045cdc071c9c2b3551c0afc23f3e07343a2d6ea0afc65c9aa9c3fc1b389bf863`, `versionCode=8`, `versionName=0.1.6-wave1-grabstop`).
+
+**Changes (`game/scripts/zero_g_rig.gd`, `game/export_presets.cfg`):**
+- Added `_ambient_drift_suppressed := false` (reset back to `false` in `reset_to_spawn()`).
+- Set `_ambient_drift_suppressed = true` on rail/surface grab and on brake input.
+- In the free-float standstill branch, ambient drift only fires when `not _ambient_drift_suppressed`; otherwise `_ambient_stall_timer = 0.0` and `frictionless_drift = false`.
+
+**Verified on `emulator-5554`:**
+- **Test 1 — grab-stop + 5 s rest + new direction (`evidence/wave1-grabstop-verify-logcat.txt`, synthetic `evidence/wave1-grabstop-verify.json`):**
+  ```text
+  [VERIFY] MARK=GRAB_HOLD_STOP t=2.02 pos=(1.19,1.80,1.05) vel=(1.58,0.00,-1.05) speed=1.89 drift=false
+  [FLOAT] GRAB hand=right kind=rail id=rail_corridor_stbd via=xr_trigger arrested_speed=1.89 vel=0.00
+  [FLOAT] RELEASE id=rail_corridor_stbd push_speed=0.00 v=(0.000,0.000,0.000) drift=false
+  [VERIFY] MARK=AFTER_RELEASE t=3.22 pos=(1.19,1.80,1.05) vel=(0.00,0.00,0.00) speed=0.00 drift=false
+  [VERIFY] MARK=STILL_5S_LATER t=7.80 pos=(1.19,1.80,1.05) vel=(0.00,0.00,0.00) speed=0.00 drift=false
+  [VERIFY] MARK=NEW_DIRECTION_COAST t=10.50 pos=(-1.95,1.80,1.05) vel=(-1.66,0.00,0.00) speed=1.66 drift=true
+  ```
+  Zero `AMBIENT_DRIFT` lines during the 5 s post-release window (`0.00 m` drift); zero Godot `ERROR:` lines.
+- **Test 2 — clean spawn ambient drift (`evidence/wave1-grabstop-spawn-logcat.txt`, `verify_input.json` deleted):**
+  ```text
+  [FLOAT] AMBIENT_DRIFT kick=1 speed=0.22 dir=(-0.000,-0.000,-1.000)
+  [W1] t=3.0 fps=54.1 eng_fps=53 ft=18.5ms draws=236 prims=35108 pos=(0.00,1.80,1.63) vel=0.22 drift=true idle=2.9s xr=stereo
+  [W1] t=4.0 fps=56.1 eng_fps=56 ft=17.8ms draws=220 prims=33636 pos=(0.00,1.80,1.40) vel=0.22 drift=true idle=3.9s xr=stereo
+  [W1] t=5.1 fps=55.1 eng_fps=55 ft=18.1ms draws=216 prims=33312 pos=(0.00,1.80,1.18) vel=0.22 drift=true idle=4.9s xr=stereo
+  ```
+  Zero Godot `ERROR:` lines; steady FPS `54.1–56.1`. Clean `0.1.6-wave1-grabstop` left running on `emulator-5554`.

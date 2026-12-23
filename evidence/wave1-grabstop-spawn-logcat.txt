@@ -1,0 +1,23 @@
+﻿--------- beginning of main
+12-23 16:06:41.264 21767 21767 E godot   : WARNING: Property not found: 'xr/openxr/extensions/hand_tracking'.
+12-23 16:06:41.264 21767 21767 E godot   :    at: get_setting_with_override (core/config/project_settings.cpp:439)
+12-23 16:06:42.019 21767 21813 I godot   : Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+12-23 16:06:42.902 21767 21813 I godot   : OpenXR: Created instance for OpenXR 1.1.63
+12-23 16:06:42.903 21767 21813 I godot   : OpenXR: Running on OpenXR runtime:  Pico XRRuntime()   29141.0.65537
+12-23 16:06:43.192 21767 21813 I godot   : OpenGL API OpenGL ES 3.2.0 V@0772.0 (ANGLE 2.1.24130 git hash: 3254f9e8f440) - Compatibility - Using Device: Google Inc. (Qualcomm) - ANGLE Adreno (TM) 740 (Qualcomm, Vulkan 1.3.0 (AMD Radeon(TM) Graphics (0x00001638)), Qualcomm-2.0.279)
+12-23 16:06:43.233 21767 21813 I godot   : 
+12-23 16:06:45.108 21767 21813 I godot   : [EXTERIOR] Loaded real NASA LOLA DEM res://data/shackleton_dem.bin (97x97, 16000->1600 m scaled, elev -2853..1777 m)
+12-23 16:06:45.283 21767 21813 I godot   : [EXTERIOR] Loaded real NASA GIBS Earth texture res://textures/earth_viirs_recent.jpg (disk ~2.1 deg at 1463m, elev +5.1 deg)
+12-23 16:06:45.722 21767 21813 I godot   : [COMPUTER] Loaded 4 callouts from res://data/callouts_wave1.json (mode=local_scripted)
+12-23 16:06:45.734 21767 21813 I godot   : [W1] OpenXR initialised; viewport.use_xr = true (stereo)
+12-23 16:06:45.734 21767 21813 I godot   : [W1] Shackleton 2030 ready | rails=20 displays=3 xr=yes
+12-23 16:06:45.741 21767 21813 I godot   : [W1] OpenXR session begun
+12-23 16:06:45.956 21767 21813 I godot   : [FLOAT] Recentered spawn (hmd_local=(-10.64,1.90,20.61) hmd_yaw=0.0 deg) -> head=(0.00,1.80,1.85)
+12-23 16:06:47.301 21767 21813 I godot   : [W1] t=1.0 fps=33.9 eng_fps=19 ft=29.5ms draws=248 prims=35252 pos=(0.00,1.80,1.85) vel=0.00 drift=false idle=0.9s xr=stereo
+12-23 16:06:47.517 21767 21813 I godot   : [COMPUTER] FIRE id=w1_spawn trigger=on_first_spawn display=disp_mid_port dist=2.65m (disp_mid_port=2.65m, disp_win_stbd=5.07m, disp_aft_hatch=2.83m) caption="WELCOME ABOARD. GRAB A RAIL AND PUSH OFF — I'VE GOT THE SHIP." line="Welcome aboard. Grab a rail and push off — I've got the ship."
+12-23 16:06:47.764 21767 21813 I godot   : [COMPUTER] VOICE wav=res://audio/placeholders/w1_spawn.wav
+12-23 16:06:48.322 21767 21813 I godot   : [W1] t=2.0 fps=41.4 eng_fps=42 ft=24.2ms draws=248 prims=35252 pos=(0.00,1.80,1.85) vel=0.00 drift=false idle=1.9s xr=stereo
+12-23 16:06:48.376 21767 21813 I godot   : [FLOAT] AMBIENT_DRIFT kick=1 speed=0.22 dir=(-0.000,-0.000,-1.000)
+12-23 16:06:49.340 21767 21813 I godot   : [W1] t=3.0 fps=54.1 eng_fps=53 ft=18.5ms draws=236 prims=35108 pos=(0.00,1.80,1.63) vel=0.22 drift=true idle=2.9s xr=stereo
+12-23 16:06:50.358 21767 21813 I godot   : [W1] t=4.0 fps=56.1 eng_fps=56 ft=17.8ms draws=220 prims=33636 pos=(0.00,1.80,1.40) vel=0.22 drift=true idle=3.9s xr=stereo
+12-23 16:06:51.374 21767 21813 I godot   : [W1] t=5.1 fps=55.1 eng_fps=55 ft=18.1ms draws=216 prims=33312 pos=(0.00,1.80,1.18) vel=0.22 drift=true idle=4.9s xr=stereo

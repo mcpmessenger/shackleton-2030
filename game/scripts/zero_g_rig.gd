@@ -92,6 +92,7 @@ var _virtual_right_offset := Vector3.ZERO
 var _wall_hit_log_cooldown: float = 0.0
 var _ambient_stall_timer: float = 0.0
 var _ambient_kick_count: int = 0
+var _ambient_drift_suppressed := false
 var _reset_cooldown: float = 0.0
 var _clock: float = 0.0
 
@@ -206,6 +207,7 @@ func reset_to_spawn(reason: String = "manual") -> void:
 	velocity = Vector3.ZERO
 	frictionless_drift = false
 	_ambient_stall_timer = 0.0
+	_ambient_drift_suppressed = false
 	_reset_cooldown = 0.45
 	_key_tap_timers[KEY_R] = 0.0
 	_key_tap_timers[KEY_F] = 0.0
@@ -1006,6 +1008,7 @@ func _step_locomotion(delta: float, inp: Dictionary) -> void:
 			velocity = Vector3.ZERO
 			frictionless_drift = false
 			_ambient_stall_timer = 0.0
+			_ambient_drift_suppressed = true
 			active_rail_label = str(q["label"]).to_upper()
 			if ctrl.get_is_active():
 				ctrl.trigger_haptic_pulse(&"haptic", 120.0, 0.55, 0.08, 0.0)
@@ -1092,6 +1095,7 @@ func _step_locomotion(delta: float, inp: Dictionary) -> void:
 		if brake:
 			velocity = velocity.move_toward(Vector3.ZERO, BRAKE_DECEL * delta)
 			_ambient_stall_timer = 0.0
+			_ambient_drift_suppressed = true
 			if velocity.length() < 0.02:
 				velocity = Vector3.ZERO
 				frictionless_drift = false
@@ -1109,12 +1113,15 @@ func _step_locomotion(delta: float, inp: Dictionary) -> void:
 			if velocity.length() >= AMBIENT_MIN_SPEED:
 				frictionless_drift = true
 				_ambient_stall_timer = 0.0
-			else:
+			elif not _ambient_drift_suppressed:
 				_ambient_stall_timer += delta
 				if _ambient_stall_timer >= AMBIENT_STALL_SEC:
 					_ambient_stall_timer = 0.0
 					velocity = _compute_ambient_drift_velocity()
 					frictionless_drift = true
+			else:
+				_ambient_stall_timer = 0.0
+				frictionless_drift = false
 
 		origin.position += velocity * delta
 
