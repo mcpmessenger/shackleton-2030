@@ -1,6 +1,5 @@
-# Shackleton 2030 - Wave 1 Vertical Slice.
-# Wires: ShipState, HandrailRegistry, CabinBuilder, ExteriorView, 3x CrewDisplay,
-# ZeroGRig (OpenXR + fallback), and ShipComputer (data-driven scripted callouts).
+# Shackleton 2030 — Wave 2 Mission Director.
+# Persistent OpenXR runtime + Mission Select + Orbital Beats 1-5 + untouched Wave 1 HLS Cabin + §A6B ShipComputer.
 extends Node3D
 
 const SPAWN_CALLOUT_DELAY := 1.2
@@ -14,12 +13,29 @@ const SPAWN_CONTROLS_HINT := "WASD drift · hold LMB/RMB to grab rails · Space 
 var xr_interface: XRInterface
 var xr_active := false
 
+# Persistent OpenXR origin used by Mission Select & Beats 1-5 (hidden while in Wave 1 Cabin)
+var menu_origin: XROrigin3D
+var menu_cam: XRCamera3D
+var menu_right: XRController3D
+var menu_laser: MeshInstance3D
+
+var active_mode := "mission_select"
+var full_run := false
+var active_scene: Node3D
+var _mode_elapsed: float = 0.0
+var _menu_recentered := false
+var _menu_recenter_frames := 0
+var _prev_menu_click := false
+
+# Wave 1 Cabin container & references (untouched Wave 1 scripts!)
+var cabin_root: Node3D
 var ship_state: ShipState
 var handrail_registry: HandrailRegistry
 var cabin: CabinBuilder
 var exterior: ExteriorView
 var rig: ZeroGRig
 var computer: ShipComputer
+var comms_ui: ShipComputerUI
 var displays: Array[CrewDisplay] = []
 
 var _elapsed: float = 0.0
@@ -30,98 +46,77 @@ var _frames_in_window: int = 0
 var _frame_total: int = 0
 var _last_head_pos: Vector3 = Vector3.ZERO
 var _controls_hint_cleared := false
+var _lmb_down := false
+var _ptr_pos := Vector2.ZERO
+var _has_ptr := false
+var _menu_yaw_override: float = 0.0
+
+# Opt-in verification overrides from user://verify_input.json (disabled when absent)
+var _verify_cfg: Dictionary = {}
+var _verify_probes: Array = []
+var _verify_fired_probes: Dictionary = {}
+var _force_offline := false
+var _relay_override := ""
 
 
 func _ready() -> void:
-	ship_state = ShipState.new()
-	ship_state.name = "ShipState"
-	add_child(ship_state)
-
-	handrail_registry = HandrailRegistry.new()
-	handrail_registry.name = "HandrailRegistry"
-	add_child(handrail_registry)
-
-	exterior = ExteriorView.new()
-	exterior.name = "ExteriorView"
-	add_child(exterior)
-	exterior.build()
-
-	cabin = CabinBuilder.new()
-	cabin.name = "CabinBuilder"
-	add_child(cabin)
-	cabin.build(handrail_registry)
-
-	_build_displays()
-
-	var all_colliders: Array[Dictionary] = cabin.fixture_colliders.duplicate()
-	for d in displays:
-		all_colliders.append(d.get_wall_collider_dict())
-
-	rig = ZeroGRig.new()
-	rig.name = "ZeroGRig"
-	add_child(rig)
-	rig.build(handrail_registry, all_colliders)
-	rig.set_displays(displays)
-	rig.rail_grabbed.connect(_on_rail_grabbed)
-	rig.player_input_activity.connect(_on_player_activity)
-
-	computer = ShipComputer.new()
-	computer.name = "ShipComputer"
-	add_child(computer)
-	computer.setup(ship_state, displays, rig.camera)
-
+	_load_verify_cfg()
+	_build_menu_rig()
 	_start_xr()
-	rig.set_desktop_fallback(not (xr_active and get_viewport().use_xr))
-	_last_head_pos = rig.camera.position
 
-	# Initial immediate draw so crew displays are populated from frame 1 with controls hint
-	for d in displays:
-		d.set_controls_hint(SPAWN_CONTROLS_HINT)
-	_refresh_displays()
-	print("[W1] Shackleton 2030 ready | rails=%d displays=%d xr=%s" % [
-		handrail_registry.get_rail_count(),
-		displays.size(),
-		"yes" if xr_active else "no",
-	])
+	var start_m := str(_verify_cfg.get("start_mode", "mission_select"))
+	if start_m == "full":
+		_enter_mode("beat1", true)
+	else:
+		_enter_mode(start_m, false)
 
 
-func _build_displays() -> void:
-	# Three displays in the SpaceX UI language (near-black, thin white lines, one muted blue):
-	# 1. Mid-port stanchion panel visible at spawn and nearest display on spawn
-	# 2. Flanking port window panel
-	# 3. Flanking starboard window panel (nearest when looking out at Earth/Moon on the right)
-	var specs := [
-		{
-			"id": "disp_mid_port",
-			"role": "CABIN OPS",
-			"pos": Vector3(-1.12, 1.82, -0.55),
-			"look_at": Vector3(0.0, 1.82, 1.85),
-			"size": Vector2(0.96, 0.60),
-		},
-		{
-			"id": "disp_win_stbd",
-			"role": "GUIDANCE",
-			"pos": Vector3(2.12, 1.82, -2.75),
-			"look_at": Vector3(0.0, 1.82, -1.00),
-			"size": Vector2(1.02, 0.64),
-		},
-		{
-			"id": "disp_aft_hatch",
-			"role": "SYSTEMS",
-			"pos": Vector3(2.65, 1.85, 2.85),
-			"look_at": Vector3(0.0, 1.85, 0.50),
-			"size": Vector2(0.96, 0.60),
-		},
-	]
-	for sp in specs:
-		var d := CrewDisplay.new()
-		add_child(d)
-		d.build(sp["id"], sp["role"], sp["size"])
-		d.global_position = sp["pos"]
-		# Display screen faces local +Z; look_at aligns -Z toward target, so rotate 180 deg Y.
-		d.look_at(sp["look_at"], Vector3.UP)
-		d.rotate_object_local(Vector3.UP, PI)
-		displays.append(d)
+func _load_verify_cfg() -> void:
+	const VERIFY_PATH := "user://verify_input.json"
+	if not FileAccess.file_exists(VERIFY_PATH):
+		return
+	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(VERIFY_PATH))
+	if typeof(parsed) == TYPE_DICTIONARY:
+		_verify_cfg = parsed
+		_force_offline = bool(_verify_cfg.get("force_offline", false))
+		_relay_override = str(_verify_cfg.get("relay_base_url", ""))
+		_verify_probes = _verify_cfg.get("computer_probes", [])
+		print("[W2] Loaded verify config start_mode=%s offline=%s probes=%d" % [
+			str(_verify_cfg.get("start_mode", "mission_select")),
+			str(_force_offline),
+			_verify_probes.size(),
+		])
+
+
+func _build_menu_rig() -> void:
+	menu_origin = XROrigin3D.new()
+	menu_origin.name = "MenuXROrigin"
+	add_child(menu_origin)
+
+	menu_cam = XRCamera3D.new()
+	menu_cam.name = "MenuXRCamera"
+	menu_cam.near = 0.08
+	menu_cam.far = 3600.0
+	menu_origin.add_child(menu_cam)
+
+	menu_right = XRController3D.new()
+	menu_right.name = "menu_right_hand"
+	menu_right.tracker = &"right_hand"
+	menu_right.pose = &"aim"
+	menu_origin.add_child(menu_right)
+
+	menu_laser = MeshInstance3D.new()
+	var lm := BoxMesh.new()
+	lm.size = Vector3(0.008, 0.008, 3.2)
+	menu_laser.mesh = lm
+	var lmat := StandardMaterial3D.new()
+	lmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	lmat.albedo_color = Color(0.36, 0.72, 1.0)
+	menu_laser.material_override = lmat
+	menu_laser.position = Vector3(0.0, 0.0, -1.6)
+	menu_laser.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	menu_laser.visible = false
+	menu_right.add_child(menu_laser)
 
 
 func _start_xr() -> void:
@@ -137,11 +132,219 @@ func _start_xr() -> void:
 		if xr_interface.has_signal("session_begun"):
 			xr_interface.connect("session_begun", func():
 				print("[W1] OpenXR session begun")
+				_menu_recentered = false
+				_menu_recenter_frames = 0
 				if rig:
 					rig.on_xr_session_begun()
 			)
 	else:
 		print("[W1] OpenXR not available - desktop fallback (mono)")
+
+
+func _clear_active() -> void:
+	if active_scene and is_instance_valid(active_scene):
+		active_scene.queue_free()
+		active_scene = null
+	if cabin_root and is_instance_valid(cabin_root):
+		cabin_root.queue_free()
+		cabin_root = null
+	rig = null
+	cabin = null
+	exterior = null
+	ship_state = null
+	handrail_registry = null
+	computer = null
+	comms_ui = null
+	displays.clear()
+
+
+func _align_menu_camera(anchor: Vector3, look_tgt: Vector3) -> void:
+	var tgt_dir := look_tgt - anchor
+	var tgt_yaw := 0.0
+	if Vector2(tgt_dir.x, tgt_dir.z).length_squared() > 0.001:
+		tgt_yaw = atan2(-tgt_dir.x, -tgt_dir.z)
+	var hmd_fwd := -menu_cam.basis.z
+	var hmd_yaw := 0.0
+	if Vector2(hmd_fwd.x, hmd_fwd.z).length_squared() > 0.001:
+		hmd_yaw = atan2(-hmd_fwd.x, -hmd_fwd.z)
+	menu_origin.rotation = Vector3(0.0, tgt_yaw - hmd_yaw, 0.0)
+	menu_origin.position = anchor - (menu_origin.basis * menu_cam.position)
+	_menu_yaw_override = tgt_yaw
+
+
+func _enter_mode(mode: String, is_full_run: bool, from_beat5: bool = false) -> void:
+	_clear_active()
+	active_mode = mode
+	full_run = is_full_run
+	_mode_elapsed = 0.0
+	_elapsed = 0.0
+	_idle_seconds = 0.0
+	_perf_timer = 0.0
+	_frames_in_window = 0
+	_controls_hint_cleared = false
+	_verify_fired_probes.clear()
+	print("[W2] ENTER_MODE mode=%s full_run=%s" % [mode, str(full_run)])
+
+	if mode == "cabin":
+		menu_origin.visible = false
+		menu_cam.current = false
+		if menu_origin.get_parent():
+			remove_child(menu_origin)
+		_enter_cabin(from_beat5)
+		return
+
+	if not menu_origin.get_parent():
+		add_child(menu_origin)
+	menu_origin.visible = true
+	menu_cam.current = true
+	_menu_recentered = false
+	_menu_recenter_frames = 0
+
+	if mode == "mission_select":
+		var ms := MissionSelectScene.new()
+		add_child(ms)
+		ms.build("LOCAL MODE" if _force_offline else "OPENAI/GPT-4.1-MINI READY")
+		ms.beat_selected.connect(func(mid: String, fr: bool): _enter_mode(mid, fr))
+		active_scene = ms
+		_align_menu_camera(ms.camera_anchor, ms.camera_look_at)
+	elif mode == "beat1":
+		var b1 := Beat1Launch.new()
+		add_child(b1)
+		b1.build()
+		b1.next_requested.connect(func(): _enter_mode("beat2", full_run))
+		b1.menu_requested.connect(func(): _enter_mode("mission_select", false))
+		b1.beat_completed.connect(func(_id): if full_run: _enter_mode("beat2", true))
+		active_scene = b1
+		_align_menu_camera(b1.camera_anchor, b1.camera_look_at)
+	elif mode == "beat2":
+		var b2 := Beat2LeoTopoff.new()
+		add_child(b2)
+		b2.build()
+		b2.next_requested.connect(func(): _enter_mode("beat3", full_run))
+		b2.menu_requested.connect(func(): _enter_mode("mission_select", false))
+		b2.beat_completed.connect(func(_id): if full_run: _enter_mode("beat3", true))
+		active_scene = b2
+		_align_menu_camera(b2.camera_anchor, b2.camera_look_at)
+	elif mode == "beat3":
+		var b3 := Beat3HeoTopoff.new()
+		add_child(b3)
+		b3.build()
+		b3.next_requested.connect(func(): _enter_mode("beat4", full_run))
+		b3.menu_requested.connect(func(): _enter_mode("mission_select", false))
+		b3.beat_completed.connect(func(_id): if full_run: _enter_mode("beat4", true))
+		active_scene = b3
+		_align_menu_camera(b3.camera_anchor, b3.camera_look_at)
+	elif mode == "beat4":
+		var b4 := Beat4Orion.new()
+		add_child(b4)
+		b4.build()
+		b4.next_requested.connect(func(): _enter_mode("beat5", full_run))
+		b4.menu_requested.connect(func(): _enter_mode("mission_select", false))
+		b4.beat_completed.connect(func(_id): if full_run: _enter_mode("beat5", true))
+		active_scene = b4
+		_align_menu_camera(b4.camera_anchor, b4.camera_look_at)
+	elif mode == "beat5":
+		var b5 := Beat5TliTransfer.new()
+		add_child(b5)
+		b5.build()
+		b5.handoff_to_cabin.connect(func(): _enter_mode("cabin", full_run, true))
+		b5.menu_requested.connect(func(): _enter_mode("mission_select", false))
+		active_scene = b5
+		_align_menu_camera(b5.camera_anchor, b5.camera_look_at)
+
+
+func _enter_cabin(from_beat5: bool) -> void:
+	cabin_root = Node3D.new()
+	cabin_root.name = "Wave1CabinRoot"
+	add_child(cabin_root)
+
+	ship_state = ShipState.new()
+	ship_state.name = "ShipState"
+	cabin_root.add_child(ship_state)
+
+	handrail_registry = HandrailRegistry.new()
+	handrail_registry.name = "HandrailRegistry"
+	cabin_root.add_child(handrail_registry)
+
+	exterior = ExteriorView.new()
+	exterior.name = "ExteriorView"
+	cabin_root.add_child(exterior)
+	exterior.build()
+
+	cabin = CabinBuilder.new()
+	cabin.name = "CabinBuilder"
+	cabin_root.add_child(cabin)
+	cabin.build(handrail_registry)
+
+	_build_displays()
+
+	var all_colliders: Array[Dictionary] = cabin.fixture_colliders.duplicate()
+	for d in displays:
+		all_colliders.append(d.get_wall_collider_dict())
+
+	rig = ZeroGRig.new()
+	rig.name = "ZeroGRig"
+	cabin_root.add_child(rig)
+	rig.build(handrail_registry, all_colliders)
+	rig.set_displays(displays)
+	rig.rail_grabbed.connect(_on_rail_grabbed)
+	rig.player_input_activity.connect(_on_player_activity)
+	rig.set_desktop_fallback(not (xr_active and get_viewport().use_xr))
+	if xr_active:
+		rig.on_xr_session_begun()
+	_last_head_pos = rig.camera.position
+
+	computer = ShipComputer.new()
+	computer.name = "ShipComputer"
+	cabin_root.add_child(computer)
+	computer.force_offline = _force_offline
+	if not _relay_override.is_empty():
+		computer.relay_base_url = _relay_override
+	computer.setup(ship_state, displays, rig.camera)
+	computer.probe_connectivity()
+
+	if not bool(_verify_cfg.get("no_comms_ui", false)):
+		comms_ui = ShipComputerUI.new()
+		cabin_root.add_child(comms_ui)
+		comms_ui.build(computer, ship_state)
+		comms_ui.menu_requested.connect(func(): _enter_mode("mission_select", false))
+
+	for d in displays:
+		d.set_controls_hint(SPAWN_CONTROLS_HINT)
+	_refresh_displays()
+
+	if from_beat5:
+		# Wave 2 Beat 5 closing arrival callout pointing directly at Wave 3 descent
+		computer.speak_line(
+			"w2_b5_arrival",
+			"on_beat5_arrival",
+			"Transfer complete. Welcome aboard the HLS. Shackleton crater is beneath us — powered descent is next.",
+			"TRANSFER COMPLETE · SHACKLETON BENEATH US · DESCENT IS NEXT",
+			"res://audio/wave2/hls_b5_arrival.wav",
+			6.8
+		)
+
+	print("[W1] Shackleton 2030 ready | rails=%d displays=%d xr=%s" % [
+		handrail_registry.get_rail_count(),
+		displays.size(),
+		"yes" if xr_active else "no",
+	])
+
+
+func _build_displays() -> void:
+	var specs := [
+		{"id": "disp_mid_port", "role": "CABIN OPS", "pos": Vector3(-1.12, 1.82, -0.55), "look_at": Vector3(0.0, 1.82, 1.85), "size": Vector2(0.96, 0.60)},
+		{"id": "disp_win_stbd", "role": "GUIDANCE", "pos": Vector3(2.12, 1.82, -2.75), "look_at": Vector3(0.0, 1.82, -1.00), "size": Vector2(1.02, 0.64)},
+		{"id": "disp_aft_hatch", "role": "SYSTEMS", "pos": Vector3(2.65, 1.85, 2.85), "look_at": Vector3(0.0, 1.85, 0.50), "size": Vector2(0.96, 0.60)},
+	]
+	for sp in specs:
+		var d := CrewDisplay.new()
+		cabin_root.add_child(d)
+		d.build(sp["id"], sp["role"], sp["size"])
+		d.global_position = sp["pos"]
+		d.look_at(sp["look_at"], Vector3.UP)
+		d.rotate_object_local(Vector3.UP, PI)
+		displays.append(d)
 
 
 func _on_rail_grabbed(_id: String, _kind: String) -> void:
@@ -151,7 +354,8 @@ func _on_rail_grabbed(_id: String, _kind: String) -> void:
 		for d in displays:
 			d.set_controls_hint("")
 		print("[W1] Controls hint cleared permanently after first grab")
-	computer.trigger_event("on_first_grab")
+	if computer:
+		computer.trigger_event("on_first_grab")
 
 
 func _on_player_activity() -> void:
@@ -159,20 +363,104 @@ func _on_player_activity() -> void:
 
 
 func _refresh_displays() -> void:
+	if not ship_state or not rig:
+		return
 	var tel := ship_state.get_telemetry_dict()
 	var stat := rig.get_status_summary()
 	for d in displays:
 		d.update_state(tel, stat)
 
 
+func _input(event: InputEvent) -> void:
+	if event is InputEventMouseButton:
+		var mb := event as InputEventMouseButton
+		if mb.button_index == MOUSE_BUTTON_LEFT:
+			_lmb_down = mb.pressed
+			_ptr_pos = mb.position
+			_has_ptr = true
+	elif event is InputEventMouseMotion:
+		_ptr_pos = (event as InputEventMouseMotion).position
+		_has_ptr = true
+	elif event is InputEventKey and (event as InputEventKey).pressed and not (event as InputEventKey).echo:
+		var kc := (event as InputEventKey).keycode
+		if kc == KEY_M and active_mode != "mission_select":
+			_enter_mode("mission_select", false)
+		elif active_mode == "mission_select":
+			if kc == KEY_0: _enter_mode("beat1", true)
+			elif kc == KEY_1: _enter_mode("beat1", false)
+			elif kc == KEY_2: _enter_mode("beat2", false)
+			elif kc == KEY_3: _enter_mode("beat3", false)
+			elif kc == KEY_4: _enter_mode("beat4", false)
+			elif kc == KEY_5: _enter_mode("beat5", false)
+			elif kc == KEY_6: _enter_mode("cabin", false)
+
+
+func _process_menu_interaction() -> void:
+	var panel: BeatPanel = active_scene.get("panel") if active_scene else null
+	if panel == null:
+		return
+	var r_active := menu_right.get_is_active()
+	menu_laser.visible = r_active
+	var ray_orig := menu_cam.global_position
+	var ray_dir := -menu_cam.global_basis.z
+	if r_active:
+		ray_orig = menu_right.global_position
+		ray_dir = -menu_right.global_basis.z
+	elif _has_ptr:
+		var vp_sz := get_viewport().get_visible_rect().size
+		var win_sz := Vector2(DisplayServer.window_get_size())
+		var pos := _ptr_pos
+		if win_sz.x > 1.0 and win_sz.y > 1.0:
+			pos = Vector2(_ptr_pos.x / win_sz.x * vp_sz.x, _ptr_pos.y / win_sz.y * vp_sz.y)
+		var nx := (pos.x / maxf(vp_sz.x, 1.0)) * 2.0 - 1.0
+		var ny := 1.0 - (pos.y / maxf(vp_sz.y, 1.0)) * 2.0
+		var half_h := tan(deg_to_rad(menu_cam.fov) * 0.5)
+		var local_d := Vector3(nx * half_h * (vp_sz.x / maxf(vp_sz.y, 1.0)), ny * half_h, -1.0).normalized()
+		ray_dir = (menu_cam.global_basis * local_d).normalized()
+
+	var pressed := _lmb_down or (r_active and (menu_right.is_button_pressed(&"trigger_click") or menu_right.get_float(&"trigger") > 0.45))
+	for joy in Input.get_connected_joypads():
+		if Input.is_joy_button_pressed(joy, JOY_BUTTON_A):
+			pressed = true
+
+	var hit := panel.raycast_uv(ray_orig, ray_dir, 12.0)
+	if bool(hit.get("hit", false)):
+		panel.update_hover(hit["uv"])
+		if pressed and not _prev_menu_click:
+			panel.handle_tap(hit["uv"])
+	else:
+		panel.clear_hover()
+	_prev_menu_click = pressed
+
+
 func _process(delta: float) -> void:
 	_elapsed += delta
+	_mode_elapsed += delta
 	_frame_total += 1
 	_frames_in_window += 1
-	_display_timer += delta
 	_perf_timer += delta
 
-	# Track local HMD motion so passive ambient drift does not reset the 60s idle timer
+	if active_mode != "cabin":
+		if xr_active and not _menu_recentered and active_scene:
+			_menu_recenter_frames += 1
+			if _menu_recenter_frames >= 6:
+				_align_menu_camera(active_scene.camera_anchor, active_scene.camera_look_at)
+				_menu_recentered = true
+		_process_menu_interaction()
+		if _perf_timer >= PERF_LOG_SEC:
+			var fps := float(_frames_in_window) / _perf_timer
+			var draws := int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
+			var prims := int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))
+			print("[W2] beat=%s t=%.1f fps=%.1f eng_fps=%d ft=%.1fms draws=%d prims=%d xr=%s" % [
+				active_mode, _mode_elapsed, fps, Engine.get_frames_per_second(), 1000.0 / maxf(fps, 0.1),
+				draws, prims, "stereo" if (xr_active and get_viewport().use_xr) else "mono"
+			])
+			_frames_in_window = 0
+			_perf_timer = 0.0
+		return
+
+	# --- Wave 1 HLS Cabin loop (identical behavior + §A6B Comms panel + verify probes) ---
+	_display_timer += delta
 	var head_pos := rig.get_head_position()
 	var local_head_pos := rig.camera.position
 	if local_head_pos.distance_to(_last_head_pos) > 0.04:
@@ -181,49 +469,43 @@ func _process(delta: float) -> void:
 	else:
 		_idle_seconds += delta
 
-	# Wave 1 scripted callout triggers (PRD §A6B + directive work item 4)
-	if _elapsed >= SPAWN_CALLOUT_DELAY and not computer.has_fired("on_first_spawn"):
-		computer.trigger_event("on_first_spawn")
+	if comms_ui:
+		var r_down := _lmb_down or (rig.right_ctrl.get_is_active() and rig.right_ctrl.is_button_pressed(&"trigger_click"))
+		comms_ui.check_ray_tap(rig.camera.global_position, -rig.camera.global_basis.z, r_down)
 
-	var dist_to_window := head_pos.distance_to(cabin.window_center_world)
-	if (head_pos.z < WINDOW_TRIGGER_Z or dist_to_window < WINDOW_TRIGGER_DIST) and not computer.has_fired("on_first_window_approach"):
-		computer.trigger_event("on_first_window_approach")
+	# Opt-in automated Ship's Computer probes (only active when verify_input.json provides them)
+	for i in range(_verify_probes.size()):
+		if _verify_fired_probes.has(i):
+			continue
+		var pr: Dictionary = _verify_probes[i]
+		if _mode_elapsed >= float(pr.get("t", 999.0)):
+			_verify_fired_probes[i] = true
+			computer.ask_question(str(pr.get("question", "")), str(pr.get("via", "probe")))
 
-	if _idle_seconds >= IDLE_TRIGGER_SEC and not computer.has_fired("on_idle_60s"):
-		computer.trigger_event("on_idle_60s")
+	# Wave 1 scripted callouts (skip spawn callout only if arriving via Beat 5? Keep spawn callout harmless or gated by _verify_probes)
+	if _verify_probes.is_empty():
+		if _elapsed >= SPAWN_CALLOUT_DELAY and not computer.has_fired("on_first_spawn"):
+			computer.trigger_event("on_first_spawn")
+		var dist_to_window := head_pos.distance_to(cabin.window_center_world)
+		if (head_pos.z < WINDOW_TRIGGER_Z or dist_to_window < WINDOW_TRIGGER_DIST) and not computer.has_fired("on_first_window_approach"):
+			computer.trigger_event("on_first_window_approach")
+		if _idle_seconds >= IDLE_TRIGGER_SEC and not computer.has_fired("on_idle_60s"):
+			computer.trigger_event("on_idle_60s")
 
-	# Refresh crew displays at 4 Hz (keeps GLES3 GPU upload overhead negligible)
 	if _display_timer >= DISPLAY_REFRESH_SEC:
 		_display_timer = 0.0
 		_refresh_displays()
 
-	# 1 Hz structured telemetry & performance log for emulator verification
 	if _perf_timer >= PERF_LOG_SEC:
 		var measured_fps := float(_frames_in_window) / _perf_timer
 		var ft_ms := 1000.0 / maxf(measured_fps, 0.1)
 		var draws := int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
 		var prims := int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))
 		print("[W1] t=%.1f fps=%.1f eng_fps=%d ft=%.1fms draws=%d prims=%d pos=(%.2f,%.2f,%.2f) vel=%.2f drift=%s idle=%.1fs xr=%s" % [
-			_elapsed,
-			measured_fps,
-			Engine.get_frames_per_second(),
-			ft_ms,
-			draws,
-			prims,
-			head_pos.x,
-			head_pos.y,
-			head_pos.z,
-			rig.velocity.length(),
-			str(rig.frictionless_drift),
-			_idle_seconds,
+			_elapsed, measured_fps, Engine.get_frames_per_second(), ft_ms, draws, prims,
+			head_pos.x, head_pos.y, head_pos.z, rig.velocity.length(),
+			str(rig.frictionless_drift), _idle_seconds,
 			"stereo" if (xr_active and get_viewport().use_xr) else "mono",
 		])
 		_frames_in_window = 0
 		_perf_timer = 0.0
-
-	# Desktop dev aid: `-- --w1-shot=<abs path>` saves a screenshot at frame 60 and quits.
-	if _frame_total == 60:
-		for a in OS.get_cmdline_user_args():
-			if a.begins_with("--w1-shot="):
-				get_viewport().get_texture().get_image().save_png(a.trim_prefix("--w1-shot="))
-				get_tree().quit()

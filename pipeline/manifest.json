@@ -396,6 +396,906 @@
           "ts": "2026-12-23T19:45:46Z"
         }
       ]
+    },
+    {
+      "id": "AST-0017",
+      "type": "model",
+      "name": "wave2_spacecraft_exteriors",
+      "work_order": "WO-W2-0001",
+      "generator": "antigravity-procedural",
+      "prompt_or_source": "Procedural exteriors: white Starship HLS (52.1 m x 9 m, no tiles/flaps/logos), Super Heavy booster (72.3 m), Depot Starship (58 m), distant Tanker, Orion CM/SM, Earth VIIRS sphere, Moon LOLA sphere, starfield",
+      "model_version": "wave2-0.2.0",
+      "params_hash": "d43efa39ac2181a2",
+      "output_sha256": "da9160ab3089820177e0c6323ad64980f7cb3acf6e04e5daa66ad9571b63e07a",
+      "style_ref": "anchors/nasa-hls-on-surface.jpg (reference-only; see ANCHORS.md)",
+      "file": "game/scripts/spacecraft_models.gd",
+      "format": "gdscript",
+      "status": "integrated",
+      "used_in": [
+        "game/main.tscn"
+      ],
+      "source_kind": "builder-procedural",
+      "license": "original",
+      "cost_usd": 0.0,
+      "seconds": 0,
+      "gate_records": [
+        {
+          "gate": "W2-BUILD",
+          "result": "integrated",
+          "evidence": "SHA-256 recorded at build time (2026-12-23T23:09:09Z)",
+          "ts": "2026-12-23T23:09:09Z"
+        }
+      ]
+    },
+    {
+      "id": "AST-0018",
+      "type": "ui",
+      "name": "wave2_beat_panel_dual_dialect",
+      "work_order": "WO-W2-0002",
+      "generator": "antigravity-procedural",
+      "prompt_or_source": "Dual-dialect interactive 3D SubViewport panel (SpaceX UI + NASA Orion UI)",
+      "model_version": "wave2-0.2.0",
+      "params_hash": "e1115e3f01d715ad",
+      "output_sha256": "12b9ce01580cb6a28e2a17ed077391e10642ae1d534097f9489a91118c7b92ef",
+      "style_ref": "anchors/nasa-hls-on-surface.jpg (reference-only; see ANCHORS.md)",
+      "file": "game/scripts/beat_panel.gd",
+      "format": "gdscript",
+      "status": "integrated",
+      "used_in": [
+        "game/main.tscn"
+      ],
+      "source_kind": "builder-procedural",
+      "license": "original",
+      "cost_usd": 0.0,
+      "seconds": 0,
+      "gate_records": [
+        {
+          "gate": "W2-BUILD",
+          "result": "integrated",
+          "evidence": "SHA-256 recorded at build time (2026-12-23T23:09:09Z)",
+          "ts": "2026-12-23T23:09:09Z"
+        }
+      ]
+    },
+    {
+      "id": "AST-0019",
+      "type": "audio",
+      "name": "wave2_mission_audio_engine",
+      "work_order": "WO-W2-0003",
+      "generator": "antigravity-procedural",
+      "prompt_or_source": "Wave 2 Mission Control audio + procedural engine rumble loop",
+      "model_version": "wave2-0.2.0",
+      "params_hash": "d2ca8f86be7391aa",
+      "output_sha256": "79a8652a8628a2799a60a3f47a792133997ac401760bb4d7ae0fc098852a37cc",
+      "style_ref": "anchors/nasa-hls-on-surface.jpg (reference-only; see ANCHORS.md)",
+      "file": "game/scripts/mission_audio.gd",
+      "format": "gdscript",
+      "status": "integrated",
+      "used_in": [
+        "game/main.tscn"
+      ],
+      "source_kind": "builder-procedural",
+      "license": "original",
+      "cost_usd": 0.0,
+      "seconds": 0,
+      "gate_records": [
+        {
+          "gate": "W2-BUILD",
+          "result": "integrated",
+          "evidence": "SHA-256 recorded at build time (2026-12-23T23:09:09Z)",
+          "ts": "2026-12-23T23:09:09Z"
+        }
+      ]
+    },
+    {
+      "id": "AST-0020",
+      "type": "ui",
+      "name": "wave2_mission_select",
+      "work_order": "WO-W2-0004",
+      "generator": "antigravity-procedural",
+      "prompt_or_source": "Mission Select room listing Beats 1-5 individually, Full Mission Run, and HLS Cabin",
+      "model_version": "wave2-0.2.0",
+      "params_hash": "7042c13e803a1c0a",
+      "output_sha256": "3dbb1488c42626ba03dde2a7c762b305b70af8c9c5db282535c125e416742f7f",
+      "style_ref": "anchors/nasa-hls-on-surface.jpg (reference-only; see ANCHORS.md)",
+      "file": "game/scripts/mission_select.gd",
+      "format": "gdscript",
+      "status": "integrated",
+      "used_in": [
+        "game/main.tscn"
+      ],
+      "source_kind": "builder-procedural",
+      "license": "original",
+      "cost_usd": 0.0,
+      "seconds": 0,
+      "gate_records": [
+        {
+          "gate": "W2-BUILD",
+          "result": "integrated",
+          "evidence": "SHA-256 recorded at build time (2026-12-23T23:09:09Z)",
+          "ts": "2026-12-23T23:09:09Z"
+        }
+      ]
+    },
+    {
+      "id": "AST-0021",
+      "type": "scene",
+      "name": "wave2_beat1_hls_launch",
+      "work_order": "WO-W2-0005",
+      "generator": "antigravity-procedural",
+      "prompt_or_source": "Beat 1 observer HLS launch liturgy (liftoff -> Max-Q -> MECO -> hot staging -> stage sep -> SECO)",
+      "model_version": "wave2-0.2.0",
+      "params_hash": "f8a1323a383394ae",
+      "output_sha256": "c9d8da3b1057e82335c0ebb19ebccce901fc7d1b1cb4b1ef7edc53d0c7fc37a7",
+      "style_ref": "anchors/nasa-hls-on-surface.jpg (reference-only; see ANCHORS.md)",
+      "file": "game/scripts/beat1_launch.gd",
+      "format": "gdscript",
+      "status": "integrated",
+      "used_in": [
+        "game/main.tscn"
+      ],
+      "source_kind": "builder-procedural",
+      "license": "original",
+      "cost_usd": 0.0,
+      "seconds": 0,
+      "gate_records": [
+        {
+          "gate": "W2-BUILD",
+          "result": "integrated",
+          "evidence": "SHA-256 recorded at build time (2026-12-23T23:09:09Z)",
+          "ts": "2026-12-23T23:09:09Z"
+        }
+      ]
+    },
+    {
+      "id": "AST-0022",
+      "type": "scene",
+      "name": "wave2_beat2_leo_topoff",
+      "work_order": "WO-W2-0006",
+      "generator": "antigravity-procedural",
+      "prompt_or_source": "Beat 2 LEO belly-to-belly Depot/HLS top-off with live dual-ship gauges",
+      "model_version": "wave2-0.2.0",
+      "params_hash": "83134cb5eb3d3310",
+      "output_sha256": "22c6e033a1235339e18898331e1bcc423b033e507f96947f3fefd70eaeee7d4e",
+      "style_ref": "anchors/nasa-hls-on-surface.jpg (reference-only; see ANCHORS.md)",
+      "file": "game/scripts/beat2_leo_topoff.gd",
+      "format": "gdscript",
+      "status": "integrated",
+      "used_in": [
+        "game/main.tscn"
+      ],
+      "source_kind": "builder-procedural",
+      "license": "original",
+      "cost_usd": 0.0,
+      "seconds": 0,
+      "gate_records": [
+        {
+          "gate": "W2-BUILD",
+          "result": "integrated",
+          "evidence": "SHA-256 recorded at build time (2026-12-23T23:09:09Z)",
+          "ts": "2026-12-23T23:09:09Z"
+        }
+      ]
+    },
+    {
+      "id": "AST-0023",
+      "type": "scene",
+      "name": "wave2_beat3_heo_topoff",
+      "work_order": "WO-W2-0007",
+      "generator": "antigravity-procedural",
+      "prompt_or_source": "Beat 3 HEO top-off (adopted study profile — MIT THERMOS, not NASA baseline)",
+      "model_version": "wave2-0.2.0",
+      "params_hash": "a5804dd67157c9a9",
+      "output_sha256": "ed1e9b9a69ef34a2f4bfb9283def92933c5ad123d6e8de3184b19be7bad6befb",
+      "style_ref": "anchors/nasa-hls-on-surface.jpg (reference-only; see ANCHORS.md)",
+      "file": "game/scripts/beat3_heo_topoff.gd",
+      "format": "gdscript",
+      "status": "integrated",
+      "used_in": [
+        "game/main.tscn"
+      ],
+      "source_kind": "builder-procedural",
+      "license": "original",
+      "cost_usd": 0.0,
+      "seconds": 0,
+      "gate_records": [
+        {
+          "gate": "W2-BUILD",
+          "result": "integrated",
+          "evidence": "SHA-256 recorded at build time (2026-12-23T23:09:09Z)",
+          "ts": "2026-12-23T23:09:09Z"
+        }
+      ]
+    },
+    {
+      "id": "AST-0024",
+      "type": "scene",
+      "name": "wave2_beat4_orion_ride",
+      "work_order": "WO-W2-0008",
+      "generator": "antigravity-procedural",
+      "prompt_or_source": "Beat 4 Orion ride: SLS launch -> SRB sep 02:12 -> MECO -> HLS reveal in window -> docking",
+      "model_version": "wave2-0.2.0",
+      "params_hash": "be792318966d3611",
+      "output_sha256": "3acbf073057da0e966dbdbe9b368c1536b3f850f8665a90b722347e489ead85f",
+      "style_ref": "anchors/nasa-hls-on-surface.jpg (reference-only; see ANCHORS.md)",
+      "file": "game/scripts/beat4_orion.gd",
+      "format": "gdscript",
+      "status": "integrated",
+      "used_in": [
+        "game/main.tscn"
+      ],
+      "source_kind": "builder-procedural",
+      "license": "original",
+      "cost_usd": 0.0,
+      "seconds": 0,
+      "gate_records": [
+        {
+          "gate": "W2-BUILD",
+          "result": "integrated",
+          "evidence": "SHA-256 recorded at build time (2026-12-23T23:09:09Z)",
+          "ts": "2026-12-23T23:09:09Z"
+        }
+      ]
+    },
+    {
+      "id": "AST-0025",
+      "type": "scene",
+      "name": "wave2_beat5_tli_transfer",
+      "work_order": "WO-W2-0009",
+      "generator": "antigravity-procedural",
+      "prompt_or_source": "Beat 5 docked TLI burn, coast, LOI, and tunnel transfer into Wave 1 HLS cabin",
+      "model_version": "wave2-0.2.0",
+      "params_hash": "8568685960655da1",
+      "output_sha256": "f634935d395aed078d0002362f829f30ffa521cdb733c7fd5cf7ae17b8ec72f2",
+      "style_ref": "anchors/nasa-hls-on-surface.jpg (reference-only; see ANCHORS.md)",
+      "file": "game/scripts/beat5_tli_transfer.gd",
+      "format": "gdscript",
+      "status": "integrated",
+      "used_in": [
+        "game/main.tscn"
+      ],
+      "source_kind": "builder-procedural",
+      "license": "original",
+      "cost_usd": 0.0,
+      "seconds": 0,
+      "gate_records": [
+        {
+          "gate": "W2-BUILD",
+          "result": "integrated",
+          "evidence": "SHA-256 recorded at build time (2026-12-23T23:09:09Z)",
+          "ts": "2026-12-23T23:09:09Z"
+        }
+      ]
+    },
+    {
+      "id": "AST-0026",
+      "type": "ui",
+      "name": "wave2_ship_computer_ui",
+      "work_order": "WO-W2-0010",
+      "generator": "antigravity-procedural",
+      "prompt_or_source": "Cabin diegetic Comms Panel for §A6B voice-first PTT (V/Y) + text fallback (T)",
+      "model_version": "wave2-0.2.0",
+      "params_hash": "dc0e32dcb4968805",
+      "output_sha256": "cdd7f5a49847d37f520915cd326b147548013627dbdc113c8e366c44d199b91b",
+      "style_ref": "anchors/nasa-hls-on-surface.jpg (reference-only; see ANCHORS.md)",
+      "file": "game/scripts/ship_computer_ui.gd",
+      "format": "gdscript",
+      "status": "integrated",
+      "used_in": [
+        "game/main.tscn"
+      ],
+      "source_kind": "builder-procedural",
+      "license": "original",
+      "cost_usd": 0.0,
+      "seconds": 0,
+      "gate_records": [
+        {
+          "gate": "W2-BUILD",
+          "result": "integrated",
+          "evidence": "SHA-256 recorded at build time (2026-12-23T23:09:09Z)",
+          "ts": "2026-12-23T23:09:09Z"
+        }
+      ]
+    },
+    {
+      "id": "AST-0027",
+      "type": "data",
+      "name": "wave2_facts_grounding_corpus",
+      "work_order": "WO-W2-0011",
+      "generator": "project-docs",
+      "prompt_or_source": "Verbatim FACTS.md grounding corpus for §A6B Ship's Computer",
+      "model_version": "wave2-0.2.0",
+      "params_hash": "f83207a1e83371b2",
+      "output_sha256": "b3359af93701ad0e3f51e01471119b9d9eaf9097ce210cdcfe583616ff9caa7a",
+      "style_ref": "anchors/nasa-hls-on-surface.jpg (reference-only; see ANCHORS.md)",
+      "file": "game/data/facts_corpus.md",
+      "format": "md",
+      "status": "integrated",
+      "used_in": [
+        "game/main.tscn"
+      ],
+      "source_kind": "reference-corpus",
+      "license": "original",
+      "cost_usd": 0.0,
+      "seconds": 0,
+      "gate_records": [
+        {
+          "gate": "W2-BUILD",
+          "result": "integrated",
+          "evidence": "SHA-256 recorded at build time (2026-12-23T23:09:09Z)",
+          "ts": "2026-12-23T23:09:09Z"
+        }
+      ]
+    },
+    {
+      "id": "AST-0028",
+      "type": "tool",
+      "name": "wave2_openrouter_relay",
+      "work_order": "WO-W2-0012",
+      "generator": "antigravity-tool",
+      "prompt_or_source": "Local host OpenRouter relay (openai/gpt-4.1-mini, env-only key, zero repo secrets)",
+      "model_version": "wave2-0.2.0",
+      "params_hash": "6b0419f3f585731b",
+      "output_sha256": "9adbdf637569296dcc78c0624f4467bbe218afba94e866ec0b44581dfcbc5ab1",
+      "style_ref": "anchors/nasa-hls-on-surface.jpg (reference-only; see ANCHORS.md)",
+      "file": "game/tools/openrouter_relay.py",
+      "format": "py",
+      "status": "integrated",
+      "used_in": [
+        "game/main.tscn"
+      ],
+      "source_kind": "original",
+      "license": "original",
+      "cost_usd": 0.0,
+      "seconds": 0,
+      "gate_records": [
+        {
+          "gate": "W2-BUILD",
+          "result": "integrated",
+          "evidence": "SHA-256 recorded at build time (2026-12-23T23:09:09Z)",
+          "ts": "2026-12-23T23:09:09Z"
+        }
+      ]
+    },
+    {
+      "id": "AST-0029",
+      "type": "audio",
+      "name": "wave2_tts_hls_b5_arrival",
+      "work_order": "WO-W2-WAV-hls_b5_arrival",
+      "generator": "windows-system-speech",
+      "prompt_or_source": "Offline Windows System.Speech TTS (Zira (HLS Computer), 22050Hz mono PCM16): hls_b5_arrival.wav",
+      "model_version": "wave2-0.2.0",
+      "params_hash": "9d1d0fef979f789f",
+      "output_sha256": "223fa222df2ef5dc82db90140c43b960a3801e0a58014071da837d5ce617c64c",
+      "style_ref": "anchors/nasa-hls-on-surface.jpg (reference-only; see ANCHORS.md)",
+      "file": "game/audio/wave2/hls_b5_arrival.wav",
+      "format": "wav",
+      "status": "integrated",
+      "used_in": [
+        "game/main.tscn"
+      ],
+      "source_kind": "placeholder",
+      "license": "original",
+      "cost_usd": 0.0,
+      "seconds": 0,
+      "gate_records": [
+        {
+          "gate": "W2-BUILD",
+          "result": "integrated",
+          "evidence": "SHA-256 recorded at build time (2026-12-23T23:09:09Z)",
+          "ts": "2026-12-23T23:09:09Z"
+        }
+      ]
+    },
+    {
+      "id": "AST-0030",
+      "type": "audio",
+      "name": "wave2_tts_hls_local_mode",
+      "work_order": "WO-W2-WAV-hls_local_mode",
+      "generator": "windows-system-speech",
+      "prompt_or_source": "Offline Windows System.Speech TTS (Zira (HLS Computer), 22050Hz mono PCM16): hls_local_mode.wav",
+      "model_version": "wave2-0.2.0",
+      "params_hash": "0eaefcedc8d9909e",
+      "output_sha256": "29ba351641349bd15d5cd395a675c554d8b3a59535237803208ac78720b840a2",
+      "style_ref": "anchors/nasa-hls-on-surface.jpg (reference-only; see ANCHORS.md)",
+      "file": "game/audio/wave2/hls_local_mode.wav",
+      "format": "wav",
+      "status": "integrated",
+      "used_in": [
+        "game/main.tscn"
+      ],
+      "source_kind": "placeholder",
+      "license": "original",
+      "cost_usd": 0.0,
+      "seconds": 0,
+      "gate_records": [
+        {
+          "gate": "W2-BUILD",
+          "result": "integrated",
+          "evidence": "SHA-256 recorded at build time (2026-12-23T23:09:09Z)",
+          "ts": "2026-12-23T23:09:09Z"
+        }
+      ]
+    },
+    {
+      "id": "AST-0031",
+      "type": "audio",
+      "name": "wave2_tts_mc_b1_hotstage",
+      "work_order": "WO-W2-WAV-mc_b1_hotstage",
+      "generator": "windows-system-speech",
+      "prompt_or_source": "Offline Windows System.Speech TTS (David (Mission Control), 22050Hz mono PCM16): mc_b1_hotstage.wav",
+      "model_version": "wave2-0.2.0",
+      "params_hash": "77ce9b9a1d15f25d",
+      "output_sha256": "2561baab1d6d29b6f48cda41976a41390c59c35713a1d5fb815e2da3e19e3e03",
+      "style_ref": "anchors/nasa-hls-on-surface.jpg (reference-only; see ANCHORS.md)",
+      "file": "game/audio/wave2/mc_b1_hotstage.wav",
+      "format": "wav",
+      "status": "integrated",
+      "used_in": [
+        "game/main.tscn"
+      ],
+      "source_kind": "placeholder",
+      "license": "original",
+      "cost_usd": 0.0,
+      "seconds": 0,
+      "gate_records": [
+        {
+          "gate": "W2-BUILD",
+          "result": "integrated",
+          "evidence": "SHA-256 recorded at build time (2026-12-23T23:09:09Z)",
+          "ts": "2026-12-23T23:09:09Z"
+        }
+      ]
+    },
+    {
+      "id": "AST-0032",
+      "type": "audio",
+      "name": "wave2_tts_mc_b1_liftoff",
+      "work_order": "WO-W2-WAV-mc_b1_liftoff",
+      "generator": "windows-system-speech",
+      "prompt_or_source": "Offline Windows System.Speech TTS (David (Mission Control), 22050Hz mono PCM16): mc_b1_liftoff.wav",
+      "model_version": "wave2-0.2.0",
+      "params_hash": "c360e50a0baa7412",
+      "output_sha256": "29f034b6fd8af139de922964ccaf8224533451ae2fb6107631c9d5f4151aaafe",
+      "style_ref": "anchors/nasa-hls-on-surface.jpg (reference-only; see ANCHORS.md)",
+      "file": "game/audio/wave2/mc_b1_liftoff.wav",
+      "format": "wav",
+      "status": "integrated",
+      "used_in": [
+        "game/main.tscn"
+      ],
+      "source_kind": "placeholder",
+      "license": "original",
+      "cost_usd": 0.0,
+      "seconds": 0,
+      "gate_records": [
+        {
+          "gate": "W2-BUILD",
+          "result": "integrated",
+          "evidence": "SHA-256 recorded at build time (2026-12-23T23:09:09Z)",
+          "ts": "2026-12-23T23:09:09Z"
+        }
+      ]
+    },
+    {
+      "id": "AST-0033",
+      "type": "audio",
+      "name": "wave2_tts_mc_b1_maxq",
+      "work_order": "WO-W2-WAV-mc_b1_maxq",
+      "generator": "windows-system-speech",
+      "prompt_or_source": "Offline Windows System.Speech TTS (David (Mission Control), 22050Hz mono PCM16): mc_b1_maxq.wav",
+      "model_version": "wave2-0.2.0",
+      "params_hash": "b103ebbe7fc4c8c5",
+      "output_sha256": "202d1050d4b2ff6be40cfe77eb5def0160caf03661d5de79c1ca8f6fc0621a55",
+      "style_ref": "anchors/nasa-hls-on-surface.jpg (reference-only; see ANCHORS.md)",
+      "file": "game/audio/wave2/mc_b1_maxq.wav",
+      "format": "wav",
+      "status": "integrated",
+      "used_in": [
+        "game/main.tscn"
+      ],
+      "source_kind": "placeholder",
+      "license": "original",
+      "cost_usd": 0.0,
+      "seconds": 0,
+      "gate_records": [
+        {
+          "gate": "W2-BUILD",
+          "result": "integrated",
+          "evidence": "SHA-256 recorded at build time (2026-12-23T23:09:09Z)",
+          "ts": "2026-12-23T23:09:09Z"
+        }
+      ]
+    },
+    {
+      "id": "AST-0034",
+      "type": "audio",
+      "name": "wave2_tts_mc_b1_seco",
+      "work_order": "WO-W2-WAV-mc_b1_seco",
+      "generator": "windows-system-speech",
+      "prompt_or_source": "Offline Windows System.Speech TTS (David (Mission Control), 22050Hz mono PCM16): mc_b1_seco.wav",
+      "model_version": "wave2-0.2.0",
+      "params_hash": "3761d7c5e97e5b47",
+      "output_sha256": "7405531f8580377add20e3a829ebb5c469838b8ed1efba35699dc32c995b6eae",
+      "style_ref": "anchors/nasa-hls-on-surface.jpg (reference-only; see ANCHORS.md)",
+      "file": "game/audio/wave2/mc_b1_seco.wav",
+      "format": "wav",
+      "status": "integrated",
+      "used_in": [
+        "game/main.tscn"
+      ],
+      "source_kind": "placeholder",
+      "license": "original",
+      "cost_usd": 0.0,
+      "seconds": 0,
+      "gate_records": [
+        {
+          "gate": "W2-BUILD",
+          "result": "integrated",
+          "evidence": "SHA-256 recorded at build time (2026-12-23T23:09:09Z)",
+          "ts": "2026-12-23T23:09:09Z"
+        }
+      ]
+    },
+    {
+      "id": "AST-0035",
+      "type": "audio",
+      "name": "wave2_tts_mc_b2_approach",
+      "work_order": "WO-W2-WAV-mc_b2_approach",
+      "generator": "windows-system-speech",
+      "prompt_or_source": "Offline Windows System.Speech TTS (David (Mission Control), 22050Hz mono PCM16): mc_b2_approach.wav",
+      "model_version": "wave2-0.2.0",
+      "params_hash": "15388333a59790d7",
+      "output_sha256": "d8139efecec63873708d7f489fa12a3d8c87aae072416ab8514617579ca0e064",
+      "style_ref": "anchors/nasa-hls-on-surface.jpg (reference-only; see ANCHORS.md)",
+      "file": "game/audio/wave2/mc_b2_approach.wav",
+      "format": "wav",
+      "status": "integrated",
+      "used_in": [
+        "game/main.tscn"
+      ],
+      "source_kind": "placeholder",
+      "license": "original",
+      "cost_usd": 0.0,
+      "seconds": 0,
+      "gate_records": [
+        {
+          "gate": "W2-BUILD",
+          "result": "integrated",
+          "evidence": "SHA-256 recorded at build time (2026-12-23T23:09:09Z)",
+          "ts": "2026-12-23T23:09:09Z"
+        }
+      ]
+    },
+    {
+      "id": "AST-0036",
+      "type": "audio",
+      "name": "wave2_tts_mc_b2_capture",
+      "work_order": "WO-W2-WAV-mc_b2_capture",
+      "generator": "windows-system-speech",
+      "prompt_or_source": "Offline Windows System.Speech TTS (David (Mission Control), 22050Hz mono PCM16): mc_b2_capture.wav",
+      "model_version": "wave2-0.2.0",
+      "params_hash": "e0de16fbbbb315c7",
+      "output_sha256": "294c2743780784367533aa7377e5f9eb0e82e2f7f311b7c686584679d0f3a04a",
+      "style_ref": "anchors/nasa-hls-on-surface.jpg (reference-only; see ANCHORS.md)",
+      "file": "game/audio/wave2/mc_b2_capture.wav",
+      "format": "wav",
+      "status": "integrated",
+      "used_in": [
+        "game/main.tscn"
+      ],
+      "source_kind": "placeholder",
+      "license": "original",
+      "cost_usd": 0.0,
+      "seconds": 0,
+      "gate_records": [
+        {
+          "gate": "W2-BUILD",
+          "result": "integrated",
+          "evidence": "SHA-256 recorded at build time (2026-12-23T23:09:09Z)",
+          "ts": "2026-12-23T23:09:09Z"
+        }
+      ]
+    },
+    {
+      "id": "AST-0037",
+      "type": "audio",
+      "name": "wave2_tts_mc_b2_undock",
+      "work_order": "WO-W2-WAV-mc_b2_undock",
+      "generator": "windows-system-speech",
+      "prompt_or_source": "Offline Windows System.Speech TTS (David (Mission Control), 22050Hz mono PCM16): mc_b2_undock.wav",
+      "model_version": "wave2-0.2.0",
+      "params_hash": "f6fcf63ee693b5d7",
+      "output_sha256": "bdb22f15b5247a66775b59acdae2db2f950520fc4f5648ca951947b529bb62d7",
+      "style_ref": "anchors/nasa-hls-on-surface.jpg (reference-only; see ANCHORS.md)",
+      "file": "game/audio/wave2/mc_b2_undock.wav",
+      "format": "wav",
+      "status": "integrated",
+      "used_in": [
+        "game/main.tscn"
+      ],
+      "source_kind": "placeholder",
+      "license": "original",
+      "cost_usd": 0.0,
+      "seconds": 0,
+      "gate_records": [
+        {
+          "gate": "W2-BUILD",
+          "result": "integrated",
+          "evidence": "SHA-256 recorded at build time (2026-12-23T23:09:09Z)",
+          "ts": "2026-12-23T23:09:09Z"
+        }
+      ]
+    },
+    {
+      "id": "AST-0038",
+      "type": "audio",
+      "name": "wave2_tts_mc_b3_heo_fill",
+      "work_order": "WO-W2-WAV-mc_b3_heo_fill",
+      "generator": "windows-system-speech",
+      "prompt_or_source": "Offline Windows System.Speech TTS (David (Mission Control), 22050Hz mono PCM16): mc_b3_heo_fill.wav",
+      "model_version": "wave2-0.2.0",
+      "params_hash": "9a1f3afeef84fc71",
+      "output_sha256": "21768b6b82245e009cceccc504c837ea44137ab191a534586959199f0e55360d",
+      "style_ref": "anchors/nasa-hls-on-surface.jpg (reference-only; see ANCHORS.md)",
+      "file": "game/audio/wave2/mc_b3_heo_fill.wav",
+      "format": "wav",
+      "status": "integrated",
+      "used_in": [
+        "game/main.tscn"
+      ],
+      "source_kind": "placeholder",
+      "license": "original",
+      "cost_usd": 0.0,
+      "seconds": 0,
+      "gate_records": [
+        {
+          "gate": "W2-BUILD",
+          "result": "integrated",
+          "evidence": "SHA-256 recorded at build time (2026-12-23T23:09:09Z)",
+          "ts": "2026-12-23T23:09:09Z"
+        }
+      ]
+    },
+    {
+      "id": "AST-0039",
+      "type": "audio",
+      "name": "wave2_tts_mc_b3_ready",
+      "work_order": "WO-W2-WAV-mc_b3_ready",
+      "generator": "windows-system-speech",
+      "prompt_or_source": "Offline Windows System.Speech TTS (David (Mission Control), 22050Hz mono PCM16): mc_b3_ready.wav",
+      "model_version": "wave2-0.2.0",
+      "params_hash": "fb4d4629814a3f27",
+      "output_sha256": "109dbf6c75bc10069163151afb07e1f15ad93dbfe89980b465464ed517f81451",
+      "style_ref": "anchors/nasa-hls-on-surface.jpg (reference-only; see ANCHORS.md)",
+      "file": "game/audio/wave2/mc_b3_ready.wav",
+      "format": "wav",
+      "status": "integrated",
+      "used_in": [
+        "game/main.tscn"
+      ],
+      "source_kind": "placeholder",
+      "license": "original",
+      "cost_usd": 0.0,
+      "seconds": 0,
+      "gate_records": [
+        {
+          "gate": "W2-BUILD",
+          "result": "integrated",
+          "evidence": "SHA-256 recorded at build time (2026-12-23T23:09:09Z)",
+          "ts": "2026-12-23T23:09:09Z"
+        }
+      ]
+    },
+    {
+      "id": "AST-0040",
+      "type": "audio",
+      "name": "wave2_tts_mc_b4_capture",
+      "work_order": "WO-W2-WAV-mc_b4_capture",
+      "generator": "windows-system-speech",
+      "prompt_or_source": "Offline Windows System.Speech TTS (David (Mission Control), 22050Hz mono PCM16): mc_b4_capture.wav",
+      "model_version": "wave2-0.2.0",
+      "params_hash": "e32a0c21a94f1f8e",
+      "output_sha256": "2da38dcbbc575dc79b44dea95c54135ff67d8e70e026aaf298eaf675e5087646",
+      "style_ref": "anchors/nasa-hls-on-surface.jpg (reference-only; see ANCHORS.md)",
+      "file": "game/audio/wave2/mc_b4_capture.wav",
+      "format": "wav",
+      "status": "integrated",
+      "used_in": [
+        "game/main.tscn"
+      ],
+      "source_kind": "placeholder",
+      "license": "original",
+      "cost_usd": 0.0,
+      "seconds": 0,
+      "gate_records": [
+        {
+          "gate": "W2-BUILD",
+          "result": "integrated",
+          "evidence": "SHA-256 recorded at build time (2026-12-23T23:09:09Z)",
+          "ts": "2026-12-23T23:09:09Z"
+        }
+      ]
+    },
+    {
+      "id": "AST-0041",
+      "type": "audio",
+      "name": "wave2_tts_mc_b4_hls_sight",
+      "work_order": "WO-W2-WAV-mc_b4_hls_sight",
+      "generator": "windows-system-speech",
+      "prompt_or_source": "Offline Windows System.Speech TTS (David (Mission Control), 22050Hz mono PCM16): mc_b4_hls_sight.wav",
+      "model_version": "wave2-0.2.0",
+      "params_hash": "695959b9a3eeab95",
+      "output_sha256": "a22b8b95e12a113cc7b133821595eb6f1bb9eb916d8fda49efe54510b2b91c76",
+      "style_ref": "anchors/nasa-hls-on-surface.jpg (reference-only; see ANCHORS.md)",
+      "file": "game/audio/wave2/mc_b4_hls_sight.wav",
+      "format": "wav",
+      "status": "integrated",
+      "used_in": [
+        "game/main.tscn"
+      ],
+      "source_kind": "placeholder",
+      "license": "original",
+      "cost_usd": 0.0,
+      "seconds": 0,
+      "gate_records": [
+        {
+          "gate": "W2-BUILD",
+          "result": "integrated",
+          "evidence": "SHA-256 recorded at build time (2026-12-23T23:09:09Z)",
+          "ts": "2026-12-23T23:09:09Z"
+        }
+      ]
+    },
+    {
+      "id": "AST-0042",
+      "type": "audio",
+      "name": "wave2_tts_mc_b4_liftoff",
+      "work_order": "WO-W2-WAV-mc_b4_liftoff",
+      "generator": "windows-system-speech",
+      "prompt_or_source": "Offline Windows System.Speech TTS (David (Mission Control), 22050Hz mono PCM16): mc_b4_liftoff.wav",
+      "model_version": "wave2-0.2.0",
+      "params_hash": "7f1040236c9ed6f0",
+      "output_sha256": "b161878b63ebc7a8a89c379ad81e2e0d91f064f9077508b6ebb535c48644f921",
+      "style_ref": "anchors/nasa-hls-on-surface.jpg (reference-only; see ANCHORS.md)",
+      "file": "game/audio/wave2/mc_b4_liftoff.wav",
+      "format": "wav",
+      "status": "integrated",
+      "used_in": [
+        "game/main.tscn"
+      ],
+      "source_kind": "placeholder",
+      "license": "original",
+      "cost_usd": 0.0,
+      "seconds": 0,
+      "gate_records": [
+        {
+          "gate": "W2-BUILD",
+          "result": "integrated",
+          "evidence": "SHA-256 recorded at build time (2026-12-23T23:09:09Z)",
+          "ts": "2026-12-23T23:09:09Z"
+        }
+      ]
+    },
+    {
+      "id": "AST-0043",
+      "type": "audio",
+      "name": "wave2_tts_mc_b4_meco",
+      "work_order": "WO-W2-WAV-mc_b4_meco",
+      "generator": "windows-system-speech",
+      "prompt_or_source": "Offline Windows System.Speech TTS (David (Mission Control), 22050Hz mono PCM16): mc_b4_meco.wav",
+      "model_version": "wave2-0.2.0",
+      "params_hash": "6fd7a52242b92d4e",
+      "output_sha256": "f336ef78e5d39a241aa42fff9ca28db47141009ba67f521ae32467ad43d3aaec",
+      "style_ref": "anchors/nasa-hls-on-surface.jpg (reference-only; see ANCHORS.md)",
+      "file": "game/audio/wave2/mc_b4_meco.wav",
+      "format": "wav",
+      "status": "integrated",
+      "used_in": [
+        "game/main.tscn"
+      ],
+      "source_kind": "placeholder",
+      "license": "original",
+      "cost_usd": 0.0,
+      "seconds": 0,
+      "gate_records": [
+        {
+          "gate": "W2-BUILD",
+          "result": "integrated",
+          "evidence": "SHA-256 recorded at build time (2026-12-23T23:09:09Z)",
+          "ts": "2026-12-23T23:09:09Z"
+        }
+      ]
+    },
+    {
+      "id": "AST-0044",
+      "type": "audio",
+      "name": "wave2_tts_mc_b4_srb_sep",
+      "work_order": "WO-W2-WAV-mc_b4_srb_sep",
+      "generator": "windows-system-speech",
+      "prompt_or_source": "Offline Windows System.Speech TTS (David (Mission Control), 22050Hz mono PCM16): mc_b4_srb_sep.wav",
+      "model_version": "wave2-0.2.0",
+      "params_hash": "653d6840bc469416",
+      "output_sha256": "2da0edb9eaadd54839b51f0a09ea962b345741f17f6e959f7f01848f13419e6d",
+      "style_ref": "anchors/nasa-hls-on-surface.jpg (reference-only; see ANCHORS.md)",
+      "file": "game/audio/wave2/mc_b4_srb_sep.wav",
+      "format": "wav",
+      "status": "integrated",
+      "used_in": [
+        "game/main.tscn"
+      ],
+      "source_kind": "placeholder",
+      "license": "original",
+      "cost_usd": 0.0,
+      "seconds": 0,
+      "gate_records": [
+        {
+          "gate": "W2-BUILD",
+          "result": "integrated",
+          "evidence": "SHA-256 recorded at build time (2026-12-23T23:09:09Z)",
+          "ts": "2026-12-23T23:09:09Z"
+        }
+      ]
+    },
+    {
+      "id": "AST-0045",
+      "type": "audio",
+      "name": "wave2_tts_mc_b5_loi",
+      "work_order": "WO-W2-WAV-mc_b5_loi",
+      "generator": "windows-system-speech",
+      "prompt_or_source": "Offline Windows System.Speech TTS (David (Mission Control), 22050Hz mono PCM16): mc_b5_loi.wav",
+      "model_version": "wave2-0.2.0",
+      "params_hash": "30c4a5a3cf7d35fa",
+      "output_sha256": "fdcec1ece03612cf91e59a6f3cfec2b6319a3ba968e41d815caa4600ebea0328",
+      "style_ref": "anchors/nasa-hls-on-surface.jpg (reference-only; see ANCHORS.md)",
+      "file": "game/audio/wave2/mc_b5_loi.wav",
+      "format": "wav",
+      "status": "integrated",
+      "used_in": [
+        "game/main.tscn"
+      ],
+      "source_kind": "placeholder",
+      "license": "original",
+      "cost_usd": 0.0,
+      "seconds": 0,
+      "gate_records": [
+        {
+          "gate": "W2-BUILD",
+          "result": "integrated",
+          "evidence": "SHA-256 recorded at build time (2026-12-23T23:09:09Z)",
+          "ts": "2026-12-23T23:09:09Z"
+        }
+      ]
+    },
+    {
+      "id": "AST-0046",
+      "type": "audio",
+      "name": "wave2_tts_mc_b5_tli",
+      "work_order": "WO-W2-WAV-mc_b5_tli",
+      "generator": "windows-system-speech",
+      "prompt_or_source": "Offline Windows System.Speech TTS (David (Mission Control), 22050Hz mono PCM16): mc_b5_tli.wav",
+      "model_version": "wave2-0.2.0",
+      "params_hash": "d73a481127133585",
+      "output_sha256": "86990a9ee621278475f02faf11d9414f1a42d023363f07586116b68c27b33ac3",
+      "style_ref": "anchors/nasa-hls-on-surface.jpg (reference-only; see ANCHORS.md)",
+      "file": "game/audio/wave2/mc_b5_tli.wav",
+      "format": "wav",
+      "status": "integrated",
+      "used_in": [
+        "game/main.tscn"
+      ],
+      "source_kind": "placeholder",
+      "license": "original",
+      "cost_usd": 0.0,
+      "seconds": 0,
+      "gate_records": [
+        {
+          "gate": "W2-BUILD",
+          "result": "integrated",
+          "evidence": "SHA-256 recorded at build time (2026-12-23T23:09:09Z)",
+          "ts": "2026-12-23T23:09:09Z"
+        }
+      ]
     }
   ]
 }

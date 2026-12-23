@@ -1,0 +1,247 @@
+# Beat 5 — TLI Burn, Coast, LOI, and Tunnel Transfer into the untouched Wave 1 HLS Cabin.
+# Far-field scaled Earth shrinks & Moon grows (logged per PRD SF-13).
+class_name Beat5TliTransfer
+extends Node3D
+
+signal beat_completed(beat_id: String)
+signal handoff_to_cabin()
+signal menu_requested()
+
+var panel: BeatPanel
+var audio: MissionAudio
+var camera_anchor := Vector3(0.0, 12.0, 66.0)
+var camera_look_at := Vector3(0.0, 12.0, 0.0)
+
+var _stack: Node3D
+var _hls: Node3D
+var _orion: Node3D
+var _earth: MeshInstance3D
+var _moon: MeshInstance3D
+var _tunnel: Node3D
+var _hatch_glow: MeshInstance3D
+var _t: float = 0.0
+var _loi_logged := false
+var _handoff_done := false
+var _panel_timer: float = 0.0
+
+
+func build() -> void:
+	name = "Beat5_TLI_Transfer"
+	var env := Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color(0.002, 0.003, 0.007)
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color(0.35, 0.42, 0.54)
+	env.ambient_light_energy = 0.58
+	var we := WorldEnvironment.new()
+	we.environment = env
+	add_child(we)
+
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-16.0, 44.0, 0.0)
+	sun.light_energy = 1.7
+	sun.shadow_enabled = false
+	add_child(sun)
+
+	add_child(SpacecraftModels.build_starfield(320, 1600.0, 2100.0, 203025))
+
+	_earth = SpacecraftModels.build_earth_sphere(360.0, Vector3(0.55, 0.25, 0.80))
+	_earth.position = Vector3(-260.0, -40.0, -820.0)
+	add_child(_earth)
+
+	_moon = SpacecraftModels.build_moon_sphere(24.0, Vector3(-0.70, 0.22, 0.68))
+	_moon.position = Vector3(210.0, 15.0, -880.0)
+	add_child(_moon)
+
+	# Combined docked stack: white HLS + Orion nose-to-nose along X axis
+	_stack = Node3D.new()
+	_stack.position = Vector3(-6.0, 12.0, 28.0)
+	_stack.rotation_degrees = Vector3(0.0, 0.0, -90.0) # HLS nose points +X toward Orion
+	add_child(_stack)
+
+	_hls = SpacecraftModels.build_hls_starship(false, true)
+	_hls.position = Vector3(0.0, -26.0, 0.0)
+	_stack.add_child(_hls)
+
+	_orion = SpacecraftModels.build_orion_exterior()
+	_orion.rotation_degrees = Vector3(180.0, 0.0, 0.0) # Orion docking ring mates HLS nose
+	_orion.position = Vector3(0.0, 32.3, 0.0)
+	_stack.add_child(_orion)
+
+	_build_tunnel()
+
+	panel = BeatPanel.new()
+	add_child(panel)
+	panel.build(960, 400, Vector2(1.90, 0.79), "spacex")
+	panel.position = Vector3(0.0, 11.12, 63.0)
+	panel.button_pressed.connect(_on_btn)
+
+	audio = MissionAudio.new()
+	add_child(audio)
+	audio.caption_changed.connect(func(txt: String): panel.set_caption(txt))
+	audio.play_callout("b5_tli", "res://audio/wave2/mc_b5_tli.wav", "HLS Raptors lit. Translunar injection burn underway.")
+
+	print("[FARFIELD] beat=beat5 body=earth real_r_km=6371.0 scene_r_m=360.0 dist_m=860.0 scale=1:17697")
+	print("[FARFIELD] beat=beat5 body=moon real_r_km=1737.4 scene_r_m=24.0 dist_m=905.0 scale=1:72392")
+
+
+func _build_tunnel() -> void:
+	_tunnel = Node3D.new()
+	_tunnel.name = "DockingTunnelTransfer"
+	_tunnel.visible = false
+	_tunnel.position = Vector3(0.0, 12.0, 60.0)
+	add_child(_tunnel)
+
+	var mat_w := StandardMaterial3D.new()
+	mat_w.albedo_color = Color(0.84, 0.87, 0.91)
+	mat_w.roughness = 0.52
+	var mat_dark := StandardMaterial3D.new()
+	mat_dark.albedo_color = Color(0.11, 0.14, 0.18)
+	var mat_acc := StandardMaterial3D.new()
+	mat_acc.albedo_color = Color(0.30, 0.54, 0.77)
+	mat_acc.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+
+	# Short cylindrical transfer tunnel with inside rings + 12 capture lugs + glowing HLS cabin doorway
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = 0.86
+	cyl.bottom_radius = 0.86
+	cyl.height = 10.0
+	cyl.radial_segments = 24
+	var cm := MeshInstance3D.new()
+	cm.mesh = cyl
+	cm.rotation_degrees = Vector3(90.0, 0.0, 0.0)
+	var mat_in := mat_w.duplicate() as StandardMaterial3D
+	mat_in.cull_mode = BaseMaterial3D.CULL_FRONT
+	cm.material_override = mat_in
+	cm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_tunnel.add_child(cm)
+
+	# Seal ring + 12 radial lugs
+	var ring := MeshInstance3D.new()
+	var rm := TorusMesh.new()
+	rm.inner_radius = 0.68
+	rm.outer_radius = 0.76
+	ring.mesh = rm
+	ring.rotation_degrees = Vector3(90.0, 0.0, 0.0)
+	ring.position = Vector3(0.0, 0.0, -3.2)
+	ring.material_override = mat_acc
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_tunnel.add_child(ring)
+
+	for i in range(12):
+		var a := float(i) * TAU / 12.0
+		var lug := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(0.10, 0.07, 0.22)
+		lug.mesh = bm
+		lug.position = Vector3(cos(a) * 0.78, sin(a) * 0.78, -3.1)
+		lug.rotation_degrees = Vector3(0.0, 0.0, rad_to_deg(a))
+		lug.material_override = mat_dark
+		lug.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_tunnel.add_child(lug)
+
+	# Bright white opening ahead revealing the vast HLS cabin
+	_hatch_glow = MeshInstance3D.new()
+	var gm := SphereMesh.new()
+	gm.radius = 0.90
+	gm.height = 1.80
+	_hatch_glow.mesh = gm
+	var gmat := StandardMaterial3D.new()
+	gmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	gmat.albedo_color = Color(0.95, 0.97, 1.0)
+	_hatch_glow.material_override = gmat
+	_hatch_glow.position = Vector3(0.0, 0.0, -5.2)
+	_hatch_glow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_tunnel.add_child(_hatch_glow)
+
+
+func _on_btn(id: String) -> void:
+	if id == "next":
+		_trigger_handoff()
+	elif id == "menu":
+		menu_requested.emit()
+
+
+func _trigger_handoff() -> void:
+	if _handoff_done:
+		return
+	_handoff_done = true
+	print("[BEAT5] COMPLETE -> HANDOFF_TO_WAVE1_CABIN")
+	beat_completed.emit("beat5")
+	handoff_to_cabin.emit()
+
+
+func _process(delta: float) -> void:
+	_t += delta
+	_panel_timer += delta
+	var h_plume := _hls.get_node_or_null("EnginePlume") as MeshInstance3D
+	var phase := "TLI BURN"
+	var day_num := 0.0
+	var alt_km := 384400.0
+
+	if _t < 9.0:
+		var u := _t / 9.0
+		if h_plume:
+			h_plume.visible = true
+			h_plume.scale = Vector3(1.15, 1.0 + 0.2 * sin(_t * 22.0), 1.15)
+		var es := lerpf(1.0, 0.24, u)
+		_earth.scale = Vector3(es, es, es)
+		var ms := lerpf(1.0, 5.5, u)
+		_moon.scale = Vector3(ms, ms, ms)
+		alt_km = lerpf(400.0, 145000.0, u)
+		audio.set_rumble(0.75)
+		phase = "TLI BURN"
+	elif _t < 17.0:
+		var u := (_t - 9.0) / 8.0
+		if h_plume:
+			h_plume.visible = (u > 0.72)
+		var es := lerpf(0.24, 0.12, u)
+		_earth.scale = Vector3(es, es, es)
+		var ms := lerpf(5.5, 17.5, u)
+		_moon.scale = Vector3(ms, ms, ms)
+		day_num = lerpf(0.5, 4.0, u)
+		alt_km = lerpf(145000.0, 100.0, u)
+		audio.set_rumble(0.60 if u > 0.72 else 0.0)
+		phase = "COAST → LOI"
+		if u > 0.78 and not _loi_logged:
+			_loi_logged = true
+			print("[FARFIELD] beat=beat5 body=earth real_r_km=6371.0 scene_r_m=43.2 dist_m=860.0 scale=1:147477")
+			print("[FARFIELD] beat=beat5 body=moon real_r_km=1737.4 scene_r_m=420.0 dist_m=905.0 scale=1:4137")
+			print("[BEAT5] LOI_COMPLETE alt_km=100.0")
+			audio.play_callout("b5_loi", "res://audio/wave2/mc_b5_loi.wav", "Lunar orbit insertion complete. Altitude 100 kilometers. Cleared for crew transfer.")
+	elif _t < 24.0:
+		var u := (_t - 17.0) / 7.0
+		_stack.visible = false
+		_earth.visible = false
+		_moon.visible = false
+		_tunnel.visible = true
+		_tunnel.position = Vector3(0.0, 12.0, lerpf(62.0, 69.8, u)) # glide forward into hatch light
+		panel.visible = false
+		audio.set_rumble(0.0)
+		phase = "TUNNEL TRANSFER"
+	else:
+		_trigger_handoff()
+		return
+
+	if _panel_timer >= 0.25 and panel.visible:
+		_panel_timer = 0.0
+		panel.set_content({
+			"dialect": "spacex",
+			"title": "BEAT 5  ·  TLI, COAST & TUNNEL TRANSFER",
+			"subtitle": "DOCKED ORION + HLS STACK  ·  EARTH → LOW LUNAR ORBIT",
+			"badge": phase,
+			"metrics": [
+				{"label": "COAST DAY", "value": "DAY %.1f" % day_num},
+				{"label": "MOON DIST", "value": "%.0f KM" % alt_km},
+				{"label": "PHASE", "value": phase},
+				{"label": "NEXT", "value": "HLS CABIN"},
+			],
+			"bars": [
+				{"label": "TRANSLUNAR PROGRESS", "pct": clampf(_t / 24.0 * 100.0, 0.0, 100.0), "text": "%.0f%%" % clampf(_t / 24.0 * 100.0, 0.0, 100.0)},
+			],
+			"buttons": [
+				{"id": "next", "label": "BOARD HLS CABIN NOW", "rect": Rect2(24, 214, 444, 46), "accent": _loi_logged},
+				{"id": "menu", "label": "MISSION SELECT", "rect": Rect2(492, 214, 444, 46)},
+			],
+			"status_line": "SCALED FAR-FIELD LOGGED · DOCKING TUNNEL TO WAVE 1 CABIN",
+		})

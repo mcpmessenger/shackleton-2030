@@ -1,0 +1,32 @@
+﻿--------- beginning of main
+12-23 17:40:08.757 18620 18620 E godot   : WARNING: Property not found: 'xr/openxr/extensions/hand_tracking'.
+12-23 17:40:08.757 18620 18620 E godot   :    at: get_setting_with_override (core/config/project_settings.cpp:439)
+12-23 17:40:09.351 18620 18686 I godot   : Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+12-23 17:40:09.884 18620 18686 I godot   : OpenXR: Created instance for OpenXR 1.1.63
+12-23 17:40:09.885 18620 18686 I godot   : OpenXR: Running on OpenXR runtime:  Pico XRRuntime()   31122.0.65537
+12-23 17:40:10.051 18620 18686 I godot   : OpenGL API OpenGL ES 3.2.0 V@0772.0 (ANGLE 2.1.24130 git hash: 3254f9e8f440) - Compatibility - Using Device: Google Inc. (Qualcomm) - ANGLE Adreno (TM) 740 (Qualcomm, Vulkan 1.3.0 (AMD Radeon(TM) Graphics (0x00001638)), Qualcomm-2.0.279)
+12-23 17:40:10.112 18620 18686 I godot   : 
+12-23 17:40:12.940 18620 18686 I godot   : [W2] Loaded verify config start_mode=cabin offline=true probes=1
+12-23 17:40:12.961 18620 18686 I godot   : [W1] OpenXR initialised; viewport.use_xr = true (stereo)
+12-23 17:40:12.961 18620 18686 I godot   : [W2] ENTER_MODE mode=cabin full_run=false
+12-23 17:40:13.042 18620 18686 I godot   : [EXTERIOR] Loaded real NASA LOLA DEM res://data/shackleton_dem.bin (97x97, 16000->1600 m scaled, elev -2853..1777 m)
+12-23 17:40:13.226 18620 18686 I godot   : [EXTERIOR] Loaded real NASA GIBS Earth texture res://textures/earth_viirs_recent.jpg (disk ~2.1 deg at 1463m, elev +5.1 deg)
+12-23 17:40:13.701 18620 18686 I godot   : [COMPUTER] Loaded 4 callouts from res://data/callouts_wave1.json (mode=local_scripted)
+12-23 17:40:13.702 18620 18686 I godot   : [COMPUTER] Loaded FACTS corpus res://data/facts_corpus.md (8131 bytes)
+12-23 17:40:13.702 18620 18686 I godot   : [COMPUTER] LOCAL_MODE reason=forced_offline
+12-23 17:40:13.719 18620 18686 I godot   : [W1] Shackleton 2030 ready | rails=20 displays=3 xr=yes
+12-23 17:40:13.750 18620 18686 I godot   : [W1] OpenXR session begun
+12-23 17:40:14.186 18620 18686 I godot   : [FLOAT] Recentered spawn (hmd_local=(-0.44,2.10,0.07) hmd_yaw=-7.7 deg) -> head=(0.00,1.80,1.85)
+12-23 17:40:14.192 18620 18686 I godot   : [COMPUTER] FIRE id=local_mode_notice trigger=offline_notice display=disp_mid_port dist=2.65m (disp_mid_port=2.65m, disp_win_stbd=5.07m, disp_aft_hatch=2.83m) caption="LOCAL MODE ACTIVE · SERVING TELEMETRY & SCRIPTED CALLOUTS" line="Local mode active. Serving onboard telemetry and scripted callouts."
+12-23 17:40:15.130 18620 18686 I godot   : [COMPUTER] VOICE wav=res://audio/wave2/hls_local_mode.wav
+12-23 17:40:15.741 18620 18686 I godot   : [W1] t=1.0 fps=18.9 eng_fps=10 ft=53.0ms draws=269 prims=34974 pos=(0.00,1.80,1.85) vel=0.00 drift=false idle=0.9s xr=stereo
+12-23 17:40:16.776 18620 18686 I godot   : [FLOAT] AMBIENT_DRIFT kick=1 speed=0.22 dir=(-0.000,-0.267,-0.964)
+12-23 17:40:16.777 18620 18686 I godot   : [W1] t=2.0 fps=21.7 eng_fps=20 ft=46.0ms draws=269 prims=34974 pos=(0.00,1.80,1.85) vel=0.22 drift=true idle=1.9s xr=stereo
+12-23 17:40:17.796 18620 18686 I godot   : [W1] t=3.0 fps=41.6 eng_fps=40 ft=24.0ms draws=253 prims=34518 pos=(0.00,1.74,1.63) vel=0.22 drift=true idle=2.9s xr=stereo
+12-23 17:40:18.763 18620 18686 I godot   : [COMPUTER] ASK via=offline_probe q="What are our current LOX percentage, cabin pressure, and orbital altitude?" snap_lox=78.4 snap_press=101.2 snap_alt=100.0 snap_o2=21.4
+12-23 17:40:18.764 18620 18686 I godot   : [COMPUTER] LOCAL_FALLBACK reason=offline latency_ms=0 q="What are our current LOX percentage, cabin pressure, and orbital altitude?" a="Local mode active. LOX 78.4 percent, methane 82.1 percent, cabin pressure 101.2 kilopascals, altitude 100.0 kilometers."
+12-23 17:40:18.801 18620 18686 I godot   : [W1] t=4.0 fps=45.4 eng_fps=46 ft=22.0ms draws=231 prims=33630 pos=(0.00,1.68,1.42) vel=0.22 drift=true idle=3.9s xr=stereo
+12-23 17:40:19.815 18620 18686 I godot   : [W1] t=5.1 fps=43.4 eng_fps=43 ft=23.0ms draws=208 prims=32940 pos=(0.00,1.62,1.20) vel=0.22 drift=true idle=4.9s xr=stereo
+12-23 17:40:20.115 18620 18686 I godot   : [COMPUTER] FIRE id=local_reply trigger=local_ask display=disp_mid_port dist=2.04m (disp_mid_port=2.04m, disp_win_stbd=4.44m, disp_aft_hatch=3.16m) caption="LOCAL MODE ACTIVE. LOX 78.4 PERCENT, METHANE 82.1 PERCENT, CABIN PRESSURE 101.2 KILOPASCALS, ALTITUDE 100.0 KILOMETERS." line="Local mode active. LOX 78.4 percent, methane 82.1 percent, cabin pressure 101.2 kilopascals, altitude 100.0 kilometers."
+12-23 17:40:20.373 18620 18686 I godot   : [COMPUTER] VOICE wav=res://audio/wave2/hls_local_mode.wav
+12-23 17:40:20.830 18620 18686 I godot   : [W1] t=6.1 fps=39.4 eng_fps=40 ft=25.4ms draws=191 prims=32048 pos=(0.00,1.56,0.99) vel=0.22 drift=true idle=5.9s xr=stereo
