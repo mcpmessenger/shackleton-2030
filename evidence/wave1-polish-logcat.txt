@@ -1,94 +1,92 @@
 ﻿--------- beginning of main
-12-23 13:53:12.914  5565  5565 E godot   : WARNING: Property not found: 'xr/openxr/extensions/hand_tracking'.
-12-23 13:53:12.915  5565  5565 E godot   :    at: get_setting_with_override (core/config/project_settings.cpp:439)
-12-23 13:53:13.325  5565  5638 I godot   : Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
-12-23 13:53:14.092  5565  5638 I godot   : OpenXR: Created instance for OpenXR 1.1.63
-12-23 13:53:14.092  5565  5638 I godot   : OpenXR: Running on OpenXR runtime:  Pico XRRuntime()   29141.0.65537
-12-23 13:53:14.393  5565  5638 I godot   : OpenGL API OpenGL ES 3.2.0 V@0772.0 (ANGLE 2.1.24130 git hash: 3254f9e8f440) - Compatibility - Using Device: Google Inc. (Qualcomm) - ANGLE Adreno (TM) 740 (Qualcomm, Vulkan 1.3.0 (AMD Radeon(TM) Graphics (0x00001638)), Qualcomm-2.0.279)
-12-23 13:53:14.424  5565  5638 I godot   : 
-12-23 13:53:17.351  5565  5638 I godot   : [EXTERIOR] Loaded real NASA LOLA DEM res://data/shackleton_dem.bin (97x97, 16000->1600 m scaled, elev -2853..1777 m)
-12-23 13:53:17.482  5565  5638 I godot   : [EXTERIOR] Loaded real NASA GIBS Earth texture res://textures/earth_viirs_recent.jpg (disk ~2.1 deg at 1463m, elev +5.1 deg)
-12-23 13:53:18.250  5565  5638 I godot   : [COMPUTER] Loaded 4 callouts from res://data/callouts_wave1.json (mode=local_scripted)
-12-23 13:53:18.260  5565  5638 I godot   : [W1] OpenXR initialised; viewport.use_xr = true (stereo)
-12-23 13:53:18.273  5565  5638 I godot   : [W1] Shackleton 2030 ready | rails=20 displays=3 xr=yes
-12-23 13:53:18.290  5565  5638 I godot   : [W1] OpenXR session begun
-12-23 13:53:19.118  5565  5638 I godot   : [FLOAT] Recentered spawn (hmd_local=(0.77,1.67,0.66) hmd_yaw=0.0 deg) -> head=(0.00,1.80,1.85)
-12-23 13:53:20.444  5565  5638 I godot   : [W1] t=1.0 fps=22.4 eng_fps=1 ft=44.7ms draws=248 prims=35432 pos=(0.00,1.80,1.85) vel=0.00 drift=false idle=0.9s xr=stereo
-12-23 13:53:20.625  5565  5638 I godot   : [COMPUTER] FIRE id=w1_spawn trigger=on_first_spawn display=disp_mid_port dist=2.65m (disp_mid_port=2.65m, disp_win_stbd=5.07m, disp_aft_hatch=2.83m) caption="WELCOME ABOARD. GRAB A RAIL AND PUSH OFF — I'VE GOT THE SHIP." line="Welcome aboard. Grab a rail and push off — I've got the ship."
-12-23 13:53:20.868  5565  5638 I godot   : [COMPUTER] VOICE wav=res://audio/placeholders/w1_spawn.wav
-12-23 13:53:21.433  5565  5638 I godot   : [FLOAT] AMBIENT_DRIFT kick=1 speed=0.27 dir=(-0.47,0.09,-0.88)
-12-23 13:53:21.450  5565  5638 I godot   : [W1] t=2.0 fps=47.4 eng_fps=22 ft=21.1ms draws=246 prims=35408 pos=(-0.00,1.80,1.84) vel=0.27 drift=true idle=1.9s xr=stereo
-12-23 13:53:22.451  5565  5638 I godot   : [W1] t=3.0 fps=45.8 eng_fps=48 ft=21.8ms draws=229 prims=34648 pos=(-0.13,1.82,1.60) vel=0.27 drift=true idle=2.9s xr=stereo
-12-23 13:53:23.457  5565  5638 I godot   : [W1] t=4.1 fps=57.7 eng_fps=47 ft=17.3ms draws=217 prims=33780 pos=(-0.26,1.85,1.36) vel=0.27 drift=true idle=3.9s xr=stereo
-12-23 13:53:24.525  5565  5638 I godot   : [W1] t=5.1 fps=49.6 eng_fps=58 ft=20.2ms draws=203 prims=33336 pos=(-0.39,1.87,1.12) vel=0.27 drift=true idle=4.9s xr=stereo
-12-23 13:53:25.519  5565  5638 I godot   : [W1] t=6.1 fps=56.7 eng_fps=56 ft=17.7ms draws=187 prims=32180 pos=(-0.52,1.90,0.88) vel=0.27 drift=true idle=6.0s xr=stereo
-12-23 13:53:26.517  5565  5638 I godot   : [W1] t=7.1 fps=54.9 eng_fps=56 ft=18.2ms draws=181 prims=32108 pos=(-0.64,1.92,0.64) vel=0.27 drift=true idle=7.0s xr=stereo
-12-23 13:53:27.517  5565  5638 I godot   : [W1] t=8.1 fps=55.6 eng_fps=55 ft=18.0ms draws=171 prims=31988 pos=(-0.77,1.95,0.40) vel=0.27 drift=true idle=8.0s xr=stereo
-12-23 13:53:28.554  5565  5638 I godot   : [W1] t=9.1 fps=45.8 eng_fps=45 ft=21.8ms draws=165 prims=31916 pos=(-0.90,1.97,0.16) vel=0.27 drift=true idle=9.0s xr=stereo
-12-23 13:53:29.552  5565  5638 I godot   : [W1] t=10.1 fps=58.0 eng_fps=58 ft=17.2ms draws=152 prims=31240 pos=(-1.02,2.00,-0.08) vel=0.27 drift=true idle=10.0s xr=stereo
-12-23 13:53:30.548  5565  5638 I godot   : [W1] t=11.1 fps=57.8 eng_fps=58 ft=17.3ms draws=135 prims=30444 pos=(-1.15,2.02,-0.32) vel=0.27 drift=true idle=11.0s xr=stereo
-12-23 13:53:31.550  5565  5638 I godot   : [W1] t=12.2 fps=55.5 eng_fps=56 ft=18.0ms draws=130 prims=30168 pos=(-1.28,2.05,-0.56) vel=0.27 drift=true idle=12.0s xr=stereo
-12-23 13:53:32.587  5565  5638 I godot   : [W1] t=13.2 fps=45.3 eng_fps=44 ft=22.1ms draws=119 prims=29928 pos=(-1.40,2.07,-0.80) vel=0.27 drift=true idle=13.0s xr=stereo
-12-23 13:53:33.592  5565  5638 I godot   : [W1] t=14.2 fps=57.9 eng_fps=58 ft=17.3ms draws=102 prims=29640 pos=(-1.53,2.09,-1.04) vel=0.27 drift=true idle=14.0s xr=stereo
-12-23 13:53:34.592  5565  5638 I godot   : [W1] t=15.2 fps=56.1 eng_fps=57 ft=17.8ms draws=94 prims=29284 pos=(-1.66,2.12,-1.28) vel=0.27 drift=true idle=15.0s xr=stereo
-12-23 13:53:35.593  5565  5638 I godot   : [W1] t=16.2 fps=57.0 eng_fps=58 ft=17.5ms draws=86 prims=28668 pos=(-1.78,2.14,-1.52) vel=0.27 drift=true idle=16.1s xr=stereo
-12-23 13:53:36.161  5565  5638 I godot   : [COMPUTER] FIRE id=w1_window_approach trigger=on_first_window_approach display=disp_mid_port dist=1.37m (disp_mid_port=1.37m, disp_win_stbd=4.14m, disp_aft_hatch=6.38m) caption="THAT'S SHACKLETON BELOW US. WE LAND ON THE RIM." line="That's Shackleton below us. We land on the rim."
-12-23 13:53:36.435  5565  5638 I godot   : [COMPUTER] VOICE wav=res://audio/placeholders/w1_window_approach.wav
-12-23 13:53:36.625  5565  5638 I godot   : [W1] t=17.2 fps=57.0 eng_fps=56 ft=17.5ms draws=74 prims=27932 pos=(-1.91,2.17,-1.76) vel=0.27 drift=true idle=17.1s xr=stereo
-12-23 13:53:37.642  5565  5638 I godot   : [W1] t=18.2 fps=58.0 eng_fps=58 ft=17.2ms draws=63 prims=27672 pos=(-2.04,2.19,-2.00) vel=0.27 drift=true idle=18.1s xr=stereo
-12-23 13:53:38.659  5565  5638 I godot   : [W1] t=19.3 fps=58.0 eng_fps=59 ft=17.2ms draws=60 prims=27552 pos=(-2.17,2.22,-2.24) vel=0.27 drift=true idle=19.1s xr=stereo
-12-23 13:53:39.547  5565  5638 I godot   : [FLOAT] SOFT_BOUNCE hit=wall speed_in=0.27 speed_out=0.19 head=(-2.27,2.24,-2.44) r=3.34 max_r=3.35
-12-23 13:53:39.674  5565  5638 I godot   : [W1] t=20.3 fps=45.2 eng_fps=44 ft=22.1ms draws=49 prims=27208 pos=(-2.25,2.24,-2.43) vel=0.19 drift=true idle=20.1s xr=stereo
-12-23 13:53:40.674  5565  5638 I godot   : [W1] t=21.3 fps=56.7 eng_fps=58 ft=17.6ms draws=56 prims=27376 pos=(-2.09,2.26,-2.33) vel=0.19 drift=true idle=21.1s xr=stereo
-12-23 13:53:41.675  5565  5638 I godot   : [W1] t=22.3 fps=57.7 eng_fps=57 ft=17.3ms draws=59 prims=27540 pos=(-1.93,2.27,-2.23) vel=0.19 drift=true idle=22.1s xr=stereo
-12-23 13:53:42.691  5565  5638 I godot   : [W1] t=23.3 fps=58.0 eng_fps=59 ft=17.2ms draws=60 prims=27552 pos=(-1.77,2.29,-2.13) vel=0.19 drift=true idle=23.1s xr=stereo
-12-23 13:53:43.707  5565  5638 I godot   : [W1] t=24.3 fps=58.0 eng_fps=58 ft=17.2ms draws=66 prims=27624 pos=(-1.61,2.31,-2.03) vel=0.19 drift=true idle=24.2s xr=stereo
-12-23 13:53:44.721  5565  5638 I godot   : [W1] t=25.3 fps=58.0 eng_fps=58 ft=17.2ms draws=75 prims=27984 pos=(-1.45,2.33,-1.93) vel=0.19 drift=true idle=25.2s xr=stereo
-12-23 13:53:45.737  5565  5638 I godot   : [W1] t=26.4 fps=58.0 eng_fps=58 ft=17.2ms draws=82 prims=28876 pos=(-1.29,2.34,-1.82) vel=0.19 drift=true idle=26.2s xr=stereo
-12-23 13:53:46.749  5565  5638 I godot   : [W1] t=27.4 fps=58.0 eng_fps=58 ft=17.2ms draws=75 prims=28112 pos=(-1.22,2.36,-1.98) vel=0.19 drift=true idle=0.1s xr=stereo
-12-23 13:53:47.764  5565  5638 I godot   : [W1] t=28.4 fps=58.0 eng_fps=58 ft=17.2ms draws=93 prims=29272 pos=(-1.55,2.38,-1.47) vel=0.19 drift=true idle=0.0s xr=stereo
-12-23 13:53:48.790  5565  5638 I godot   : [W1] t=29.4 fps=57.4 eng_fps=57 ft=17.4ms draws=103 prims=29478 pos=(0.21,2.39,-1.26) vel=0.19 drift=true idle=0.1s xr=stereo
-12-23 13:53:49.793  5565  5638 I godot   : [W1] t=30.4 fps=57.6 eng_fps=58 ft=17.4ms draws=100 prims=29442 pos=(-0.15,2.41,-1.33) vel=0.19 drift=true idle=0.0s xr=stereo
-12-23 13:53:50.810  5565  5638 I godot   : [W1] t=31.4 fps=58.0 eng_fps=58 ft=17.2ms draws=391 prims=36406 pos=(-0.06,2.43,-1.24) vel=0.19 drift=true idle=0.8s xr=stereo
-12-23 13:53:51.809  5565  5638 I godot   : [W1] t=32.4 fps=58.0 eng_fps=58 ft=17.2ms draws=105 prims=29670 pos=(0.10,2.45,-1.14) vel=0.19 drift=true idle=1.8s xr=stereo
-12-23 13:53:52.843  5565  5638 I godot   : [W1] t=33.5 fps=58.0 eng_fps=58 ft=17.2ms draws=111 prims=30166 pos=(0.27,2.46,-1.03) vel=0.19 drift=true idle=2.8s xr=stereo
-12-23 13:53:53.859  5565  5638 I godot   : [W1] t=34.5 fps=58.0 eng_fps=57 ft=17.2ms draws=118 prims=30250 pos=(0.31,2.48,-0.90) vel=0.19 drift=true idle=0.0s xr=stereo
-12-23 13:53:54.874  5565  5638 I godot   : [W1] t=35.5 fps=58.0 eng_fps=59 ft=17.2ms draws=148 prims=31024 pos=(0.05,2.50,-0.16) vel=0.19 drift=true idle=0.0s xr=stereo
-12-23 13:53:55.891  5565  5638 I godot   : [W1] t=36.5 fps=58.0 eng_fps=57 ft=17.2ms draws=125 prims=30758 pos=(-0.12,2.52,-0.69) vel=0.19 drift=true idle=0.1s xr=stereo
-12-23 13:53:56.908  5565  5638 I godot   : [W1] t=37.5 fps=58.0 eng_fps=58 ft=17.2ms draws=128 prims=30794 pos=(0.07,2.53,-0.65) vel=0.19 drift=true idle=0.9s xr=stereo
-12-23 13:53:57.943  5565  5638 I godot   : [W1] t=38.5 fps=58.0 eng_fps=58 ft=17.2ms draws=135 prims=30878 pos=(0.23,2.55,-0.55) vel=0.19 drift=true idle=1.9s xr=stereo
-12-23 13:53:58.975  5565  5638 I godot   : [W1] t=39.6 fps=58.0 eng_fps=58 ft=17.2ms draws=135 prims=30878 pos=(0.39,2.57,-0.45) vel=0.19 drift=true idle=3.0s xr=stereo
-12-23 13:53:59.975  5565  5638 I godot   : [W1] t=40.6 fps=55.1 eng_fps=56 ft=18.2ms draws=116 prims=30046 pos=(0.40,2.58,-0.82) vel=0.19 drift=true idle=0.7s xr=stereo
-12-23 13:54:00.991  5565  5638 I godot   : [W1] t=41.6 fps=58.0 eng_fps=57 ft=17.2ms draws=116 prims=30046 pos=(0.56,2.60,-0.72) vel=0.19 drift=true idle=1.7s xr=stereo
-12-23 13:54:02.008  5565  5638 I godot   : [W1] t=42.6 fps=57.0 eng_fps=57 ft=17.5ms draws=120 prims=30094 pos=(0.73,2.62,-0.62) vel=0.19 drift=true idle=2.7s xr=stereo
-12-23 13:54:03.024  5565  5638 I godot   : [W1] t=43.6 fps=58.0 eng_fps=58 ft=17.2ms draws=126 prims=30166 pos=(0.89,2.64,-0.52) vel=0.19 drift=true idle=3.8s xr=stereo
-12-23 13:54:04.075  5565  5638 I godot   : [W1] t=44.7 fps=55.5 eng_fps=57 ft=18.0ms draws=125 prims=30070 pos=(1.05,2.65,-0.55) vel=0.19 drift=true idle=0.5s xr=stereo
-12-23 13:54:05.058  5565  5638 I godot   : [W1] t=45.7 fps=54.1 eng_fps=54 ft=18.5ms draws=111 prims=29642 pos=(1.21,2.67,-1.03) vel=0.19 drift=true idle=0.0s xr=stereo
-12-23 13:54:06.073  5565  5638 I godot   : [W1] t=46.7 fps=57.6 eng_fps=56 ft=17.4ms draws=99 prims=29498 pos=(1.37,2.69,-1.31) vel=0.19 drift=true idle=0.7s xr=stereo
-12-23 13:54:07.074  5565  5638 I godot   : [W1] t=47.7 fps=57.9 eng_fps=58 ft=17.3ms draws=100 prims=29510 pos=(1.53,2.70,-1.21) vel=0.19 drift=true idle=1.7s xr=stereo
-12-23 13:54:08.091  5565  5638 I godot   : [W1] t=48.7 fps=58.0 eng_fps=58 ft=17.2ms draws=97 prims=28742 pos=(2.41,2.72,-1.12) vel=0.19 drift=true idle=0.0s xr=stereo
-12-23 13:54:09.104  5565  5638 I godot   : [W1] t=49.7 fps=57.0 eng_fps=58 ft=17.5ms draws=90 prims=28406 pos=(2.90,2.74,-1.01) vel=0.19 drift=true idle=0.7s xr=stereo
-12-23 13:54:10.118  5565  5638 I godot   : [W1] t=50.7 fps=57.0 eng_fps=57 ft=17.5ms draws=150 prims=30930 pos=(3.06,2.76,0.21) vel=0.19 drift=true idle=0.0s xr=stereo
-12-23 13:54:11.150  5565  5638 I godot   : [W1] t=51.7 fps=57.0 eng_fps=57 ft=17.5ms draws=174 prims=31822 pos=(3.23,2.77,0.72) vel=0.19 drift=true idle=0.7s xr=stereo
-12-23 13:54:11.402  5565  5638 I godot   : [FLOAT] SOFT_BOUNCE hit=wall speed_in=0.19 speed_out=0.13 head=(3.25,2.78,0.74) r=3.34 max_r=3.35
-12-23 13:54:12.167  5565  5638 I godot   : [W1] t=52.8 fps=56.2 eng_fps=56 ft=17.8ms draws=170 prims=31774 pos=(3.15,3.55,0.75) vel=0.13 drift=true idle=0.0s xr=stereo
-12-23 13:54:12.669  5565  5638 I godot   : [FLOAT] SOFT_BOUNCE hit=ceiling speed_in=0.13 speed_out=0.12 head=(3.09,3.84,0.76) r=3.18 max_r=3.35
-12-23 13:54:13.169  5565  5638 I godot   : [W1] t=53.8 fps=58.0 eng_fps=56 ft=17.3ms draws=164 prims=31522 pos=(3.04,3.80,0.79) vel=0.12 drift=true idle=0.8s xr=stereo
-12-23 13:54:13.821  5565  5638 I godot   : [FLOAT] SOFT_BOUNCE hit=wall speed_in=0.12 speed_out=0.10 head=(2.96,3.74,1.53) r=3.34 max_r=3.35
-12-23 13:54:14.170  5565  5638 I godot   : [W1] t=54.8 fps=57.5 eng_fps=57 ft=17.4ms draws=221 prims=34690 pos=(2.79,3.73,1.83) vel=0.08 drift=true idle=0.0s xr=stereo
-12-23 13:54:14.356  5565  5638 I godot   : [FLOAT] SOFT_BOUNCE hit=wall speed_in=0.08 speed_out=0.08 head=(2.70,3.73,1.96) r=3.34 max_r=3.35
-12-23 13:54:15.201  5565  5638 I godot   : [W1] t=55.8 fps=57.0 eng_fps=59 ft=17.5ms draws=235 prims=34848 pos=(2.52,3.73,2.12) vel=0.08 drift=true idle=0.6s xr=stereo
-12-23 13:54:16.211  5565  5638 I godot   : [W1] t=56.8 fps=56.3 eng_fps=57 ft=17.8ms draws=242 prims=35356 pos=(1.69,3.73,2.07) vel=0.08 drift=true idle=0.0s xr=stereo
-12-23 13:54:17.228  5565  5638 I godot   : [W1] t=57.8 fps=57.2 eng_fps=56 ft=17.5ms draws=238 prims=34888 pos=(0.47,3.73,2.02) vel=0.08 drift=true idle=0.0s xr=stereo
-12-23 13:54:18.228  5565  5638 I godot   : [W1] t=58.8 fps=57.7 eng_fps=57 ft=17.3ms draws=240 prims=34912 pos=(0.01,3.73,1.97) vel=0.08 drift=true idle=0.7s xr=stereo
-12-23 13:54:19.237  5565  5638 I godot   : [W1] t=59.8 fps=54.1 eng_fps=58 ft=18.5ms draws=218 prims=34648 pos=(-0.06,3.73,1.65) vel=0.08 drift=true idle=0.0s xr=stereo
-12-23 13:54:20.264  5565  5638 I godot   : [W1] t=60.9 fps=58.1 eng_fps=54 ft=17.2ms draws=169 prims=32420 pos=(-0.12,3.73,0.74) vel=0.08 drift=true idle=0.3s xr=stereo
-12-23 13:54:21.243  5565  5638 I godot   : [W1] t=61.9 fps=55.7 eng_fps=58 ft=18.0ms draws=149 prims=31418 pos=(-0.19,3.73,0.46) vel=0.08 drift=true idle=0.0s xr=stereo
-12-23 13:54:22.266  5565  5638 I godot   : [W1] t=62.9 fps=58.1 eng_fps=57 ft=17.2ms draws=124 prims=30566 pos=(-0.25,3.73,-0.50) vel=0.08 drift=true idle=0.2s xr=stereo
-12-23 13:54:23.286  5565  5638 I godot   : [W1] t=63.9 fps=56.4 eng_fps=58 ft=17.7ms draws=108 prims=29822 pos=(-0.31,3.73,-0.81) vel=0.08 drift=true idle=0.0s xr=stereo
-12-23 13:54:24.295  5565  5638 I godot   : [W1] t=64.9 fps=57.6 eng_fps=56 ft=17.4ms draws=62 prims=26904 pos=(-0.38,3.73,-1.85) vel=0.08 drift=true idle=0.1s xr=stereo
-12-23 13:54:25.315  5565  5638 I godot   : [W1] t=65.9 fps=58.0 eng_fps=58 ft=17.2ms draws=349 prims=33856 pos=(-0.44,3.73,-1.90) vel=0.08 drift=true idle=1.2s xr=stereo
-12-23 13:54:26.310  5565  5638 I godot   : [W1] t=66.9 fps=58.0 eng_fps=58 ft=17.2ms draws=93 prims=29342 pos=(-0.50,3.73,-1.13) vel=0.08 drift=true idle=0.0s xr=stereo
-12-23 13:54:27.325  5565  5638 I godot   : [W1] t=67.9 fps=58.0 eng_fps=58 ft=17.2ms draws=120 prims=30794 pos=(-0.57,3.73,-0.41) vel=0.08 drift=true idle=0.4s xr=stereo
-12-23 13:54:28.341  5565  5638 I godot   : [W1] t=69.0 fps=58.0 eng_fps=58 ft=17.2ms draws=117 prims=30226 pos=(-0.63,3.73,-0.46) vel=0.08 drift=true idle=1.4s xr=stereo
-12-23 13:54:29.388  5565  5638 I godot   : [W1] t=70.0 fps=56.3 eng_fps=59 ft=17.8ms draws=115 prims=30034 pos=(-0.69,3.73,-0.51) vel=0.08 drift=true idle=2.4s xr=stereo
+12-23 14:05:50.713  7723  7723 E godot   : WARNING: Property not found: 'xr/openxr/extensions/hand_tracking'.
+12-23 14:05:50.714  7723  7723 E godot   :    at: get_setting_with_override (core/config/project_settings.cpp:439)
+12-23 14:05:51.165  7723  7786 I godot   : Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+12-23 14:05:51.811  7723  7786 I godot   : OpenXR: Created instance for OpenXR 1.1.63
+12-23 14:05:51.812  7723  7786 I godot   : OpenXR: Running on OpenXR runtime:  Pico XRRuntime()   29141.0.65537
+12-23 14:05:52.104  7723  7786 I godot   : OpenGL API OpenGL ES 3.2.0 V@0772.0 (ANGLE 2.1.24130 git hash: 3254f9e8f440) - Compatibility - Using Device: Google Inc. (Qualcomm) - ANGLE Adreno (TM) 740 (Qualcomm, Vulkan 1.3.0 (AMD Radeon(TM) Graphics (0x00001638)), Qualcomm-2.0.279)
+12-23 14:05:52.136  7723  7786 I godot   : 
+12-23 14:05:54.843  7723  7786 I godot   : [EXTERIOR] Loaded real NASA LOLA DEM res://data/shackleton_dem.bin (97x97, 16000->1600 m scaled, elev -2853..1777 m)
+12-23 14:05:54.955  7723  7786 I godot   : [EXTERIOR] Loaded real NASA GIBS Earth texture res://textures/earth_viirs_recent.jpg (disk ~2.1 deg at 1463m, elev +5.1 deg)
+12-23 14:05:55.681  7723  7786 I godot   : [COMPUTER] Loaded 4 callouts from res://data/callouts_wave1.json (mode=local_scripted)
+12-23 14:05:55.691  7723  7786 I godot   : [W1] OpenXR initialised; viewport.use_xr = true (stereo)
+12-23 14:05:55.703  7723  7786 I godot   : [W1] Shackleton 2030 ready | rails=20 displays=3 xr=yes
+12-23 14:05:55.711  7723  7786 I godot   : [W1] OpenXR session begun
+12-23 14:05:56.477  7723  7786 I godot   : [FLOAT] Recentered spawn (hmd_local=(-3.92,2.73,2.68) hmd_yaw=0.0 deg) -> head=(0.00,1.80,1.85)
+12-23 14:05:57.786  7723  7786 I godot   : [W1] t=1.0 fps=22.0 eng_fps=4 ft=45.5ms draws=246 prims=35228 pos=(0.00,1.80,1.85) vel=0.00 drift=false idle=0.9s xr=stereo
+12-23 14:05:57.942  7723  7786 I godot   : [COMPUTER] FIRE id=w1_spawn trigger=on_first_spawn display=disp_mid_port dist=2.65m (disp_mid_port=2.65m, disp_win_stbd=5.07m, disp_aft_hatch=2.83m) caption="WELCOME ABOARD. GRAB A RAIL AND PUSH OFF — I'VE GOT THE SHIP." line="Welcome aboard. Grab a rail and push off — I've got the ship."
+12-23 14:05:58.184  7723  7786 I godot   : [COMPUTER] VOICE wav=res://audio/placeholders/w1_spawn.wav
+12-23 14:05:58.758  7723  7786 I godot   : [FLOAT] AMBIENT_DRIFT kick=1 speed=0.22 dir=(-0.000,-0.000,-1.000)
+12-23 14:05:58.790  7723  7786 I godot   : [W1] t=2.1 fps=48.3 eng_fps=38 ft=20.7ms draws=244 prims=35204 pos=(0.00,1.80,1.84) vel=0.22 drift=true idle=1.9s xr=stereo
+12-23 14:05:59.808  7723  7786 I godot   : [W1] t=3.1 fps=47.7 eng_fps=47 ft=21.0ms draws=234 prims=35084 pos=(0.00,1.80,1.62) vel=0.22 drift=true idle=2.9s xr=stereo
+12-23 14:06:00.808  7723  7786 I godot   : [W1] t=4.1 fps=54.6 eng_fps=54 ft=18.3ms draws=218 prims=33612 pos=(0.00,1.80,1.40) vel=0.22 drift=true idle=3.9s xr=stereo
+12-23 14:06:01.808  7723  7786 I godot   : [W1] t=5.1 fps=57.9 eng_fps=58 ft=17.3ms draws=214 prims=33288 pos=(0.00,1.80,1.18) vel=0.22 drift=true idle=4.9s xr=stereo
+12-23 14:06:02.825  7723  7786 I godot   : [W1] t=6.1 fps=58.1 eng_fps=58 ft=17.2ms draws=189 prims=32712 pos=(0.00,1.80,0.95) vel=0.22 drift=true idle=5.9s xr=stereo
+12-23 14:06:03.825  7723  7786 I godot   : [W1] t=7.1 fps=58.0 eng_fps=58 ft=17.3ms draws=183 prims=32112 pos=(0.00,1.80,0.73) vel=0.22 drift=true idle=6.9s xr=stereo
+12-23 14:06:04.825  7723  7786 I godot   : [W1] t=8.1 fps=58.0 eng_fps=58 ft=17.2ms draws=159 prims=30976 pos=(0.00,1.80,0.51) vel=0.22 drift=true idle=7.9s xr=stereo
+12-23 14:06:05.843  7723  7786 I godot   : [W1] t=9.1 fps=60.1 eng_fps=59 ft=16.6ms draws=155 prims=30928 pos=(0.00,1.80,0.29) vel=0.22 drift=true idle=9.0s xr=stereo
+12-23 14:06:06.842  7723  7786 I godot   : [W1] t=10.1 fps=58.9 eng_fps=60 ft=17.0ms draws=151 prims=30880 pos=(0.00,1.80,0.07) vel=0.22 drift=true idle=10.0s xr=stereo
+12-23 14:06:07.843  7723  7786 I godot   : [W1] t=11.1 fps=58.9 eng_fps=59 ft=17.0ms draws=146 prims=30820 pos=(0.00,1.80,-0.15) vel=0.22 drift=true idle=11.0s xr=stereo
+12-23 14:06:08.842  7723  7786 I godot   : [W1] t=12.1 fps=58.9 eng_fps=59 ft=17.0ms draws=142 prims=30782 pos=(0.00,1.80,-0.37) vel=0.22 drift=true idle=12.0s xr=stereo
+12-23 14:06:09.858  7723  7786 I godot   : [W1] t=13.1 fps=59.2 eng_fps=59 ft=16.9ms draws=140 prims=30758 pos=(0.00,1.80,-0.60) vel=0.22 drift=true idle=13.0s xr=stereo
+12-23 14:06:10.876  7723  7786 I godot   : [W1] t=14.1 fps=60.1 eng_fps=59 ft=16.6ms draws=125 prims=30410 pos=(0.00,1.80,-0.82) vel=0.22 drift=true idle=14.0s xr=stereo
+12-23 14:06:11.885  7723  7786 I godot   : [W1] t=15.1 fps=58.4 eng_fps=60 ft=17.1ms draws=107 prims=28826 pos=(0.00,1.80,-1.04) vel=0.22 drift=true idle=15.0s xr=stereo
+12-23 14:06:12.902  7723  7786 I godot   : [W1] t=16.2 fps=58.5 eng_fps=58 ft=17.1ms draws=97 prims=28706 pos=(0.00,1.80,-1.26) vel=0.22 drift=true idle=16.0s xr=stereo
+12-23 14:06:13.902  7723  7786 I godot   : [W1] t=17.2 fps=57.5 eng_fps=58 ft=17.4ms draws=94 prims=28670 pos=(0.00,1.80,-1.48) vel=0.22 drift=true idle=17.0s xr=stereo
+12-23 14:06:14.021  7723  7786 I godot   : [COMPUTER] FIRE id=w1_window_approach trigger=on_first_window_approach display=disp_mid_port dist=1.47m (disp_mid_port=1.47m, disp_win_stbd=2.46m, disp_aft_hatch=5.10m) caption="THAT'S SHACKLETON BELOW US. WE LAND ON THE RIM." line="That's Shackleton below us. We land on the rim."
+12-23 14:06:14.268  7723  7786 I godot   : [COMPUTER] VOICE wav=res://audio/placeholders/w1_window_approach.wav
+12-23 14:06:14.919  7723  7786 I godot   : [W1] t=18.2 fps=56.2 eng_fps=56 ft=17.8ms draws=92 prims=28646 pos=(0.00,1.80,-1.71) vel=0.22 drift=true idle=18.0s xr=stereo
+12-23 14:06:15.918  7723  7786 I godot   : [W1] t=19.2 fps=58.0 eng_fps=58 ft=17.2ms draws=88 prims=28608 pos=(0.00,1.80,-1.93) vel=0.22 drift=true idle=19.0s xr=stereo
+12-23 14:06:16.919  7723  7786 I godot   : [W1] t=20.2 fps=57.9 eng_fps=58 ft=17.3ms draws=72 prims=28416 pos=(0.00,1.80,-2.15) vel=0.22 drift=true idle=20.0s xr=stereo
+12-23 14:06:17.936  7723  7786 I godot   : [W1] t=21.2 fps=58.6 eng_fps=58 ft=17.1ms draws=63 prims=28308 pos=(0.00,1.80,-2.37) vel=0.22 drift=true idle=21.0s xr=stereo
+12-23 14:06:18.934  7723  7786 I godot   : [W1] t=22.2 fps=55.7 eng_fps=56 ft=17.9ms draws=55 prims=27936 pos=(0.00,1.80,-2.59) vel=0.22 drift=true idle=22.0s xr=stereo
+12-23 14:06:19.951  7723  7786 I godot   : [W1] t=23.2 fps=57.1 eng_fps=57 ft=17.5ms draws=46 prims=26920 pos=(0.00,1.80,-2.81) vel=0.22 drift=true idle=23.1s xr=stereo
+12-23 14:06:20.948  7723  7786 I godot   : [W1] t=24.2 fps=54.9 eng_fps=58 ft=18.2ms draws=33 prims=25208 pos=(0.00,1.80,-3.03) vel=0.22 drift=true idle=24.1s xr=stereo
+12-23 14:06:21.961  7723  7786 I godot   : [W1] t=25.2 fps=59.3 eng_fps=56 ft=16.9ms draws=24 prims=24800 pos=(0.00,1.80,-3.26) vel=0.22 drift=true idle=25.1s xr=stereo
+12-23 14:06:22.394  7723  7786 I godot   : [FLOAT] MIRROR_BOUNCE hit=wall n=(-0.000,0.000,1.000) v_in=(-0.000,-0.000,-0.220) v_out=(-0.000,0.000,0.176) retain=0.80 head=(0.00,1.80,-3.35)
+12-23 14:06:22.970  7723  7786 I godot   : [W1] t=26.2 fps=58.1 eng_fps=60 ft=17.2ms draws=24 prims=24800 pos=(0.00,1.80,-3.24) vel=0.18 drift=true idle=26.1s xr=stereo
+12-23 14:06:23.985  7723  7786 I godot   : [W1] t=27.2 fps=58.5 eng_fps=57 ft=17.1ms draws=37 prims=25680 pos=(0.00,1.80,-2.98) vel=0.18 drift=true idle=0.4s xr=stereo
+12-23 14:06:24.984  7723  7786 I godot   : [W1] t=28.3 fps=57.7 eng_fps=58 ft=17.3ms draws=59 prims=27984 pos=(0.00,1.80,-2.50) vel=0.18 drift=true idle=0.3s xr=stereo
+12-23 14:06:26.000  7723  7786 I godot   : [W1] t=29.3 fps=58.3 eng_fps=59 ft=17.2ms draws=84 prims=28560 pos=(0.00,1.80,-1.99) vel=0.18 drift=true idle=0.4s xr=stereo
+12-23 14:06:26.998  7723  7786 I godot   : [W1] t=30.3 fps=58.0 eng_fps=58 ft=17.2ms draws=89 prims=28620 pos=(0.00,1.80,-1.82) vel=0.18 drift=true idle=1.4s xr=stereo
+12-23 14:06:27.998  7723  7786 I godot   : [W1] t=31.3 fps=57.5 eng_fps=58 ft=17.4ms draws=94 prims=28670 pos=(0.00,1.80,-1.64) vel=0.18 drift=true idle=2.4s xr=stereo
+12-23 14:06:29.013  7723  7786 I godot   : [W1] t=32.3 fps=58.0 eng_fps=58 ft=17.2ms draws=94 prims=28670 pos=(0.00,1.80,-1.46) vel=0.18 drift=true idle=3.4s xr=stereo
+12-23 14:06:30.028  7723  7786 I godot   : [W1] t=33.3 fps=58.0 eng_fps=58 ft=17.2ms draws=91 prims=29068 pos=(-1.44,1.80,-1.36) vel=0.18 drift=true idle=0.1s xr=stereo
+12-23 14:06:31.044  7723  7786 I godot   : [W1] t=34.3 fps=58.0 eng_fps=58 ft=17.2ms draws=124 prims=30582 pos=(1.95,1.80,-0.71) vel=0.18 drift=true idle=0.3s xr=stereo
+12-23 14:06:32.060  7723  7786 I godot   : [W1] t=35.3 fps=57.3 eng_fps=58 ft=17.5ms draws=131 prims=30750 pos=(1.94,1.80,-0.51) vel=0.18 drift=true idle=1.3s xr=stereo
+12-23 14:06:33.059  7723  7786 I godot   : [W1] t=36.3 fps=57.7 eng_fps=57 ft=17.3ms draws=160 prims=31866 pos=(1.00,1.80,0.10) vel=0.18 drift=true idle=0.4s xr=stereo
+12-23 14:06:34.100  7723  7786 I godot   : [W1] t=37.4 fps=57.4 eng_fps=58 ft=17.4ms draws=167 prims=31950 pos=(1.00,1.80,0.28) vel=0.18 drift=true idle=1.4s xr=stereo
+12-23 14:06:35.090  7723  7786 I godot   : [W1] t=38.4 fps=45.7 eng_fps=56 ft=21.9ms draws=187 prims=32322 pos=(1.78,1.80,0.72) vel=0.18 drift=true idle=0.4s xr=stereo
+12-23 14:06:36.091  7723  7786 I godot   : [W1] t=39.4 fps=57.1 eng_fps=46 ft=17.5ms draws=194 prims=32618 pos=(1.78,1.80,0.90) vel=0.18 drift=true idle=1.4s xr=stereo
+12-23 14:06:37.074  7723  7786 I godot   : [W1] t=40.4 fps=56.2 eng_fps=58 ft=17.8ms draws=209 prims=33202 pos=(1.79,1.80,1.09) vel=0.18 drift=true idle=2.4s xr=stereo
+12-23 14:06:38.089  7723  7786 I godot   : [W1] t=41.4 fps=58.1 eng_fps=57 ft=17.2ms draws=214 prims=33600 pos=(1.79,1.80,1.26) vel=0.18 drift=true idle=3.4s xr=stereo
+12-23 14:06:39.123  7723  7786 I godot   : [W1] t=42.4 fps=58.0 eng_fps=58 ft=17.2ms draws=231 prims=35012 pos=(1.79,1.80,1.44) vel=0.18 drift=true idle=4.4s xr=stereo
+12-23 14:06:40.138  7723  7786 I godot   : [W1] t=43.4 fps=58.0 eng_fps=58 ft=17.2ms draws=241 prims=35132 pos=(1.79,1.80,1.62) vel=0.18 drift=true idle=5.4s xr=stereo
+12-23 14:06:41.155  7723  7786 I godot   : [W1] t=44.5 fps=58.0 eng_fps=58 ft=17.2ms draws=255 prims=35300 pos=(1.79,1.80,1.80) vel=0.18 drift=true idle=6.5s xr=stereo
+12-23 14:06:42.170  7723  7786 I godot   : [W1] t=45.5 fps=58.0 eng_fps=57 ft=17.2ms draws=284 prims=36384 pos=(1.79,1.80,2.16) vel=0.18 drift=true idle=0.6s xr=stereo
+12-23 14:06:43.204  7723  7786 I godot   : [W1] t=46.5 fps=58.0 eng_fps=58 ft=17.2ms draws=297 prims=36888 pos=(1.79,1.80,2.34) vel=0.18 drift=true idle=1.6s xr=stereo
+12-23 14:06:44.221  7723  7786 I godot   : [W1] t=47.5 fps=58.0 eng_fps=58 ft=17.2ms draws=305 prims=36984 pos=(1.79,1.80,2.52) vel=0.18 drift=true idle=2.6s xr=stereo
+12-23 14:06:44.787  7723  7786 I godot   : [FLOAT] MIRROR_BOUNCE hit=wall n=(-0.532,0.000,-0.847) v_in=(-0.000,0.000,0.176) v_out=(-0.127,0.000,-0.061) retain=0.80 head=(1.78,1.80,2.83)
+12-23 14:06:45.238  7723  7786 I godot   : [W1] t=48.5 fps=57.0 eng_fps=58 ft=17.5ms draws=328 prims=37904 pos=(1.64,1.80,2.91) vel=0.14 drift=true idle=0.0s xr=stereo
+12-23 14:06:46.270  7723  7786 I godot   : [W1] t=49.5 fps=57.0 eng_fps=57 ft=17.5ms draws=331 prims=38032 pos=(0.77,1.80,2.68) vel=0.14 drift=true idle=0.0s xr=stereo
+12-23 14:06:47.286  7723  7786 I godot   : [W1] t=50.6 fps=56.1 eng_fps=56 ft=17.8ms draws=303 prims=37180 pos=(-0.58,1.80,2.34) vel=0.14 drift=true idle=0.4s xr=stereo
+12-23 14:06:48.286  7723  7786 I godot   : [W1] t=51.6 fps=56.0 eng_fps=56 ft=17.9ms draws=296 prims=37432 pos=(-0.71,1.80,2.28) vel=0.14 drift=true idle=1.4s xr=stereo
+12-23 14:06:49.274  7723  7786 I godot   : [W1] t=52.6 fps=57.0 eng_fps=56 ft=17.6ms draws=268 prims=35512 pos=(-0.68,1.80,2.02) vel=0.14 drift=true idle=0.0s xr=stereo
+12-23 14:06:50.289  7723  7786 I godot   : [W1] t=53.6 fps=58.0 eng_fps=58 ft=17.2ms draws=221 prims=33864 pos=(-1.31,1.80,1.49) vel=0.14 drift=true idle=0.0s xr=stereo
+12-23 14:06:51.337  7723  7786 I godot   : [W1] t=54.6 fps=58.0 eng_fps=57 ft=17.2ms draws=203 prims=32664 pos=(-1.77,1.80,1.05) vel=0.14 drift=true idle=0.3s xr=stereo
+12-23 14:06:52.296  7723  7786 I godot   : [W1] t=55.6 fps=54.5 eng_fps=57 ft=18.3ms draws=209 prims=33000 pos=(-1.87,1.80,1.06) vel=0.14 drift=true idle=0.9s xr=stereo
+12-23 14:06:53.319  7723  7786 I godot   : [W1] t=56.6 fps=58.5 eng_fps=58 ft=17.1ms draws=207 prims=32848 pos=(-2.00,1.80,0.99) vel=0.14 drift=true idle=1.9s xr=stereo
+12-23 14:06:54.334  7723  7786 I godot   : [W1] t=57.6 fps=58.0 eng_fps=58 ft=17.2ms draws=197 prims=32728 pos=(-2.14,1.80,0.92) vel=0.14 drift=true idle=2.9s xr=stereo
+12-23 14:06:55.348  7723  7786 I godot   : [W1] t=58.6 fps=58.0 eng_fps=57 ft=17.2ms draws=193 prims=32424 pos=(-2.27,1.80,0.86) vel=0.14 drift=true idle=4.0s xr=stereo
+12-23 14:06:56.368  7723  7786 I godot   : [W1] t=59.7 fps=58.0 eng_fps=59 ft=17.2ms draws=186 prims=31960 pos=(-2.40,1.80,0.79) vel=0.14 drift=true idle=5.0s xr=stereo
+12-23 14:06:57.383  7723  7786 I godot   : [W1] t=60.7 fps=58.0 eng_fps=57 ft=17.2ms draws=183 prims=31924 pos=(-2.53,1.80,0.73) vel=0.14 drift=true idle=6.0s xr=stereo
+12-23 14:06:58.420  7723  7786 I godot   : [W1] t=61.7 fps=57.3 eng_fps=58 ft=17.5ms draws=178 prims=31648 pos=(-2.66,1.80,0.67) vel=0.14 drift=true idle=7.0s xr=stereo
+12-23 14:06:59.426  7723  7786 I godot   : [W1] t=62.7 fps=56.8 eng_fps=56 ft=17.6ms draws=176 prims=31360 pos=(-2.78,1.80,0.61) vel=0.14 drift=true idle=8.0s xr=stereo
+12-23 14:07:00.444  7723  7786 I godot   : [W1] t=63.7 fps=54.1 eng_fps=54 ft=18.5ms draws=175 prims=31476 pos=(-2.92,1.80,0.54) vel=0.14 drift=true idle=9.0s xr=stereo
+12-23 14:07:01.456  7723  7786 I godot   : [W1] t=64.7 fps=56.6 eng_fps=57 ft=17.7ms draws=172 prims=31618 pos=(-3.04,1.80,0.48) vel=0.14 drift=true idle=10.1s xr=stereo
+12-23 14:07:02.463  7723  7786 I godot   : [W1] t=65.8 fps=57.4 eng_fps=57 ft=17.4ms draws=165 prims=31544 pos=(-3.17,1.80,0.42) vel=0.14 drift=true idle=11.1s xr=stereo
+12-23 14:07:03.503  7723  7786 I godot   : [W1] t=66.8 fps=57.4 eng_fps=57 ft=17.4ms draws=161 prims=31496 pos=(-3.30,1.80,0.35) vel=0.14 drift=true idle=12.1s xr=stereo
+12-23 14:07:03.780  7723  7786 I godot   : [FLOAT] MIRROR_BOUNCE hit=wall n=(0.996,0.000,-0.091) v_in=(-0.127,0.000,-0.061) v_out=(0.091,0.000,-0.066) retain=0.80 head=(-3.33,1.80,0.30)
+12-23 14:07:04.495  7723  7786 I godot   : [W1] t=67.8 fps=54.7 eng_fps=56 ft=18.3ms draws=439 prims=38154 pos=(-3.26,1.80,0.25) vel=0.11 drift=true idle=13.1s xr=stereo
+12-23 14:07:05.471  7723  7786 I godot   : [W1] t=68.8 fps=57.9 eng_fps=58 ft=17.3ms draws=148 prims=30916 pos=(-3.17,1.80,0.19) vel=0.11 drift=true idle=14.1s xr=stereo
+12-23 14:07:06.488  7723  7786 I godot   : [W1] t=69.8 fps=58.0 eng_fps=58 ft=17.2ms draws=146 prims=30760 pos=(-3.08,1.80,0.12) vel=0.11 drift=true idle=15.1s xr=stereo

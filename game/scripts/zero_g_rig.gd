@@ -22,7 +22,6 @@ const STICK_DEADZONE := 0.12
 const GAMEPAD_DEADZONE := 0.15
 const STICK_ACCEL := 1.75             # m/s^2 gentle zero-g thrust
 const STICK_MAX_SPEED := 2.25         # m/s
-const STICK_DAMPING := 1.35           # 1/s comfort damping when not in free push-off drift
 const PUSH_GAIN := 1.15               # gentle push-off multiplier
 const PUSH_MAX_SPEED := 2.40          # m/s
 const BRAKE_DECEL := 3.60             # m/s^2
@@ -30,12 +29,10 @@ const SNAP_TURN_DEG := 30.0
 const WALL_CLEARANCE := 0.55          # keeps head <= 3.35 m inside 3.90 m hull
 const FLOOR_HEAD_MIN := 0.48
 const CEIL_HEAD_MARGIN := 0.35
-const FREE_BOUNCE_RETAIN := 0.70      # ~70% velocity retained on wall bounce while free
-const MIN_BOUNCE_NORMAL := 0.08       # gentle inward pop so glancing hits never skim/wedge
-const AMBIENT_MIN_SPEED := 0.05       # m/s threshold for free-float stall timer
-const AMBIENT_STALL_SEC := 2.0        # seconds below threshold before imparting ambient drift
-const AMBIENT_SPEED_MIN := 0.18       # m/s (within 0.15-0.30 m/s spec)
-const AMBIENT_SPEED_MAX := 0.27       # m/s (within 0.15-0.30 m/s spec)
+const FREE_BOUNCE_RETAIN := 0.80      # true mirror bounce retaining 80% speed (within ~70-85% spec)
+const AMBIENT_MIN_SPEED := 0.05       # m/s standstill threshold for ambient push
+const AMBIENT_STALL_SEC := 2.0        # seconds at standstill while free before ONE gentle push
+const AMBIENT_PUSH_SPEED := 0.22      # m/s (within 0.15-0.30 m/s spec), exact facing direction
 
 const MOUSE_LOOK_SENS := 0.0026
 const MOUSE_PULL_SENS := 0.0022
@@ -768,6 +765,7 @@ func _step_locomotion(delta: float, inp: Dictionary) -> void:
 		var h: Dictionary = _hands[side]
 
 		if grip_down and not h["grabbing"] and bool(q.get("hit", false)):
+			var pre_grab_speed := velocity.length()
 			h["grabbing"] = true
 			h["grab_id"] = str(q["id"])
 			h["grab_kind"] = str(q["kind"])
@@ -776,10 +774,11 @@ func _step_locomotion(delta: float, inp: Dictionary) -> void:
 			h["vel_samples"].clear()
 			velocity = Vector3.ZERO
 			frictionless_drift = false
+			_ambient_stall_timer = 0.0
 			active_rail_label = str(q["label"]).to_upper()
 			if ctrl.get_is_active():
 				ctrl.trigger_haptic_pulse(&"haptic", 120.0, 0.55, 0.08, 0.0)
-			print("[FLOAT] GRAB hand=%s kind=%s id=%s" % [side, h["grab_kind"], h["grab_id"]])
+			print("[FLOAT] GRAB hand=%s kind=%s id=%s arrested_speed=%.2f vel=0.00" % [side, h["grab_kind"], h["grab_id"], pre_grab_speed])
 			rail_grabbed.emit(h["grab_id"], h["grab_kind"])
 		elif grip_down and h["grabbing"]:
 			var d_local: Vector3 = hand_local - h["prev_local"]
@@ -834,7 +833,12 @@ func _step_locomotion(delta: float, inp: Dictionary) -> void:
 		if push_v.length() > 0.08:
 			velocity = push_v
 			frictionless_drift = true
-		print("[FLOAT] RELEASE id=%s push_speed=%.2f drift=%s" % [released_id, velocity.length(), str(frictionless_drift)])
+		else:
+			velocity = Vector3.ZERO
+			frictionless_drift = false
+		print("[FLOAT] RELEASE id=%s push_speed=%.2f v=(%.3f,%.3f,%.3f) drift=%s" % [
+			released_id, velocity.length(), velocity.x, velocity.y, velocity.z, str(frictionless_drift)
+		])
 		rail_released.emit(released_id, velocity.length())
 		active_rail_label = "NO RAIL"
 
@@ -864,60 +868,32 @@ func _step_locomotion(delta: float, inp: Dictionary) -> void:
 				thrust_dir = thrust_dir.normalized()
 			velocity = (velocity + thrust_dir * STICK_ACCEL * delta).limit_length(STICK_MAX_SPEED)
 		else:
-			if not frictionless_drift:
-				velocity = velocity * exp(-STICK_DAMPING * delta)
-				if velocity.length() < 0.01:
-					velocity = Vector3.ZERO
-			if velocity.length() < AMBIENT_MIN_SPEED:
+			# Pure ballistic float: zero drag, zero steering, zero random deflection.
+			if velocity.length() >= AMBIENT_MIN_SPEED:
+				frictionless_drift = true
+				_ambient_stall_timer = 0.0
+			else:
 				_ambient_stall_timer += delta
 				if _ambient_stall_timer >= AMBIENT_STALL_SEC:
 					_ambient_stall_timer = 0.0
 					velocity = _compute_ambient_drift_velocity()
 					frictionless_drift = true
-			else:
-				_ambient_stall_timer = 0.0
 
 		origin.position += velocity * delta
 
-	# 5. Soft collision / bounce with cabin bounds + crew seats (no clipping, no wedging)
+	# 5. Soft collision / true geometric mirror bounce (no clipping, no random angles)
 	_enforce_cabin_bounds(is_anchored)
 
 
 func _compute_ambient_drift_velocity() -> Vector3:
 	_ambient_kick_count += 1
-	var head := camera.global_position
-	var max_r := (registry.cabin_radius if registry else HandrailRegistry.DEFAULT_CABIN_RADIUS) - WALL_CLEARANCE
-	var max_y := (registry.cabin_height if registry else HandrailRegistry.DEFAULT_CABIN_HEIGHT) - CEIL_HEAD_MARGIN
-
-	var fwd_flat := Vector3(-camera.global_basis.z.x, 0.0, -camera.global_basis.z.z)
-	if fwd_flat.length_squared() < 0.001:
-		fwd_flat = Vector3(0.0, 0.0, -1.0)
-	else:
-		fwd_flat = fwd_flat.normalized()
-
-	var yaw_var := sin(_clock * 0.23 + float(_ambient_kick_count) * 1.618) * deg_to_rad(32.0)
-	var horiz := fwd_flat.rotated(Vector3.UP, yaw_var)
-	var vy := sin(_clock * 0.17 + float(_ambient_kick_count) * 2.1) * 0.14 + clampf((1.80 - head.y) * 0.15, -0.16, 0.16)
-	var dir := Vector3(horiz.x, vy, horiz.z).normalized()
-
-	# Anti-wedge boundary guard so ambient kicks always pull cleanly into open cabin volume
-	var hvec := Vector2(head.x, head.z)
-	var r := hvec.length()
-	if r > max_r - 0.45 and r > 0.001:
-		var inward := Vector3(-hvec.x / r, 0.0, -hvec.y / r)
-		var dot_in := dir.dot(inward)
-		if dot_in < 0.45:
-			dir = (dir + inward * (0.45 - dot_in)).normalized()
-	if head.y < FLOOR_HEAD_MIN + 0.25 and dir.y < 0.15:
-		dir.y = 0.15
-		dir = dir.normalized()
-	elif head.y > max_y - 0.25 and dir.y > -0.15:
-		dir.y = -0.15
-		dir = dir.normalized()
-
-	var spd := lerpf(AMBIENT_SPEED_MIN, AMBIENT_SPEED_MAX, 0.5 + 0.5 * sin(_clock * 0.31 + float(_ambient_kick_count) * 1.1))
-	print("[FLOAT] AMBIENT_DRIFT kick=%d speed=%.2f dir=(%.2f,%.2f,%.2f)" % [_ambient_kick_count, spd, dir.x, dir.y, dir.z])
-	return dir * spd
+	var dir := (-camera.global_basis.z).normalized()
+	if dir.length_squared() < 0.001:
+		dir = Vector3(0.0, 0.0, -1.0)
+	print("[FLOAT] AMBIENT_DRIFT kick=%d speed=%.2f dir=(%.3f,%.3f,%.3f)" % [
+		_ambient_kick_count, AMBIENT_PUSH_SPEED, dir.x, dir.y, dir.z
+	])
+	return dir * AMBIENT_PUSH_SPEED
 
 
 func _update_hand_ring(mat: StandardMaterial3D, hovered: bool, grabbing: bool) -> void:
@@ -939,17 +915,9 @@ func _bounce_velocity(normal: Vector3, is_anchored: bool) -> void:
 	if is_anchored:
 		velocity = Vector3.ZERO
 		return
-	var speed_in := velocity.length()
-	if speed_in >= 0.02:
-		var vn := velocity.dot(normal)
-		if vn < 0.0:
-			velocity = (velocity - normal * (2.0 * vn)) * FREE_BOUNCE_RETAIN
-		else:
-			velocity = velocity * FREE_BOUNCE_RETAIN
-		var min_inward := minf(maxf(speed_in * 0.35, MIN_BOUNCE_NORMAL), 0.14)
-		var v_in := velocity.dot(normal)
-		if v_in < min_inward:
-			velocity += normal * (min_inward - v_in)
+	var vn := velocity.dot(normal)
+	if vn < 0.0:
+		velocity = (velocity - normal * (2.0 * vn)) * FREE_BOUNCE_RETAIN
 
 
 func _enforce_cabin_bounds(is_anchored: bool = false) -> void:
@@ -958,8 +926,9 @@ func _enforce_cabin_bounds(is_anchored: bool = false) -> void:
 	var max_y := (registry.cabin_height if registry else HandrailRegistry.DEFAULT_CABIN_HEIGHT) - CEIL_HEAD_MARGIN
 	var correction := Vector3.ZERO
 	var hit_label := ""
-	var speed_in_before := velocity.length()
-	var pad := 0.0 if is_anchored else 0.015
+	var v_in_before := velocity
+	var bounce_normal := Vector3.ZERO
+	var pad := 0.0 if is_anchored else 0.005
 
 	var hvec := Vector2(head.x, head.z)
 	var r := hvec.length()
@@ -970,15 +939,18 @@ func _enforce_cabin_bounds(is_anchored: bool = false) -> void:
 		correction.z -= n2.y * push_r
 		var inward := Vector3(-n2.x, 0.0, -n2.y)
 		_bounce_velocity(inward, is_anchored)
+		bounce_normal = inward
 		hit_label = "wall"
 
 	if head.y < FLOOR_HEAD_MIN:
 		correction.y += (FLOOR_HEAD_MIN - head.y) + pad
 		_bounce_velocity(Vector3.UP, is_anchored)
+		bounce_normal = Vector3.UP
 		hit_label = "floor"
 	elif head.y > max_y:
 		correction.y -= (head.y - max_y) + pad
 		_bounce_velocity(Vector3.DOWN, is_anchored)
+		bounce_normal = Vector3.DOWN
 		hit_label = "ceiling"
 
 	var test_head := head + correction
@@ -996,15 +968,20 @@ func _enforce_cabin_bounds(is_anchored: bool = false) -> void:
 				var push_s := (sr - d) + pad
 				correction.x += nx * push_s
 				correction.z += nz * push_s
-				_bounce_velocity(Vector3(nx, 0.0, nz), is_anchored)
+				var sn := Vector3(nx, 0.0, nz)
+				_bounce_velocity(sn, is_anchored)
+				bounce_normal = sn
 				hit_label = "seat"
 
 	if correction.length_squared() > 0.0:
 		origin.position += correction
-		if not hit_label.is_empty() and _wall_hit_log_cooldown <= 0.0:
+		if not is_anchored and v_in_before.length() >= 0.02 and bounce_normal.length_squared() > 0.0 and _wall_hit_log_cooldown <= 0.0:
 			_wall_hit_log_cooldown = 0.5
 			var post_head := camera.global_position
-			print("[FLOAT] SOFT_BOUNCE hit=%s speed_in=%.2f speed_out=%.2f head=(%.2f,%.2f,%.2f) r=%.2f max_r=%.2f" % [
-				hit_label, speed_in_before, velocity.length(), post_head.x, post_head.y, post_head.z,
-				Vector2(post_head.x, post_head.z).length(), max_r
+			var retain := velocity.length() / maxf(v_in_before.length(), 0.0001)
+			print("[FLOAT] MIRROR_BOUNCE hit=%s n=(%.3f,%.3f,%.3f) v_in=(%.3f,%.3f,%.3f) v_out=(%.3f,%.3f,%.3f) retain=%.2f head=(%.2f,%.2f,%.2f)" % [
+				hit_label, bounce_normal.x, bounce_normal.y, bounce_normal.z,
+				v_in_before.x, v_in_before.y, v_in_before.z,
+				velocity.x, velocity.y, velocity.z, retain,
+				post_head.x, post_head.y, post_head.z,
 			])
