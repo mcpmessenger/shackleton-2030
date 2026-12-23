@@ -1,0 +1,50 @@
+{
+  "description": "Wave 1 polish final verification: gamepad drift -> LMB grab rail_corridor_port -> mouse push-off (push_speed > 1.0, drift=true) -> frictionless cabin crossing -> gamepad A brake -> clean center/left/right window angles",
+  "segments": [
+    {
+      "t0": 0.4, "t1": 1.95,
+      "mark": "gamepad_drift_to_rail",
+      "gamepad_stick": [-0.86, 0.51]
+    },
+    {
+      "t0": 1.95, "t1": 2.45,
+      "mark": "lmb_grab_rail",
+      "lmb": true
+    },
+    {
+      "t0": 2.45, "t1": 2.95,
+      "mark": "lmb_mouse_push_off",
+      "lmb": true,
+      "mouse_grab_delta": [-10.2, 2.6]
+    },
+    {
+      "t0": 2.95, "t1": 5.15,
+      "mark": "free_drift_after_lmb_release"
+    },
+    {
+      "t0": 5.15, "t1": 6.15,
+      "mark": "gamepad_a_brake",
+      "gamepad_a": true
+    },
+    {
+      "t0": 6.15, "t1": 8.45,
+      "mark": "move_to_center_window",
+      "stick": [-0.74, 0.67]
+    },
+    {
+      "t0": 8.45, "t1": 10.8,
+      "mark": "window_center_hold",
+      "look_yaw_set_deg": 0.0
+    },
+    {
+      "t0": 10.8, "t1": 13.2,
+      "mark": "window_left_hold",
+      "look_yaw_set_deg": 24.0
+    },
+    {
+      "t0": 13.2, "t1": 15.6,
+      "mark": "window_right_hold",
+      "look_yaw_set_deg": -24.0
+    }
+  ]
+}

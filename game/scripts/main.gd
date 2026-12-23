@@ -9,6 +9,7 @@ const WINDOW_TRIGGER_DIST := 2.40
 const IDLE_TRIGGER_SEC := 60.0
 const DISPLAY_REFRESH_SEC := 0.50
 const PERF_LOG_SEC := 1.0
+const SPAWN_CONTROLS_HINT := "WASD drift · hold LMB/RMB to grab rails · Space brake"
 
 var xr_interface: XRInterface
 var xr_active := false
@@ -28,6 +29,7 @@ var _perf_timer: float = 0.0
 var _frames_in_window: int = 0
 var _frame_total: int = 0
 var _last_head_pos: Vector3 = Vector3.ZERO
+var _controls_hint_cleared := false
 
 
 func _ready() -> void:
@@ -67,7 +69,9 @@ func _ready() -> void:
 	rig.set_desktop_fallback(not (xr_active and get_viewport().use_xr))
 	_last_head_pos = rig.get_head_position()
 
-	# Initial immediate draw so crew displays are populated from frame 1
+	# Initial immediate draw so crew displays are populated from frame 1 with controls hint
+	for d in displays:
+		d.set_controls_hint(SPAWN_CONTROLS_HINT)
 	_refresh_displays()
 	print("[W1] Shackleton 2030 ready | rails=%d displays=%d xr=%s" % [
 		handrail_registry.get_rail_count(),
@@ -126,13 +130,22 @@ func _start_xr() -> void:
 		get_viewport().use_xr = true
 		print("[W1] OpenXR initialised; viewport.use_xr = true (stereo)")
 		if xr_interface.has_signal("session_begun"):
-			xr_interface.connect("session_begun", func(): print("[W1] OpenXR session begun"))
+			xr_interface.connect("session_begun", func():
+				print("[W1] OpenXR session begun")
+				if rig:
+					rig.on_xr_session_begun()
+			)
 	else:
 		print("[W1] OpenXR not available - desktop fallback (mono)")
 
 
 func _on_rail_grabbed(_id: String, _kind: String) -> void:
 	_idle_seconds = 0.0
+	if not _controls_hint_cleared:
+		_controls_hint_cleared = true
+		for d in displays:
+			d.set_controls_hint("")
+		print("[W1] Controls hint cleared permanently after first grab")
 	computer.trigger_event("on_first_grab")
 
 

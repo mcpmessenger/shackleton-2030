@@ -2,7 +2,7 @@
   "schema_version": "1.0",
   "project": "Shackleton 2030",
   "wave": 1,
-  "generated_at": "2026-12-23T08:00:44Z",
+  "generated_at": "2026-12-23T19:21:49Z",
   "style_ref": "anchors/nasa-hls-on-surface.jpg (reference-only; see ANCHORS.md)",
   "assets": [
     {
@@ -152,7 +152,7 @@
       "prompt_or_source": "SubViewport 960x600 diegetic crew display (near-black, thin white lines, single muted blue accent, live telemetry + caption band)",
       "model_version": "wave1-builder-placeholder",
       "params_hash": "4e81f4c7f831015b",
-      "output_sha256": "3e4393519004d5d9cafe9db75b32cfdc29a599789f6e54c81c8153b7c5b8782e",
+      "output_sha256": "1730216fc14db713b4a06b0f1dc4fb2feb09c5275138fa120baa98aa7e182a94",
       "style_ref": "anchors/media-generation-spacecraft-crew-display-interf-0-2d218882-7543-4aba-bdc3-a8a42f0be502.webp (reference-only; see ANCHORS.md)",
       "file": "game/scripts/crew_display.gd",
       "format": "gdscript",
@@ -175,19 +175,24 @@
       "prompt_or_source": "procedural SphereMesh Moon placeholder with crater/regolith GLSL shader (Wave 3 replaces with real LOLA DEM bake)",
       "model_version": "wave1-builder-placeholder",
       "params_hash": "8f7f89fc04d6bdd9",
-      "output_sha256": "f0813646500146189b0e1062d7dccf32f53ff2d3f65b87153180b11f66ff0a53",
+      "output_sha256": "4469d4317e1544397fdc90d5529b1c0cb1a06b4f52389a382d8ebdebbf67fb03",
       "style_ref": "anchors/nasa-hls-on-surface.jpg (reference-only; see ANCHORS.md)",
       "file": "game/scripts/exterior_view.gd",
       "format": "gdscript",
-      "status": "integrated",
-      "used_in": [
-        "game/main.tscn"
-      ],
+      "status": "replaced",
+      "used_in": [],
       "source_kind": "placeholder",
       "license": "original",
       "cost_usd": 0.0,
       "seconds": 0,
-      "gate_records": []
+      "gate_records": [
+        {
+          "gate": "W1-POLISH",
+          "result": "replaced",
+          "evidence": "Replaced by AST-0015 (NASA GSFC PGDA / LRO LOLA Site04_final_adj_5mpp_surf.tif baked into game/data/shackleton_dem.bin + game/textures/shackleton_lola_normals.png)",
+          "ts": "2026-12-23T19:45:46Z"
+        }
+      ]
     },
     {
       "id": "AST-0009",
@@ -198,19 +203,24 @@
       "prompt_or_source": "procedural SphereMesh Earth placeholder (south-pole-up, dynamic sun_dir terminator, clouds; no equirectangular Earth texture found in reference-pack; Wave 3 replaces with NASA GIBS texture)",
       "model_version": "wave1-builder-placeholder",
       "params_hash": "f77e239c2d2eb509",
-      "output_sha256": "f0813646500146189b0e1062d7dccf32f53ff2d3f65b87153180b11f66ff0a53",
+      "output_sha256": "4469d4317e1544397fdc90d5529b1c0cb1a06b4f52389a382d8ebdebbf67fb03",
       "style_ref": "anchors/nasa-hls-on-surface.jpg (reference-only; see ANCHORS.md)",
       "file": "game/scripts/exterior_view.gd",
       "format": "gdscript",
-      "status": "integrated",
-      "used_in": [
-        "game/main.tscn"
-      ],
+      "status": "replaced",
+      "used_in": [],
       "source_kind": "placeholder",
       "license": "original",
       "cost_usd": 0.0,
       "seconds": 0,
-      "gate_records": []
+      "gate_records": [
+        {
+          "gate": "W1-POLISH",
+          "result": "replaced",
+          "evidence": "Replaced by AST-0016 (NASA GIBS / VIIRS gibs-viirs-truecolor-latest-wmts.jpg; earth-viirs-composite.jpg absent at build time)",
+          "ts": "2026-12-23T19:45:46Z"
+        }
+      ]
     },
     {
       "id": "AST-0010",
@@ -326,6 +336,66 @@
       "cost_usd": 0.0,
       "seconds": 0,
       "gate_records": []
+    },
+    {
+      "id": "AST-0015",
+      "type": "data",
+      "name": "moon_shackleton_lola_dem",
+      "work_order": "WO-W1P-0001",
+      "generator": "NASA GSFC PGDA / LRO LOLA",
+      "prompt_or_source": "https://pgda.gsfc.nasa.gov/data/LOLA_5mpp/Site04/Site04_final_adj_5mpp_surf.tif (PGDA product 78, 5 m/px, 3200x3200 px, 16x16 km, MOON_ME; baked with curvature drop d^2/(2R), R=1737.4 km into game/data/shackleton_dem.bin + game/textures/shackleton_lola_normals.png)",
+      "model_version": "LRO-LOLA-PGDA-78",
+      "params_hash": "c16c930cc740aee0",
+      "output_sha256": "38ff70dbdf2f066c2cfa94a646c3a59d653ce7f6b4528b15fc1b43ee397ce758",
+      "style_ref": "anchors/nasa-hls-on-surface.jpg (reference-only; see ANCHORS.md)",
+      "file": "assets/real-data/moon/Site04_final_adj_5mpp_surf.tif",
+      "format": "tif",
+      "status": "integrated",
+      "used_in": [
+        "game/main.tscn"
+      ],
+      "source_kind": "nasa-data",
+      "license": "NASA public domain",
+      "cost_usd": 0.0,
+      "seconds": 0,
+      "gate_records": [
+        {
+          "gate": "W1-POLISH",
+          "result": "pass",
+          "evidence": "Copied verbatim into assets/real-data/moon/; SHA-256 matched; baked with lunar curvature drop into game/data/shackleton_dem.bin + game/textures/shackleton_lola_normals.png",
+          "ts": "2026-12-23T19:45:46Z"
+        }
+      ]
+    },
+    {
+      "id": "AST-0016",
+      "type": "texture",
+      "name": "earth_viirs_truecolor",
+      "work_order": "WO-W1P-0002",
+      "generator": "NASA GIBS / VIIRS",
+      "prompt_or_source": "NASA GIBS VIIRS SNPP CorrectedReflectance TrueColor WMTS stitch (gibs-viirs-truecolor-latest-wmts.jpg, 5120x2560; substituted because earth-viirs-composite.jpg was absent at build time; downsampled to game/textures/earth_viirs_recent.jpg 2048x1024)",
+      "model_version": "VIIRS-SNPP-WMTS-NRT",
+      "params_hash": "0b20bb721843f3bb",
+      "output_sha256": "01dc518ad59163e31bc80011c31e8d4809f48b566ce69fb84708637ab7aa24df",
+      "style_ref": "anchors/nasa-hls-on-surface.jpg (reference-only; see ANCHORS.md)",
+      "file": "assets/real-data/earth/gibs-viirs-truecolor-latest-wmts.jpg",
+      "format": "jpg",
+      "status": "integrated",
+      "used_in": [
+        "game/main.tscn"
+      ],
+      "source_kind": "nasa-data",
+      "license": "NASA public domain",
+      "cost_usd": 0.0,
+      "seconds": 0,
+      "gate_records": [
+        {
+          "gate": "W1-POLISH",
+          "result": "pass",
+          "evidence": "Copied verbatim into assets/real-data/earth/; SHA-256 matched; substitution disclosed (composite absent at build time); runtime texture game/textures/earth_viirs_recent.jpg",
+          "ts": "2026-12-23T19:45:46Z"
+        }
+      ]
     }
   ]
 }

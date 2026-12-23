@@ -1,37 +1,49 @@
-# Exterior orbital view outside the cabin panoramic window (Wave 1 scaled far-field, PRD §A2 / SF-13).
-# - Pitch-black space + sparse pinpoint starfield (1 MultiMesh draw call)
-# - Single hard directional Sun (low shadow map cap for mobile/emulator FPS)
-# - MoonPlaceholder: cratered limb sweeping across lower half of the window (LOLA bake is Wave 3)
-# - EarthPlaceholder: shaded procedural Earth sphere, south-pole up per lunar-pole inversion,
-#   with in-engine terminator driven by sun_dir (no equirectangular Earth texture in reference pack)
+# Real-data exterior view for Shackleton 2030 (Wave 1 polish — Items 2 & 3).
+# - Removes procedural Moon ball and procedural Earth shader completely.
+# - Moon: NASA GSFC PGDA Site04 LOLA 5 m/px Shackleton rim DEM (16x16 km, MOON_ME)
+#   baked with exact lunar curvature drop d^2/(2R) (R = 1737.4 km) into
+#   res://data/shackleton_dem.bin + 512x512 real LOLA normal/shadow map.
+#   Rendered in logged far-field scale (1:10 -> 1,600 x 1,600 m) with a curved
+#   outer polar horizon skirt so the lower view is cratered lunar ground from
+#   every window angle — no sphere edge, no floating ball.
+# - Earth: NASA GIBS VIIRS recent true-color texture (res://textures/earth_viirs_recent.jpg;
+#   composite earth-viirs-composite.jpg absent at build time, disclosed in report).
+#   Small bright ~2.1 deg disk sitting cleanly in pitch-black sky above the lunar
+#   limb from every cabin angle, south-pole-up per PRD §A4, with in-engine terminator
+#   driven purely by sun_dir.
 class_name ExteriorView
 extends Node3D
 
-var sun_dir := Vector3(-0.62, 0.28, 0.73).normalized()
-var moon_mesh: MeshInstance3D
+const DEM_BIN_PATH := "res://data/shackleton_dem.bin"
+const DEM_NORM_PATH := "res://textures/shackleton_lola_normals.png"
+const EARTH_TEX_PATH := "res://textures/earth_viirs_recent.jpg"
+
+const FAR_FIELD_SCALE := 0.10     # 16,000 m real tile -> 1,600 m far-field mesh
+const MOON_RADIUS_FAR := 173740.0 # scaled 1,737.4 km * FAR_FIELD_SCALE
+
+# Polar grazing sunlight shining from SW-ish (matching baked shadow azimuth 215 deg,
+# shifted into rotated terrain world frame so rim shines silver-gray and crater floor
+# stays in permanent shadow).
+var sun_dir := Vector3(-0.78, 0.24, 0.58).normalized()
+
+var terrain_mesh: MeshInstance3D
+var skirt_mesh: MeshInstance3D
 var earth_mesh: MeshInstance3D
-var _moon_mat: ShaderMaterial
-var _earth_mat: ShaderMaterial
 var _elapsed: float = 0.0
 
 
 func build() -> void:
-	# Slightly brighter grazing solar angle from upper-left-back so the sunlit lunar horizon pops clearly.
-	sun_dir = Vector3(-0.35, 0.52, 0.78).normalized()
 	_build_environment_and_sun()
 	_build_starfield()
-	_build_moon_placeholder()
-	_build_earth_placeholder()
+	_build_shackleton_lola_terrain()
+	_build_earth_viirs()
 
 
 func _process(delta: float) -> void:
 	_elapsed += delta
-	# Subtle low-lunar-orbit drift beneath the cabin window
-	if moon_mesh:
-		moon_mesh.rotation.y = _elapsed * 0.0022
-		moon_mesh.rotation.x = _elapsed * 0.0007
+	# Subtle Earth rotation only (keep polar terrain steady so the Shackleton rim reads monumental)
 	if earth_mesh:
-		earth_mesh.rotation.y = _elapsed * 0.0045
+		earth_mesh.rotation.y += delta * 0.0005
 
 
 func _build_environment_and_sun() -> void:
@@ -46,20 +58,19 @@ func _build_environment_and_sun() -> void:
 	we.environment = env
 	add_child(we)
 
-	# Hard sunlight shining diagonally into the cabin window from upper-left-forward.
 	var sun := DirectionalLight3D.new()
 	sun.name = "SunLight"
 	sun.transform = Transform3D().looking_at(-sun_dir, Vector3.UP)
 	sun.light_color = Color(1.0, 0.985, 0.96)
 	sun.light_energy = 1.45
-	sun.shadow_enabled = false   # Disabled in Wave 1 GLES3 pass to hit 60 FPS on emulator
+	sun.shadow_enabled = false
 	add_child(sun)
 
 
 func _build_starfield() -> void:
-	var star_count := 320
+	var star_count := 360
 	var dot := BoxMesh.new()
-	dot.size = Vector3(0.55, 0.55, 0.55)
+	dot.size = Vector3(2.8, 2.8, 2.8)
 	var mat := StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.vertex_color_use_as_albedo = true
@@ -72,17 +83,15 @@ func _build_starfield() -> void:
 	mm.instance_count = star_count
 
 	var rng := RandomNumberGenerator.new()
-	rng.seed = 203001
+	rng.seed = 203002
 	for i in range(star_count):
-		# Concentrate stars on the forward hemisphere visible outside the panoramic window
-		var yaw := rng.randf_range(-1.35, 1.35)
-		var pitch := rng.randf_range(-0.35, 1.15)
-		var dist := rng.randf_range(310.0, 380.0)
+		var yaw := rng.randf_range(-1.45, 1.45)
+		var pitch := rng.randf_range(-0.15, 1.15)
+		var dist := rng.randf_range(1850.0, 2250.0)
 		var dir := Vector3(sin(yaw) * cos(pitch), sin(pitch), -cos(yaw) * cos(pitch))
-		var s := rng.randf_range(0.55, 1.45)
-		var basis := Basis.from_scale(Vector3(s, s, s))
-		mm.set_instance_transform(i, Transform3D(basis, dir * dist))
-		var bright := rng.randf_range(0.55, 1.0)
+		var s := rng.randf_range(0.55, 1.55)
+		mm.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3(s, s, s)), dir * dist))
+		var bright := rng.randf_range(0.50, 1.0)
 		var tint := rng.randf()
 		if tint < 0.2:
 			mm.set_instance_color(i, Color(bright * 0.85, bright * 0.92, bright))
@@ -97,126 +106,253 @@ func _build_starfield() -> void:
 	add_child(mmi)
 
 
-func _build_moon_placeholder() -> void:
-	var sphere := SphereMesh.new()
-	sphere.radius = 175.0
-	sphere.height = 350.0
-	sphere.radial_segments = 48
-	sphere.rings = 24
+func _build_shackleton_lola_terrain() -> void:
+	if not FileAccess.file_exists(DEM_BIN_PATH):
+		push_error("[EXTERIOR] Missing baked NASA LOLA DEM: " + DEM_BIN_PATH)
+		return
+	var f := FileAccess.open(DEM_BIN_PATH, FileAccess.READ)
+	if f == null:
+		push_error("[EXTERIOR] Failed to open DEM: " + DEM_BIN_PATH)
+		return
+	var magic := f.get_buffer(4).get_string_from_ascii()
+	if magic != "SHK1":
+		push_error("[EXTERIOR] Invalid DEM magic: " + magic)
+		return
+	var grid_n := f.get_32()
+	var tile_size_m := f.get_float()
+	var min_elev := f.get_float()
+	var max_elev := f.get_float()
+	var count := grid_n * grid_n
+	var elevs := PackedFloat32Array()
+	elevs.resize(count)
+	for i in range(count):
+		elevs[i] = f.get_float()
+	f.close()
+
+	var scaled_size := tile_size_m * FAR_FIELD_SCALE # 1,600 m
+	var half_s := scaled_size * 0.5
+	var step := scaled_size / float(grid_n - 1)
+	var ref_elev := max_elev - 180.0 # places sunlit rim ridge cleanly near y=0 in local mesh space
+
+	var verts := PackedVector3Array()
+	var uvs := PackedVector2Array()
+	var normals := PackedVector3Array()
+	var indices := PackedInt32Array()
+	verts.resize(count)
+	uvs.resize(count)
+	normals.resize(count)
+
+	for r in range(grid_n):
+		var v := float(r) / float(grid_n - 1)
+		var pz := -half_s + float(r) * step
+		for c in range(grid_n):
+			var u := float(c) / float(grid_n - 1)
+			var px := -half_s + float(c) * step
+			var idx := r * grid_n + c
+			var py := (elevs[idx] - ref_elev) * FAR_FIELD_SCALE
+			verts[idx] = Vector3(px, py, pz)
+			uvs[idx] = Vector2(u, v)
+			normals[idx] = Vector3.UP
+
+	var quads := (grid_n - 1) * (grid_n - 1)
+	indices.resize(quads * 6)
+	var k := 0
+	for r in range(grid_n - 1):
+		for c in range(grid_n - 1):
+			var i0 := r * grid_n + c
+			var i1 := i0 + 1
+			var i2 := i0 + grid_n
+			var i3 := i2 + 1
+			indices[k] = i0
+			indices[k + 1] = i1
+			indices[k + 2] = i2
+			indices[k + 3] = i1
+			indices[k + 4] = i3
+			indices[k + 5] = i2
+			k += 6
+
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_INDEX] = indices
+
+	var arr_mesh := ArrayMesh.new()
+	arr_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+
+	var norm_tex := ResourceLoader.load(DEM_NORM_PATH) as Texture2D
+	# Rotate terrain Y slightly so the sunlit crater rim sweeps across the left-foreground
+	# and the dramatic shadowed Shackleton bowl opens across center-right below the window.
+	var terrain_yaw_deg := -18.0
+	var local_sun := sun_dir.rotated(Vector3.UP, deg_to_rad(-terrain_yaw_deg)).normalized()
+	# Match baked DEM shadow azimuth (215 deg in DEM +X/+Z space)
+	var baked_sun_dir := Vector3(cos(deg_to_rad(215.0)) * cos(deg_to_rad(3.2)), sin(deg_to_rad(3.2)), sin(deg_to_rad(215.0)) * cos(deg_to_rad(3.2))).normalized()
+	var shade_sun := local_sun.lerp(baked_sun_dir, 0.72).normalized()
 
 	var shader := Shader.new()
 	shader.code = """
 shader_type spatial;
 render_mode unshaded, cull_back;
 
-uniform vec3 sun_dir = vec3(-0.62, 0.28, 0.73);
-varying vec3 v_world_normal;
-varying vec3 v_local_pos;
+uniform sampler2D lola_map : filter_linear, repeat_disable;
+uniform vec3 sun_dir_local = vec3(-0.82, 0.06, -0.57);
+uniform float is_skirt = 0.0;
 
-float hash3(vec3 p) {
-	p = fract(p * 0.3183099 + vec3(0.1, 0.2, 0.3));
-	p *= 17.0;
-	return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+varying vec2 v_uv;
+varying vec3 v_world_pos;
+
+float hash2(vec2 p) {
+	p = fract(p * vec2(123.34, 456.21));
+	p += dot(p, p + 45.32);
+	return fract(p.x * p.y);
 }
 
-float noise3(vec3 x) {
-	vec3 i = floor(x);
-	vec3 f = fract(x);
+float noise2(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
 	f = f * f * (3.0 - 2.0 * f);
-	float n000 = hash3(i + vec3(0.0, 0.0, 0.0));
-	float n100 = hash3(i + vec3(1.0, 0.0, 0.0));
-	float n010 = hash3(i + vec3(0.0, 1.0, 0.0));
-	float n110 = hash3(i + vec3(1.0, 1.0, 0.0));
-	float n001 = hash3(i + vec3(0.0, 0.0, 1.0));
-	float n101 = hash3(i + vec3(1.0, 0.0, 1.0));
-	float n011 = hash3(i + vec3(0.0, 1.0, 1.0));
-	float n111 = hash3(i + vec3(1.0, 1.0, 1.0));
-	return mix(
-		mix(mix(n000, n100, f.x), mix(n010, n110, f.x), f.y),
-		mix(mix(n001, n101, f.x), mix(n011, n111, f.x), f.y),
-		f.z
-	);
-}
-
-float fbm(vec3 p) {
-	float v = 0.0;
-	float a = 0.5;
-	for (int i = 0; i < 4; i++) {
-		v += a * noise3(p);
-		p = p * 2.05 + vec3(1.7, 9.2, 3.4);
-		a *= 0.5;
-	}
-	return v;
-}
-
-float crater(vec3 d, vec3 c, float r) {
-	float dist = length(d - c) / r;
-	float bowl = smoothstep(0.0, 0.85, dist);
-	float rim = exp(-pow((dist - 0.96) * 5.2, 2.0));
-	return (bowl - 1.0) * 0.7 + rim * 0.55;
+	float a = hash2(i);
+	float b = hash2(i + vec2(1.0, 0.0));
+	float c = hash2(i + vec2(0.0, 1.0));
+	float d = hash2(i + vec2(1.0, 1.0));
+	return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
 }
 
 void vertex() {
-	v_world_normal = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
-	v_local_pos = normalize(VERTEX);
+	v_uv = UV;
+	v_world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
 
 void fragment() {
-	vec3 n = normalize(v_world_normal);
-	vec3 d = normalize(v_local_pos);
-	vec3 l = normalize(sun_dir);
+	vec2 uv_s = clamp(v_uv, vec2(0.002), vec2(0.998));
+	vec4 m = texture(lola_map, uv_s);
+	float nx = m.r * 2.0 - 1.0;
+	float nz = m.g * 2.0 - 1.0;
+	float ny = sqrt(max(1.0 - nx * nx - nz * nz, 0.0));
+	vec3 n = normalize(vec3(nx, ny, nz));
+	float shadow_vis = m.b;
+	float norm_elev = m.a;
 
-	// Crisp crater bowls and rocky regolith contrast for polar horizon look
-	float maria = fbm(d * 6.5);
-	float regolith = fbm(d * 34.0);
-	float micro = fbm(d * 110.0);
+	// Subtle procedural regolith micro-grain decorating real DEM data (never replacing it)
+	float g1 = noise2(v_world_pos.xz * 0.085);
+	float g2 = noise2(v_world_pos.xz * 0.31);
+	float grain = (g1 - 0.5) * 0.14 + (g2 - 0.5) * 0.08;
 
-	// Prominent crater bowls echoing the lunar south pole / Shackleton rim
-	float c1 = crater(d, normalize(vec3(0.06, 0.88, 0.47)), 0.14);
-	float c2 = crater(d, normalize(vec3(-0.18, 0.85, 0.49)), 0.09);
-	float c3 = crater(d, normalize(vec3(0.24, 0.84, 0.48)), 0.085);
-	float c4 = crater(d, normalize(vec3(-0.08, 0.79, 0.60)), 0.07);
-	float c5 = crater(d, normalize(vec3(0.16, 0.75, 0.64)), 0.06);
-	float c6 = crater(d, normalize(vec3(-0.34, 0.80, 0.49)), 0.065);
-	float c7 = crater(d, normalize(vec3(0.02, 0.73, 0.68)), 0.05);
-	float c8 = crater(d, normalize(vec3(-0.24, 0.72, 0.65)), 0.045);
-	float relief = c1 + c2 + c3 + c4 + c5 + c6 + c7 + c8;
+	// Subtle sunlit relief from polar DEM normals + real ray-marched cast shadows
+	// Sharpen subtle terrain micro-grain without inventing features
+	vec3 l = normalize(sun_dir_local);
+	vec3 n_hi = normalize(vec3(n.x * 1.45, n.y, n.z * 1.45));
+	float ndl = max(dot(n_hi, l), 0.0);
+	float lommel = pow(ndl, 0.50);
+	float base_albedo = mix(0.32, 0.80, norm_elev) + grain * 1.35;
+	base_albedo = clamp(base_albedo, 0.14, 0.90);
 
-	float albedo_v = mix(0.26, 0.74, smoothstep(0.26, 0.76, maria));
-	albedo_v += (regolith - 0.5) * 0.34 + (micro - 0.5) * 0.22;
-	albedo_v = clamp(albedo_v + relief * 0.30, 0.08, 0.92);
-
-	// Approximate crater-rim shadowing and grazing raking light across the sunlit polar limb
-	vec3 pert_n = normalize(n + vec3(relief * 0.55, -relief * 0.25, relief * 0.45));
-	float ndl = max(dot(pert_n, l), 0.0);
-	float limb_wrap = max(dot(n, l), 0.0);
-	float lit = mix(pow(ndl, 0.60), pow(limb_wrap, 0.65), 0.40);
-
-	// Deep shadowed crater floors stay dark (permanent shadow feel)
-	float shadow_floor = smoothstep(-0.52, 0.12, relief);
-	lit *= mix(0.22, 1.0, shadow_floor);
-
-	vec3 gray = vec3(albedo_v * 0.98, albedo_v * 0.99, albedo_v * 1.02);
-	ALBEDO = gray * (lit * 1.48 + 0.04);
+	// Align baked DEM lighting so the sunlit Shackleton rim ridge & crater walls gleam crisply
+	// while the permanently shadowed crater floor stays starkly dark.
+	float lit = lommel * mix(0.09, 1.58, shadow_vis) + 0.018;
+	if (is_skirt > 0.5) {
+		float edge_fade = clamp(length(v_world_pos.xz - vec2(0.0, -560.0)) / 2400.0, 0.0, 1.0);
+		lit = mix(0.42, 0.16, edge_fade) + grain * 0.18;
+		base_albedo = mix(0.46, 0.28, edge_fade);
+	}
+	vec3 regolith = vec3(0.96, 0.97, 1.0) * base_albedo * lit;
+	ALBEDO = regolith;
 }
 """
-	_moon_mat = ShaderMaterial.new()
-	_moon_mat.shader = shader
-	_moon_mat.set_shader_parameter("sun_dir", sun_dir)
+	var mat := ShaderMaterial.new()
+	mat.shader = shader
+	mat.set_shader_parameter("lola_map", norm_tex)
+	mat.set_shader_parameter("sun_dir_local", shade_sun)
+	mat.set_shader_parameter("is_skirt", 0.0)
 
-	moon_mesh = MeshInstance3D.new()
-	moon_mesh.name = "MoonPlaceholder"
-	moon_mesh.mesh = sphere
-	moon_mesh.material_override = _moon_mat
-	# Curved lunar horizon sweeping across the lower third of the window with sky gap below Earth
-	moon_mesh.position = Vector3(2.0, -165.5, -128.0)
-	add_child(moon_mesh)
+	terrain_mesh = MeshInstance3D.new()
+	terrain_mesh.name = "ShackletonLolaTerrain"
+	terrain_mesh.mesh = arr_mesh
+	terrain_mesh.material_override = mat
+	terrain_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# Pull the real Shackleton rim slightly closer & raise gently so the full window bottom
+	# shows unmistakable sunlit cratered ground sweeping down into the shadowed bowl.
+	terrain_mesh.position = Vector3(120.0, 4.0, -560.0)
+	terrain_mesh.rotation_degrees = Vector3(0.0, 12.0, 0.0)
+	add_child(terrain_mesh)
+
+	_build_polar_horizon_skirt(norm_tex, shade_sun, 12.0, shader)
+	print("[EXTERIOR] Loaded real NASA LOLA DEM %s (%dx%d, %.0f->%.0f m scaled, elev %.0f..%.0f m)" % [
+		DEM_BIN_PATH, grid_n, grid_n, tile_size_m, scaled_size, min_elev, max_elev
+	])
 
 
-func _build_earth_placeholder() -> void:
+func _build_polar_horizon_skirt(norm_tex: Texture2D, shade_sun: Vector3, terrain_yaw_deg: float, shader: Shader) -> void:
+	# Wide curved lunar horizon skirt outside the 1,600 m LOLA tile so no square edge or ball drop-off
+	# is visible from any window bay angle.
+	var segs := 64
+	var r_inner := 760.0
+	var r_outer := 2250.0
+	var verts := PackedVector3Array()
+	var uvs := PackedVector2Array()
+	var normals := PackedVector3Array()
+	var indices := PackedInt32Array()
+
+	for i in range(segs + 1):
+		var a := float(i) / float(segs) * TAU
+		var ca := cos(a)
+		var sa := sin(a)
+		var p_in := Vector3(ca * r_inner, -34.0, sa * r_inner)
+		var curv_out := (r_outer * r_outer) / (2.0 * MOON_RADIUS_FAR)
+		var p_out := Vector3(ca * r_outer, -52.0 - curv_out, sa * r_outer)
+		verts.append(p_in)
+		verts.append(p_out)
+		uvs.append(Vector2(ca * 0.45 + 0.5, sa * 0.45 + 0.5))
+		uvs.append(Vector2(ca * 0.49 + 0.5, sa * 0.49 + 0.5))
+		normals.append(Vector3.UP)
+		normals.append(Vector3.UP)
+
+	for i in range(segs):
+		var b := i * 2
+		indices.append(b)
+		indices.append(b + 1)
+		indices.append(b + 2)
+		indices.append(b + 1)
+		indices.append(b + 3)
+		indices.append(b + 2)
+
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_INDEX] = indices
+
+	var skirt_arr := ArrayMesh.new()
+	skirt_arr.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+
+	var s_mat := ShaderMaterial.new()
+	s_mat.shader = shader
+	s_mat.set_shader_parameter("lola_map", norm_tex)
+	s_mat.set_shader_parameter("sun_dir_local", shade_sun)
+	s_mat.set_shader_parameter("is_skirt", 1.0)
+
+	skirt_mesh = MeshInstance3D.new()
+	skirt_mesh.name = "LunarHorizonSkirt"
+	skirt_mesh.mesh = skirt_arr
+	skirt_mesh.material_override = s_mat
+	skirt_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	skirt_mesh.position = Vector3(120.0, 4.0, -560.0)
+	skirt_mesh.rotation_degrees = Vector3(0.0, terrain_yaw_deg, 0.0)
+	add_child(skirt_mesh)
+
+
+func _build_earth_viirs() -> void:
+	# Real NASA GIBS VIIRS recent true-color texture (2048x1024 downsample of gibs-viirs-truecolor-latest-wmts.jpg)
+	var earth_tex := ResourceLoader.load(EARTH_TEX_PATH) as Texture2D
+	if earth_tex == null:
+		push_error("[EXTERIOR] Missing NASA GIBS Earth texture: " + EARTH_TEX_PATH)
+		return
+
 	var sphere := SphereMesh.new()
-	sphere.radius = 4.6
-	sphere.height = 9.2
+	sphere.radius = 27.0       # At distance ~1,469 m -> ~2.10 deg apparent angular diameter
+	sphere.height = 54.0
 	sphere.radial_segments = 40
 	sphere.rings = 20
 
@@ -225,100 +361,50 @@ func _build_earth_placeholder() -> void:
 shader_type spatial;
 render_mode unshaded, cull_back;
 
-uniform vec3 sun_dir = vec3(-0.62, 0.28, 0.73);
+uniform sampler2D earth_tex : source_color, filter_linear_mipmap, repeat_enable;
+uniform vec3 sun_dir = vec3(-0.78, 0.24, 0.58);
+
 varying vec3 v_world_normal;
 varying vec3 v_world_pos;
-varying vec3 v_local_pos;
-
-float hash3(vec3 p) {
-	p = fract(p * 0.3183099 + vec3(0.3, 0.1, 0.7));
-	p *= 17.0;
-	return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
-}
-
-float noise3(vec3 x) {
-	vec3 i = floor(x);
-	vec3 f = fract(x);
-	f = f * f * (3.0 - 2.0 * f);
-	float n000 = hash3(i + vec3(0.0, 0.0, 0.0));
-	float n100 = hash3(i + vec3(1.0, 0.0, 0.0));
-	float n010 = hash3(i + vec3(0.0, 1.0, 0.0));
-	float n110 = hash3(i + vec3(1.0, 1.0, 0.0));
-	float n001 = hash3(i + vec3(0.0, 0.0, 1.0));
-	float n101 = hash3(i + vec3(1.0, 0.0, 1.0));
-	float n011 = hash3(i + vec3(0.0, 1.0, 1.0));
-	float n111 = hash3(i + vec3(1.0, 1.0, 1.0));
-	return mix(
-		mix(mix(n000, n100, f.x), mix(n010, n110, f.x), f.y),
-		mix(mix(n001, n101, f.x), mix(n011, n111, f.x), f.y),
-		f.z
-	);
-}
-
-float fbm(vec3 p) {
-	float v = 0.0;
-	float a = 0.5;
-	for (int i = 0; i < 4; i++) {
-		v += a * noise3(p);
-		p = p * 2.03 + vec3(4.1, 2.3, 6.7);
-		a *= 0.5;
-	}
-	return v;
-}
 
 void vertex() {
 	v_world_normal = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	v_world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	v_local_pos = normalize(VERTEX);
 }
 
 void fragment() {
 	vec3 n = normalize(v_world_normal);
-	vec3 d = normalize(v_local_pos);
 	vec3 v = normalize(CAMERA_POSITION_WORLD - v_world_pos);
 	vec3 l = normalize(sun_dir);
 
-	// South-pole-up inversion (PRD §A4: from the lunar south pole Earth appears upside-down)
-	float pole_lat = abs(d.y);
-	float cont = fbm(d * 3.1 + vec3(0.8, 0.2, 1.4));
-	float land_mask = smoothstep(0.50, 0.58, cont);
-	float polar_ice = smoothstep(0.76, 0.86, pole_lat + (cont - 0.5) * 0.16);
+	vec3 tex_col = texture(earth_tex, UV).rgb;
 
-	vec3 deep_ocean = vec3(0.03, 0.14, 0.36);
-	vec3 shallow_ocean = vec3(0.07, 0.28, 0.52);
-	vec3 ocean_col = mix(deep_ocean, shallow_ocean, smoothstep(0.35, 0.52, cont));
-
-	vec3 land_col = mix(vec3(0.18, 0.34, 0.19), vec3(0.50, 0.45, 0.33), smoothstep(0.56, 0.78, cont));
-	vec3 surf = mix(ocean_col, land_col, land_mask);
-	surf = mix(surf, vec3(0.88, 0.92, 0.96), polar_ice);
-
-	// Swirling cloud bands
-	float swirl = fbm(d * 5.2 + vec3(d.z * 2.2, 0.4, -d.x * 2.2));
-	float clouds = smoothstep(0.46, 0.72, swirl);
-	surf = mix(surf, vec3(0.95, 0.97, 1.0), clouds * 0.84);
-
-	// In-engine terminator driven purely by sun_dir
+	// In-engine terminator driven purely by sun_dir (no baked lighting in texture)
 	float ndl = dot(n, l);
-	float day = smoothstep(-0.08, 0.20, ndl);
-	float lit = day * (0.28 + 0.92 * max(ndl, 0.0));
+	float day = smoothstep(-0.08, 0.24, ndl);
+	float lit = day * (0.34 + 0.96 * max(ndl, 0.0));
 
-	// Subtle Rayleigh blue Fresnel atmosphere glow on sunlit limb
-	float fres = pow(1.0 - max(dot(n, v), 0.0), 3.2);
-	vec3 atmo = vec3(0.32, 0.62, 1.0) * fres * (0.25 + 0.95 * day) * 0.85;
+	// Subtle Rayleigh blue Fresnel glow along the sunlit limb
+	float fres = pow(1.0 - max(dot(n, v), 0.0), 3.0);
+	vec3 atmo = vec3(0.32, 0.64, 1.0) * fres * (0.20 + 0.90 * day) * 0.85;
 
-	ALBEDO = surf * lit + atmo;
+	ALBEDO = tex_col * lit + atmo;
 }
 """
-	_earth_mat = ShaderMaterial.new()
-	_earth_mat.shader = shader
-	_earth_mat.set_shader_parameter("sun_dir", sun_dir)
+	var mat := ShaderMaterial.new()
+	mat.shader = shader
+	mat.set_shader_parameter("earth_tex", earth_tex)
+	# Illuminate the covered sunlit hemisphere (Africa/Arabia/India/Australia) cleanly
+	mat.set_shader_parameter("sun_dir", Vector3(0.45, 0.18, 0.87).normalized())
 
 	earth_mesh = MeshInstance3D.new()
-	earth_mesh.name = "EarthPlaceholder"
+	earth_mesh.name = "EarthViirs"
 	earth_mesh.mesh = sphere
-	earth_mesh.material_override = _earth_mat
-	# Framed cleanly in the upper-right bay of the panoramic window above the lunar limb
-	earth_mesh.position = Vector3(4.5, 10.6, -92.0)
-	# Invert orientation so south pole faces upward
-	earth_mesh.rotation_degrees = Vector3(180.0, 28.0, 12.0)
+	earth_mesh.material_override = mat
+	earth_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# Put the cabin slightly left of Earth, rotating Earth Y so sunlit Africa/Arabia/India fills the disk;
+	# elev +5.1 deg sits cleanly inside the panoramic window from spawn with >3 deg sky above and >4 deg above lunar limb!
+	earth_mesh.position = Vector3(120.0, 132.0, -1450.0)
+	earth_mesh.rotation_degrees = Vector3(0.0, 198.0, 180.0)
 	add_child(earth_mesh)
+	print("[EXTERIOR] Loaded real NASA GIBS Earth texture %s (disk ~2.1 deg at 1463m, elev +5.1 deg)" % EARTH_TEX_PATH)

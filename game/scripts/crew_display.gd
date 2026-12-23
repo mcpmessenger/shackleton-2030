@@ -31,6 +31,7 @@ class _CrewDisplayCanvas extends Control:
 	var caption_text := ""
 	var caption_active := false
 	var caption_id := ""
+	var controls_hint := ""
 	var font: Font
 
 	func _init() -> void:
@@ -198,7 +199,14 @@ class _CrewDisplayCanvas extends Control:
 
 		var shown := caption_text if not caption_text.is_empty() else "LOCAL MODE · AWAITING CREW INPUT"
 		var txt_col := TEXT_MAIN if caption_active else TEXT_DIM
-		_draw_wrapped_caption(shown, Vector2(42, 514), VP_W - 86, 28, 36, txt_col)
+		_draw_wrapped_caption(shown, Vector2(42, 506), VP_W - 86, 26 if controls_hint.is_empty() else 23, 31 if controls_hint.is_empty() else 28, txt_col)
+
+		if not controls_hint.is_empty():
+			draw_line(Vector2(42, 544), Vector2(VP_W - 42, 544), LINE_DIM, 1.0)
+			_text(Vector2(42, 567), controls_hint, 16, ACCENT)
+
+		# Subtle real-data credit line ("recent", never "today's" per PRD §A4)
+		_text(Vector2(24, 593), "EARTH IMAGERY: NASA GIBS (RECENT)   ·   LUNAR TERRAIN: NASA GSFC PGDA / LRO LOLA", 10, TEXT_DIM)
 
 	func _draw_wrapped_caption(text: String, origin: Vector2, max_w: float, px: int, line_h: float, col: Color) -> void:
 		var words := text.split(" ")
@@ -306,5 +314,15 @@ func set_caption(id: String, text: String, active: bool) -> void:
 	_canvas.caption_id = id
 	_canvas.caption_text = text
 	_canvas.caption_active = active
+	_canvas.queue_redraw()
+	_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
+
+
+func set_controls_hint(hint: String) -> void:
+	if not _canvas:
+		return
+	if _canvas.controls_hint == hint:
+		return
+	_canvas.controls_hint = hint
 	_canvas.queue_redraw()
 	_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
