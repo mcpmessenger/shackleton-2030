@@ -1,0 +1,35 @@
+﻿--------- beginning of main
+12-23 15:33:49.869 16928 16928 E godot   : WARNING: Property not found: 'xr/openxr/extensions/hand_tracking'.
+12-23 15:33:49.869 16928 16928 E godot   :    at: get_setting_with_override (core/config/project_settings.cpp:439)
+12-23 15:33:50.215 16928 17000 I godot   : Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+12-23 15:33:50.800 16928 17000 I godot   : OpenXR: Created instance for OpenXR 1.1.63
+12-23 15:33:50.801 16928 17000 I godot   : OpenXR: Running on OpenXR runtime:  Pico XRRuntime()   29141.0.65537
+12-23 15:33:51.032 16928 17000 I godot   : OpenGL API OpenGL ES 3.2.0 V@0772.0 (ANGLE 2.1.24130 git hash: 3254f9e8f440) - Compatibility - Using Device: Google Inc. (Qualcomm) - ANGLE Adreno (TM) 740 (Qualcomm, Vulkan 1.3.0 (AMD Radeon(TM) Graphics (0x00001638)), Qualcomm-2.0.279)
+12-23 15:33:51.062 16928 17000 I godot   : 
+12-23 15:33:53.815 16928 17000 I godot   : [EXTERIOR] Loaded real NASA LOLA DEM res://data/shackleton_dem.bin (97x97, 16000->1600 m scaled, elev -2853..1777 m)
+12-23 15:33:53.991 16928 17000 I godot   : [EXTERIOR] Loaded real NASA GIBS Earth texture res://textures/earth_viirs_recent.jpg (disk ~2.1 deg at 1463m, elev +5.1 deg)
+12-23 15:33:54.721 16928 17000 I godot   : [COMPUTER] Loaded 4 callouts from res://data/callouts_wave1.json (mode=local_scripted)
+12-23 15:33:54.736 16928 17000 I godot   : [W1] OpenXR initialised; viewport.use_xr = true (stereo)
+12-23 15:33:54.746 16928 17000 I godot   : [W1] Shackleton 2030 ready | rails=20 displays=3 xr=yes
+12-23 15:33:54.760 16928 17000 I godot   : [W1] OpenXR session begun
+12-23 15:33:55.490 16928 17000 I godot   : [FLOAT] Recentered spawn (hmd_local=(-1.33,2.73,4.47) hmd_yaw=0.0 deg) -> head=(0.00,1.80,1.85)
+12-23 15:33:56.947 16928 17000 I godot   : [W1] t=1.0 fps=23.0 eng_fps=6 ft=43.5ms draws=248 prims=35432 pos=(0.00,1.80,1.85) vel=0.00 drift=false idle=0.9s xr=stereo
+12-23 15:33:57.143 16928 17000 I godot   : [COMPUTER] FIRE id=w1_spawn trigger=on_first_spawn display=disp_mid_port dist=2.65m (disp_mid_port=2.65m, disp_win_stbd=5.07m, disp_aft_hatch=2.83m) caption="WELCOME ABOARD. GRAB A RAIL AND PUSH OFF — I'VE GOT THE SHIP." line="Welcome aboard. Grab a rail and push off — I've got the ship."
+12-23 15:33:57.388 16928 17000 I godot   : [COMPUTER] VOICE wav=res://audio/placeholders/w1_spawn.wav
+12-23 15:33:57.924 16928 17000 I godot   : [W1] t=2.0 fps=45.6 eng_fps=37 ft=21.9ms draws=248 prims=35432 pos=(0.00,1.80,1.85) vel=0.00 drift=false idle=1.9s xr=stereo
+12-23 15:33:57.942 16928 17000 I godot   : [FLOAT] AMBIENT_DRIFT kick=1 speed=0.22 dir=(-0.000,-0.000,-1.000)
+12-23 15:33:58.939 16928 17000 I godot   : [W1] t=3.0 fps=52.6 eng_fps=52 ft=19.0ms draws=236 prims=35288 pos=(0.00,1.80,1.63) vel=0.22 drift=true idle=2.9s xr=stereo
+12-23 15:33:59.852 16928 17000 I godot   : [INPUT] key_f pressed
+12-23 15:33:59.857 16928 17000 I godot   : [FLOAT] GRAB hand=left kind=rail id=rail_hatch_right via=key_f arrested_speed=0.22 vel=0.00
+12-23 15:33:59.857 16928 17000 I godot   : [W1] Controls hint cleared permanently after first grab
+12-23 15:33:59.932 16928 17000 I godot   : [W1] t=4.0 fps=36.9 eng_fps=39 ft=27.1ms draws=224 prims=34212 pos=(0.00,1.80,1.43) vel=0.00 drift=false idle=0.0s xr=stereo
+12-23 15:34:00.089 16928 17000 I godot   : [FLOAT] RELEASE id=rail_hatch_right push_speed=0.00 v=(0.000,0.000,0.000) drift=false
+12-23 15:34:00.958 16928 17000 I godot   : [W1] t=5.0 fps=58.2 eng_fps=57 ft=17.2ms draws=222 prims=34008 pos=(0.00,1.80,1.43) vel=0.00 drift=false idle=0.9s xr=stereo
+12-23 15:34:01.974 16928 17000 I godot   : [W1] t=6.0 fps=57.2 eng_fps=58 ft=17.5ms draws=222 prims=34008 pos=(0.00,1.80,1.43) vel=0.00 drift=false idle=1.9s xr=stereo
+12-23 15:34:02.093 16928 17000 I godot   : [FLOAT] AMBIENT_DRIFT kick=2 speed=0.22 dir=(-0.000,-0.000,-1.000)
+12-23 15:34:02.642 16928 17000 I godot   : [COMPUTER] FIRE id=w1_first_grab trigger=on_first_grab display=disp_mid_port dist=2.17m (disp_mid_port=2.17m, disp_win_stbd=4.58m, disp_aft_hatch=3.07m) caption="GOOD. MOMENTUM IS YOURS UP HERE; THE RAILS ARE YOUR BRAKES." line="Good. Momentum is yours up here; the rails are your brakes."
+12-23 15:34:02.892 16928 17000 I godot   : [COMPUTER] VOICE wav=res://audio/placeholders/w1_first_grab.wav
+12-23 15:34:02.975 16928 17000 I godot   : [W1] t=7.1 fps=54.6 eng_fps=56 ft=18.3ms draws=216 prims=33492 pos=(0.00,1.80,1.23) vel=0.22 drift=true idle=2.9s xr=stereo
+12-23 15:34:03.975 16928 17000 I godot   : [W1] t=8.1 fps=54.8 eng_fps=53 ft=18.3ms draws=195 prims=32964 pos=(0.00,1.80,1.01) vel=0.22 drift=true idle=3.9s xr=stereo
+12-23 15:34:04.991 16928 17000 I godot   : [W1] t=9.1 fps=57.9 eng_fps=58 ft=17.3ms draws=189 prims=32892 pos=(0.00,1.80,0.79) vel=0.22 drift=true idle=4.9s xr=stereo
+12-23 15:34:05.992 16928 17000 I godot   : [W1] t=10.1 fps=57.1 eng_fps=57 ft=17.5ms draws=163 prims=31204 pos=(0.00,1.80,0.57) vel=0.22 drift=true idle=5.9s xr=stereo

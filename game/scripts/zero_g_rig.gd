@@ -41,6 +41,8 @@ const GAMEPAD_PULL_SPEED := 1.45      # m/s hand pull speed while LT/RT held
 const VIRTUAL_REACH_DIST := 0.65      # ahead of camera look ray for mouse/gamepad grab
 const VIRTUAL_RAIL_REACH := 0.58      # generous grab volume along look ray
 const VIRTUAL_SURF_REACH := 0.40
+const CLICK_GRAB_MAX_DIST := 4.0      # LMB/RMB pointer raycast grab range (m)
+const KEY_GRAB_REACH := 2.2           # F keyboard nearest-rail grab reach (m)
 const VEL_SAMPLE_WINDOW_SEC := 0.14   # retains push velocity across natural pre-release pause
 
 var origin: XROrigin3D
@@ -75,6 +77,10 @@ var _human_look_used := false
 var _pending_mouse_delta := Vector2.ZERO
 var _mouse_lmb := false
 var _mouse_rmb := false
+var _pointer_pos := Vector2.ZERO
+var _has_pointer_pos := false
+var _saw_mouse_event := false
+var _touch_lmb := false
 var _key_tap_timers: Dictionary = {}   # brief pulse so Android keyevent injects register cleanly
 var _virtual_left_offset := Vector3.ZERO
 var _virtual_right_offset := Vector3.ZERO
@@ -183,6 +189,7 @@ func reset_to_spawn(reason: String = "manual") -> void:
 	_virtual_right_offset = Vector3.ZERO
 	_mouse_lmb = false
 	_mouse_rmb = false
+	_touch_lmb = false
 	active_rail_label = "NO RAIL"
 	if registry:
 		registry.set_hovered_rails([])
@@ -192,6 +199,7 @@ func reset_to_spawn(reason: String = "manual") -> void:
 	_ambient_stall_timer = 0.0
 	_reset_cooldown = 0.45
 	_key_tap_timers[KEY_R] = 0.0
+	_key_tap_timers[KEY_F] = 0.0
 
 	if _desktop_mode:
 		origin.position = SPAWN_ORIGIN
@@ -288,24 +296,45 @@ func _load_verify_script_if_present() -> void:
 func _input(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
+		_saw_mouse_event = true
+		_pointer_pos = mb.position
+		_has_pointer_pos = true
 		if mb.button_index == MOUSE_BUTTON_LEFT:
 			_mouse_lmb = mb.pressed
-			if mb.pressed and _desktop_mode and OS.get_name() != "Android" and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
-				Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+			print("[INPUT] mouse_lmb pressed=%s pos=(%.0f,%.0f)" % [str(mb.pressed), mb.position.x, mb.position.y])
 		elif mb.button_index == MOUSE_BUTTON_RIGHT:
 			_mouse_rmb = mb.pressed
-			if mb.pressed and _desktop_mode and OS.get_name() != "Android" and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
-				Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+			print("[INPUT] mouse_rmb pressed=%s pos=(%.0f,%.0f)" % [str(mb.pressed), mb.position.x, mb.position.y])
 	elif event is InputEventMouseMotion:
 		var mm := event as InputEventMouseMotion
-		# Accept relative motion when pointer-locked on desktop, or while moving/dragging in emulator window.
-		if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED or _mouse_lmb or _mouse_rmb or OS.get_name() == "Android":
+		_saw_mouse_event = true
+		_pointer_pos = mm.position
+		_has_pointer_pos = true
+		# Uncaptured hover only aims the click-to-grab raycast; accumulate pull/look delta only when captured or grabbing.
+		if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED or _mouse_lmb or _mouse_rmb or _is_key_down(KEY_F):
 			_pending_mouse_delta += mm.relative
+	elif event is InputEventScreenTouch:
+		var st := event as InputEventScreenTouch
+		if st.index == 0 and not _saw_mouse_event:
+			_pointer_pos = st.position
+			_has_pointer_pos = true
+			_touch_lmb = st.pressed
+			print("[INPUT] screen_touch pressed=%s pos=(%.0f,%.0f)" % [str(st.pressed), st.position.x, st.position.y])
+	elif event is InputEventScreenDrag:
+		var sd := event as InputEventScreenDrag
+		if sd.index == 0 and not _saw_mouse_event:
+			_pointer_pos = sd.position
+			_has_pointer_pos = true
+			if _touch_lmb:
+				_pending_mouse_delta += sd.relative
 	elif event is InputEventKey:
 		var ek := event as InputEventKey
 		if ek.pressed and not ek.echo:
 			if ek.keycode == KEY_ESCAPE:
 				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+			elif ek.keycode == KEY_F:
+				_key_tap_timers[KEY_F] = 0.25
+				print("[INPUT] key_f pressed")
 			elif ek.keycode in [KEY_W, KEY_A, KEY_S, KEY_D, KEY_Q, KEY_E, KEY_SPACE, KEY_R]:
 				# Short 0.20s pulse guarantees Android `input keyevent` produces visible thrust/brake/reset.
 				_key_tap_timers[ek.keycode] = 0.20
@@ -350,6 +379,43 @@ func _get_virtual_hand_world(side: String) -> Vector3:
 	)
 	var offset := _virtual_left_offset if side == "left" else _virtual_right_offset
 	return base_world + origin.global_basis * offset
+
+
+func _get_pointer_ray(override_norm: Variant = null) -> Dictionary:
+	var ray_orig := camera.global_position
+	var fwd := (-camera.global_basis.z).normalized()
+	if override_norm is Vector2:
+		var onv: Vector2 = override_norm
+		var ndc_x := onv.x * 2.0 - 1.0
+		var ndc_y := 1.0 - onv.y * 2.0
+		var vp_sz := get_viewport().get_visible_rect().size
+		var aspect := vp_sz.x / maxf(vp_sz.y, 1.0)
+		var half_h := tan(deg_to_rad(camera.fov) * 0.5)
+		var local_dir := Vector3(ndc_x * half_h * aspect, ndc_y * half_h, -1.0).normalized()
+		return {"origin": ray_orig, "dir": (camera.global_basis * local_dir).normalized()}
+
+	if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED or not _has_pointer_pos:
+		return {"origin": ray_orig, "dir": fwd}
+
+	var win_sz := Vector2(DisplayServer.window_get_size())
+	var vp_rect := get_viewport().get_visible_rect().size
+	var pos := _pointer_pos
+	if win_sz.x > 1.0 and win_sz.y > 1.0 and vp_rect.x > 1.0 and vp_rect.y > 1.0:
+		pos = Vector2(_pointer_pos.x / win_sz.x * vp_rect.x, _pointer_pos.y / win_sz.y * vp_rect.y)
+
+	if _desktop_mode:
+		var d_orig := camera.project_ray_origin(pos)
+		var d_dir := camera.project_ray_normal(pos)
+		if d_orig.is_finite() and d_dir.is_finite() and d_dir.length_squared() > 0.001:
+			return {"origin": d_orig, "dir": d_dir.normalized()}
+
+	# In OpenXR stereo, construct ray directly in camera.global_basis to avoid off-axis stereo frustum skew.
+	var nx := (pos.x / maxf(vp_rect.x, 1.0)) * 2.0 - 1.0
+	var ny := 1.0 - (pos.y / maxf(vp_rect.y, 1.0)) * 2.0
+	var aspect_xr := vp_rect.x / maxf(vp_rect.y, 1.0)
+	var half_h_xr := tan(deg_to_rad(camera.fov) * 0.5)
+	var local_d := Vector3(nx * half_h_xr * aspect_xr, ny * half_h_xr, -1.0).normalized()
+	return {"origin": ray_orig, "dir": (camera.global_basis * local_d).normalized()}
 
 
 func _apply_human_look(yaw_delta: float, pitch_delta: float) -> void:
@@ -425,8 +491,14 @@ func _read_inputs(delta: float) -> Dictionary:
 				"right_local": _verify_right_pos,
 				"left_virtual": false,
 				"right_virtual": false,
+				"left_mode": "openxr",
+				"right_mode": "openxr",
+				"pointer_norm": null,
 			}
 		_verify_time += delta
+		var v_left_mode := "openxr"
+		var v_right_mode := "openxr"
+		var v_ptr_norm: Variant = null
 		var seg := {}
 		for s in _verify_events:
 			if _verify_time >= float(s.get("t0", 0.0)) and _verify_time < float(s.get("t1", 0.0)):
@@ -451,15 +523,29 @@ func _read_inputs(delta: float) -> Dictionary:
 			brake = bool(seg.get("brake", false)) or bool(seg.get("gamepad_a", false))
 			reset_req = bool(seg.get("reset", false))
 			snap_dir = int(seg.get("snap", 0))
-			l_grip = bool(seg.get("left_grip", false)) or bool(seg.get("lmb", false)) or bool(seg.get("gamepad_lt", false))
+			l_grip = bool(seg.get("left_grip", false)) or bool(seg.get("lmb", false)) or bool(seg.get("key_f", false)) or bool(seg.get("gamepad_lt", false))
 			r_grip = bool(seg.get("right_grip", false)) or bool(seg.get("rmb", false)) or bool(seg.get("gamepad_rt", false))
 			if seg.has("mouse_grab_delta"):
 				var mgd: Array = seg["mouse_grab_delta"]
 				mouse_delta = Vector2(float(mgd[0]), float(mgd[1]))
-			if seg.has("lmb") or seg.has("gamepad_lt"):
+			if seg.has("pointer_norm"):
+				var pn: Array = seg["pointer_norm"]
+				v_ptr_norm = Vector2(float(pn[0]), float(pn[1]))
+			if seg.has("lmb"):
 				use_virtual_left = true
-			if seg.has("rmb") or seg.has("gamepad_rt"):
+				v_left_mode = "mouse_ray"
+			elif seg.has("key_f"):
+				use_virtual_left = true
+				v_left_mode = "key_f"
+			elif seg.has("gamepad_lt"):
+				use_virtual_left = true
+				v_left_mode = "gamepad"
+			if seg.has("rmb"):
 				use_virtual_right = true
+				v_right_mode = "mouse_ray"
+			elif seg.has("gamepad_rt"):
+				use_virtual_right = true
+				v_right_mode = "gamepad"
 			if seg.has("look_yaw_set_deg"):
 				var target_rad := deg_to_rad(float(seg["look_yaw_set_deg"]))
 				var delta_yaw := target_rad - _look_yaw
@@ -521,6 +607,9 @@ func _read_inputs(delta: float) -> Dictionary:
 			"right_local": _virtual_right_offset if use_virtual_right else _verify_right_pos,
 			"left_virtual": use_virtual_left,
 			"right_virtual": use_virtual_right,
+			"left_mode": v_left_mode,
+			"right_mode": v_right_mode,
+			"pointer_norm": v_ptr_norm,
 		}
 
 	# --- 1. OpenXR controller input (untouched!) ---
@@ -577,8 +666,11 @@ func _read_inputs(delta: float) -> Dictionary:
 		elif Input.is_key_pressed(KEY_RIGHT):
 			snap_dir = 1
 
-	var human_l_grip := _mouse_lmb
-	var human_r_grip := _mouse_rmb
+	var mouse_l: bool = _mouse_lmb or (not _saw_mouse_event and _touch_lmb)
+	var mouse_r: bool = _mouse_rmb
+	var key_f: bool = _is_key_down(KEY_F)
+	var pad_l: bool = false
+	var pad_r: bool = false
 
 	# --- 3. Xbox Gamepad input (all connected joypads) ---
 	for joy_id in Input.get_connected_joypads():
@@ -595,9 +687,9 @@ func _read_inputs(delta: float) -> Dictionary:
 			pad_look += j_rvec
 
 		if Input.get_joy_axis(joy_id, JOY_AXIS_TRIGGER_LEFT) > 0.45:
-			human_l_grip = true
+			pad_l = true
 		if Input.get_joy_axis(joy_id, JOY_AXIS_TRIGGER_RIGHT) > 0.45:
-			human_r_grip = true
+			pad_r = true
 		if Input.is_joy_button_pressed(joy_id, JOY_BUTTON_A):
 			brake = true
 		if Input.is_joy_button_pressed(joy_id, JOY_BUTTON_START):
@@ -609,15 +701,42 @@ func _read_inputs(delta: float) -> Dictionary:
 		if _snap_cooldown <= 0.0 and Input.is_joy_button_pressed(joy_id, JOY_BUTTON_RIGHT_STICK):
 			snap_dir = -1 if j_rx < -0.3 else 1
 
-	# Decide whether left/right hand uses physical OpenXR pose or virtual look-ray hand.
-	if human_l_grip or not l_xr_active:
+	# Decide grab mode per hand (OpenXR physical grip > mouse raycast > F key > gamepad).
+	var left_mode := "openxr"
+	var right_mode := "openxr"
+	if l_xr_grip:
+		left_mode = "openxr"
+	elif mouse_l:
+		left_mode = "mouse_ray"
 		use_virtual_left = true
-		l_grip = l_grip or human_l_grip
-	if human_r_grip or not r_xr_active:
-		use_virtual_right = true
-		r_grip = r_grip or human_r_grip
+		l_grip = true
+	elif key_f:
+		left_mode = "key_f"
+		use_virtual_left = true
+		l_grip = true
+	elif pad_l:
+		left_mode = "gamepad"
+		use_virtual_left = true
+		l_grip = true
+	elif not l_xr_active:
+		left_mode = "mouse_ray"
+		use_virtual_left = true
 
-	# While holding LMB/RMB/LT/RT on a rail, mouse / right-stick drives the gripped hand pull!
+	if r_xr_grip:
+		right_mode = "openxr"
+	elif mouse_r:
+		right_mode = "mouse_ray"
+		use_virtual_right = true
+		r_grip = true
+	elif pad_r:
+		right_mode = "gamepad"
+		use_virtual_right = true
+		r_grip = true
+	elif not r_xr_active:
+		right_mode = "mouse_ray"
+		use_virtual_right = true
+
+	# While holding LMB/RMB/F/LT/RT on a rail, mouse / right-stick drives the gripped hand pull!
 	var any_virtual_grabbing: bool = (
 		(use_virtual_left and bool(_hands["left"]["grabbing"]) and l_grip)
 		or (use_virtual_right and bool(_hands["right"]["grabbing"]) and r_grip)
@@ -688,6 +807,9 @@ func _read_inputs(delta: float) -> Dictionary:
 		"right_local": r_hand_arg,
 		"left_virtual": use_virtual_left,
 		"right_virtual": use_virtual_right,
+		"left_mode": left_mode,
+		"right_mode": right_mode,
+		"pointer_norm": null,
 	}
 
 
@@ -726,20 +848,48 @@ func _step_locomotion(delta: float, inp: Dictionary) -> void:
 		_look_yaw += yaw_rad
 		print("[FLOAT] snap_turn %+d deg" % int(-SNAP_TURN_DEG * snap_dir))
 
-	# 2. Hand hover queries + handrail emissive highlight
+	# 2. Hand hover + pointer raycast queries + handrail emissive highlight (hover AND held)
+	var left_mode: String = str(inp.get("left_mode", "openxr"))
+	var right_mode: String = str(inp.get("right_mode", "openxr"))
+	var ray := _get_pointer_ray(inp.get("pointer_norm", null))
+	var ray_query: Dictionary = registry.raycast_rail(ray["origin"], ray["dir"], CLICK_GRAB_MAX_DIST) if registry else {"hit": false}
+	var key_f_query: Dictionary = registry.query_nearest_rail(camera.global_position, KEY_GRAB_REACH) if registry else {"hit": false}
+	var l_prox: Dictionary = registry.query_nearest_grab(inp["left_pos"], 0.34, 0.24) if registry else {"hit": false}
+	var r_prox: Dictionary = registry.query_nearest_grab(inp["right_pos"], 0.34, 0.24) if registry else {"hit": false}
+
+	var l_query: Dictionary = l_prox
+	if left_mode == "mouse_ray":
+		l_query = ray_query
+	elif left_mode == "key_f":
+		l_query = key_f_query
+	elif left_mode == "gamepad":
+		l_query = ray_query if bool(ray_query.get("hit", false)) else (registry.query_nearest_grab(inp["left_pos"], VIRTUAL_RAIL_REACH, VIRTUAL_SURF_REACH) if registry else {"hit": false})
+
+	var r_query: Dictionary = r_prox
+	if right_mode == "mouse_ray":
+		r_query = ray_query
+	elif right_mode == "gamepad":
+		r_query = ray_query if bool(ray_query.get("hit", false)) else (registry.query_nearest_grab(inp["right_pos"], VIRTUAL_RAIL_REACH, VIRTUAL_SURF_REACH) if registry else {"hit": false})
+
 	var hovered_ids: Array[String] = []
-	var l_query := (
-		registry.query_nearest_grab(inp["left_pos"], VIRTUAL_RAIL_REACH if l_virt else 0.34, VIRTUAL_SURF_REACH if l_virt else 0.24)
-		if registry else {"hit": false}
-	)
-	var r_query := (
-		registry.query_nearest_grab(inp["right_pos"], VIRTUAL_RAIL_REACH if r_virt else 0.34, VIRTUAL_SURF_REACH if r_virt else 0.24)
-		if registry else {"hit": false}
-	)
-	if bool(l_query.get("hit", false)) and str(l_query.get("kind", "")) == "rail":
-		hovered_ids.append(str(l_query["id"]))
-	if bool(r_query.get("hit", false)) and str(r_query.get("kind", "")) == "rail":
-		hovered_ids.append(str(r_query["id"]))
+	for side_key in ["left", "right"]:
+		var hs: Dictionary = _hands[side_key]
+		if bool(hs["grabbing"]) and str(hs["grab_kind"]) == "rail":
+			var gid := str(hs["grab_id"])
+			if not hovered_ids.has(gid):
+				hovered_ids.append(gid)
+	if bool(ray_query.get("hit", false)):
+		var rid := str(ray_query["id"])
+		if not hovered_ids.has(rid):
+			hovered_ids.append(rid)
+	if left_mode == "openxr" and bool(l_prox.get("hit", false)) and str(l_prox.get("kind", "")) == "rail":
+		var lid := str(l_prox["id"])
+		if not hovered_ids.has(lid):
+			hovered_ids.append(lid)
+	if right_mode == "openxr" and bool(r_prox.get("hit", false)) and str(r_prox.get("kind", "")) == "rail":
+		var rpid := str(r_prox["id"])
+		if not hovered_ids.has(rpid):
+			hovered_ids.append(rpid)
 	if registry:
 		registry.set_hovered_rails(hovered_ids)
 
@@ -754,14 +904,15 @@ func _step_locomotion(delta: float, inp: Dictionary) -> void:
 	var released_id := ""
 
 	for pair in [
-		["left", bool(inp["left_grip"]), l_query, inp["left_local"], left_ctrl],
-		["right", bool(inp["right_grip"]), r_query, inp["right_local"], right_ctrl],
+		["left", bool(inp["left_grip"]), l_query, inp["left_local"], left_ctrl, left_mode],
+		["right", bool(inp["right_grip"]), r_query, inp["right_local"], right_ctrl, right_mode],
 	]:
 		var side: String = pair[0]
 		var grip_down: bool = pair[1]
 		var q: Dictionary = pair[2]
 		var hand_local: Vector3 = pair[3]
 		var ctrl: XRController3D = pair[4]
+		var grab_via: String = pair[5]
 		var h: Dictionary = _hands[side]
 
 		if grip_down and not h["grabbing"] and bool(q.get("hit", false)):
@@ -778,7 +929,7 @@ func _step_locomotion(delta: float, inp: Dictionary) -> void:
 			active_rail_label = str(q["label"]).to_upper()
 			if ctrl.get_is_active():
 				ctrl.trigger_haptic_pulse(&"haptic", 120.0, 0.55, 0.08, 0.0)
-			print("[FLOAT] GRAB hand=%s kind=%s id=%s arrested_speed=%.2f vel=0.00" % [side, h["grab_kind"], h["grab_id"], pre_grab_speed])
+			print("[FLOAT] GRAB hand=%s kind=%s id=%s via=%s arrested_speed=%.2f vel=0.00" % [side, h["grab_kind"], h["grab_id"], grab_via, pre_grab_speed])
 			rail_grabbed.emit(h["grab_id"], h["grab_kind"])
 		elif grip_down and h["grabbing"]:
 			var d_local: Vector3 = hand_local - h["prev_local"]
@@ -843,7 +994,9 @@ func _step_locomotion(delta: float, inp: Dictionary) -> void:
 		active_rail_label = "NO RAIL"
 
 	if not is_grabbing:
-		if bool(r_query.get("hit", false)):
+		if bool(ray_query.get("hit", false)):
+			active_rail_label = str(ray_query["label"]).to_upper()
+		elif bool(r_query.get("hit", false)):
 			active_rail_label = str(r_query["label"]).to_upper()
 		elif bool(l_query.get("hit", false)):
 			active_rail_label = str(l_query["label"]).to_upper()

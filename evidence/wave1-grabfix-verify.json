@@ -1,0 +1,81 @@
+{
+  "description": "Wave 1 grab-fix verification: empty-air LMB miss (>4m), hover highlight at 1.7m, LMB click-to-grab via mouse_ray + drag release, RMB click-to-grab via mouse_ray + drag release, F keyboard grab within 2.2m",
+  "segments": [
+    {
+      "t0": 0.20, "t1": 0.60,
+      "mark": "empty_air_lmb_miss",
+      "lmb": true,
+      "pointer_norm": [0.5, 0.5]
+    },
+    {
+      "t0": 0.60, "t1": 1.80,
+      "mark": "move_port_align",
+      "stick": [-1.0, 0.0]
+    },
+    {
+      "t0": 1.80, "t1": 2.40,
+      "mark": "brake_port_align",
+      "brake": true
+    },
+    {
+      "t0": 2.40, "t1": 3.50,
+      "mark": "hover_port_rail",
+      "pointer_norm": [0.5, 0.5]
+    },
+    {
+      "t0": 3.50, "t1": 4.40,
+      "mark": "lmb_remote_grab",
+      "lmb": true,
+      "pointer_norm": [0.5, 0.5]
+    },
+    {
+      "t0": 4.40, "t1": 4.90,
+      "mark": "lmb_remote_push",
+      "lmb": true,
+      "pointer_norm": [0.5, 0.5],
+      "mouse_grab_delta": [-9.0, 4.0]
+    },
+    {
+      "t0": 4.90, "t1": 6.20,
+      "mark": "post_lmb_ballistic"
+    },
+    {
+      "t0": 6.20, "t1": 6.70,
+      "mark": "reset_for_rmb",
+      "reset": true
+    },
+    {
+      "t0": 6.70, "t1": 7.90,
+      "mark": "move_stbd_align",
+      "stick": [1.0, 0.0]
+    },
+    {
+      "t0": 7.90, "t1": 8.55,
+      "mark": "brake_stbd_align",
+      "brake": true
+    },
+    {
+      "t0": 8.55, "t1": 9.15,
+      "mark": "rmb_remote_grab",
+      "rmb": true,
+      "pointer_norm": [0.5, 0.5]
+    },
+    {
+      "t0": 9.15, "t1": 9.65,
+      "mark": "rmb_remote_push",
+      "rmb": true,
+      "pointer_norm": [0.5, 0.5],
+      "mouse_grab_delta": [9.0, 4.0]
+    },
+    {
+      "t0": 9.65, "t1": 10.25,
+      "mark": "reset_for_f",
+      "reset": true
+    },
+    {
+      "t0": 10.25, "t1": 10.90,
+      "mark": "key_f_grab_hatch",
+      "key_f": true
+    }
+  ]
+}

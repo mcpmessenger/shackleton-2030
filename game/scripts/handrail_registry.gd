@@ -156,3 +156,89 @@ func set_hovered_rails(ids: Array[String]) -> void:
 			mi.material_override = r["hover_mat"]
 		else:
 			mi.material_override = r["base_mat"]
+
+
+func query_nearest_rail(world_pos: Vector3, max_reach: float = 2.2) -> Dictionary:
+	var best_rail := {"hit": false}
+	var best_dist := max_reach
+	for r in _rails:
+		var pt := _closest_point_on_segment(world_pos, r["a"], r["b"])
+		var d := world_pos.distance_to(pt)
+		if d <= best_dist:
+			best_dist = d
+			best_rail = {
+				"hit": true,
+				"kind": "rail",
+				"id": r["id"],
+				"label": r["label"],
+				"point": pt,
+				"normal": (world_pos - pt).normalized() if d > 0.001 else Vector3.UP,
+				"dist": d,
+			}
+	return best_rail
+
+
+func raycast_rail(
+	ray_origin: Vector3,
+	ray_dir: Vector3,
+	max_dist: float = 4.0,
+	base_radius: float = 0.18
+) -> Dictionary:
+	var d_len := ray_dir.length()
+	if d_len < 0.0001:
+		return {"hit": false}
+	var dir := ray_dir / d_len
+	var best_hit := {"hit": false}
+	var best_dist := max_dist
+
+	for r in _rails:
+		var a: Vector3 = r["a"]
+		var b: Vector3 = r["b"]
+		var seg := b - a
+		var w0 := ray_origin - a
+		var b_dot := dir.dot(seg)
+		var c_dot := seg.dot(seg)
+		var d_dot := dir.dot(w0)
+		var e_dot := seg.dot(w0)
+		var denom := c_dot - b_dot * b_dot
+
+		var t := 0.0
+		var u := 0.0
+		if c_dot < 0.000001:
+			u = 0.0
+			t = maxf(-d_dot, 0.0)
+		else:
+			var u_raw := (e_dot - b_dot * d_dot) / denom if absf(denom) > 0.000001 else 0.0
+			if u_raw < 0.0:
+				u = 0.0
+				t = maxf(-d_dot, 0.0)
+			elif u_raw > 1.0:
+				u = 1.0
+				t = maxf(b_dot - d_dot, 0.0)
+			else:
+				u = u_raw
+				t = b_dot * u - d_dot
+				if t < 0.0:
+					t = 0.0
+					u = clampf(e_dot / c_dot, 0.0, 1.0)
+
+		var ray_pt := ray_origin + dir * t
+		var seg_pt := a + seg * u
+		var perp_dist := ray_pt.distance_to(seg_pt)
+		var dist := ray_origin.distance_to(seg_pt)
+		var pick_r := clampf(base_radius + t * 0.02, 0.18, 0.25)
+
+		if t > 0.02 and dist <= best_dist and perp_dist <= pick_r:
+			best_dist = dist
+			best_hit = {
+				"hit": true,
+				"kind": "rail",
+				"id": r["id"],
+				"label": r["label"],
+				"point": seg_pt,
+				"normal": (ray_pt - seg_pt).normalized() if perp_dist > 0.001 else -dir,
+				"dist": dist,
+				"perp_dist": perp_dist,
+			}
+
+	return best_hit
