@@ -196,52 +196,150 @@ class _CrewDisplayCanvas extends Control:
 		_text(Vector2(center.x - radius, center.y - radius - 9), label, 11, TEXT_DIM, HORIZONTAL_ALIGNMENT_CENTER, radius * 2.0)
 		_text(Vector2(center.x - radius, center.y + 7), deg_str + "°", 16, TEXT_MAIN, HORIZONTAL_ALIGNMENT_CENTER, radius * 2.0)
 
-	func _draw_hls_wireframe(cx: float, cy: float) -> void:
-		var top_y := cy - 108.0
-		var bot_y := cy + 94.0
-		var hw := 39.0
-		var pts_l := PackedVector2Array([
-			Vector2(cx, top_y),
-			Vector2(cx - 17, top_y + 16),
-			Vector2(cx - 30, top_y + 40),
-			Vector2(cx - hw, top_y + 72),
-			Vector2(cx - hw, bot_y - 18),
-			Vector2(cx - 32, bot_y),
-			Vector2(cx + 32, bot_y),
-			Vector2(cx + hw, bot_y - 18),
-			Vector2(cx + hw, top_y + 72),
-			Vector2(cx + 30, top_y + 40),
-			Vector2(cx + 17, top_y + 16),
-			Vector2(cx, top_y),
-		])
-		draw_polyline(pts_l, LINE_BRIGHT, 1.5, true)
-		draw_rect(Rect2(cx - 35, top_y + 52, 70, 28), Color(ACCENT.r, ACCENT.g, ACCENT.b, 0.22), true)
-		draw_rect(Rect2(cx - 35, top_y + 52, 70, 28), ACCENT, false, 1.5)
-		draw_line(Vector2(cx - hw, top_y + 104), Vector2(cx + hw, top_y + 104), LINE_DIM, 1.0)
-		draw_line(Vector2(cx - hw, top_y + 144), Vector2(cx + hw, top_y + 144), LINE_DIM, 1.0)
-		draw_line(Vector2(cx - hw, top_y + 172), Vector2(cx + hw, top_y + 172), LINE_DIM, 1.0)
-		draw_line(Vector2(cx - hw, bot_y - 14), Vector2(cx - 60, bot_y + 16), LINE_DIM, 1.5)
-		draw_line(Vector2(cx + hw, bot_y - 14), Vector2(cx + 60, bot_y + 16), LINE_DIM, 1.5)
-		draw_line(Vector2(cx - 66, bot_y + 16), Vector2(cx - 52, bot_y + 16), LINE_BRIGHT, 2.0)
-		draw_line(Vector2(cx + 52, bot_y + 16), Vector2(cx + 66, bot_y + 16), LINE_BRIGHT, 2.0)
-		draw_line(Vector2(cx + 35, top_y + 66), Vector2(cx + 84, top_y + 54), LINE_DIM, 1.0)
-		_text(Vector2(cx + 90, top_y + 58), "CREW CABIN", 11, ACCENT)
-		draw_line(Vector2(cx + hw, top_y + 124), Vector2(cx + 84, top_y + 124), LINE_DIM, 1.0)
-		_text(Vector2(cx + 90, top_y + 128), "LOX TANK", 11, TEXT_DIM)
-		draw_line(Vector2(cx + hw, top_y + 158), Vector2(cx + 84, top_y + 158), LINE_DIM, 1.0)
-		_text(Vector2(cx + 90, top_y + 162), "CH4 TANK", 11, TEXT_DIM)
-		draw_line(Vector2(cx - hw, top_y + 104), Vector2(cx - 84, top_y + 94), LINE_DIM, 1.0)
-		_text(Vector2(cx - 186, top_y + 98), "THRUSTER RING", 11, TEXT_DIM, HORIZONTAL_ALIGNMENT_RIGHT, 96.0)
-		draw_line(Vector2(cx, top_y), Vector2(cx - 50, top_y - 12), LINE_DIM, 1.0)
-		_text(Vector2(cx - 144, top_y - 8), "DOCKING", 11, TEXT_DIM, HORIZONTAL_ALIGNMENT_RIGHT, 88.0)
+	func _draw_dome(cx: float, y_edge: float, y_apex: float, hw: float, col: Color, width: float = 1.2) -> void:
+		var pts := PackedVector2Array()
+		var segs := 14
+		for i in range(segs + 1):
+			var u := -1.0 + 2.0 * float(i) / float(segs)
+			var y := lerpf(y_edge, y_apex, sqrt(maxf(0.0, 1.0 - u * u)))
+			pts.append(Vector2(cx + u * hw, y))
+		draw_polyline(pts, col, width, true)
+
+	func _draw_hls_wireframe(cx: float, _cy: float) -> void:
+		# True Starship HLS proportions (~52.1 m x 9.0 m, ~5.72:1 aspect):
+		# Nosecone docking + header tank, crew cabin + window band, upper thruster ring,
+		# CH4 main tank (upper), larger LOX main tank (lower, ~3.6:1 O/F mass), Raptor bay, legs.
+		var top_y := 116.0
+		var shoulder_y := 166.0
+		var bot_y := 362.0
+		var hw := 21.5
+		var cabin_top := 166.0
+		var cabin_bot := 204.0
+		var ring_bot := 213.0
+		var common_y := 267.0
+		var aft_dome_y := 338.0
+
+		var lox_pct := clampf(float(telemetry.get("lox_pct", 78.4)) / 100.0, 0.0, 1.0)
+		var ch4_pct := clampf(float(telemetry.get("ch4_pct", 82.1)) / 100.0, 0.0, 1.0)
+
+		# Live propellant fill tint behind internal tank structure
+		var ch4_h := (common_y - ring_bot) * ch4_pct
+		if ch4_h > 1.0:
+			draw_rect(Rect2(cx - hw + 2.0, common_y - ch4_h, (hw - 2.0) * 2.0, ch4_h), Color(ACCENT.r, ACCENT.g, ACCENT.b, 0.14), true)
+		var lox_h := (aft_dome_y - common_y) * lox_pct
+		if lox_h > 1.0:
+			draw_rect(Rect2(cx - hw + 2.0, aft_dome_y - lox_h, (hw - 2.0) * 2.0, lox_h), Color(ACCENT.r, ACCENT.g, ACCENT.b, 0.22), true)
+
+		# Smooth tangent-ogive nosecone + cylindrical hull outline
+		var hull_pts := PackedVector2Array()
+		var n_segs := 8
+		for i in range(n_segs, -1, -1):
+			var frac := float(i) / float(n_segs)
+			var rx := hw * pow(sin(frac * PI * 0.5), 0.85)
+			hull_pts.append(Vector2(cx - rx, lerpf(top_y, shoulder_y, frac)))
+		for i in range(1, n_segs + 1):
+			var frac := float(i) / float(n_segs)
+			var rx := hw * pow(sin(frac * PI * 0.5), 0.85)
+			hull_pts.append(Vector2(cx + rx, lerpf(top_y, shoulder_y, frac)))
+		hull_pts.append(Vector2(cx + hw, bot_y))
+		hull_pts.append(Vector2(cx - hw, bot_y))
+		hull_pts.append(Vector2(cx - hw, shoulder_y))
+		draw_polyline(hull_pts, LINE_BRIGHT, 1.5, true)
+
+		# Docking collar tick at nose apex
+		draw_line(Vector2(cx - 4.0, top_y), Vector2(cx + 4.0, top_y), LINE_BRIGHT, 2.0)
+
+		# Nosecone Header Tank (ovoid dome-capped tank near tip, ~18 m^3 baseline)
+		var hdr_pts := PackedVector2Array()
+		var hdr_cx := cx
+		var hdr_cy := 138.0
+		var hdr_rx := 8.5
+		var hdr_ry := 10.0
+		for i in range(20):
+			var a := float(i) * TAU / 20.0
+			hdr_pts.append(Vector2(hdr_cx + cos(a) * hdr_rx, hdr_cy + sin(a) * hdr_ry))
+		draw_colored_polygon(hdr_pts, Color(ACCENT.r, ACCENT.g, ACCENT.b, 0.28))
+		hdr_pts.append(hdr_pts[0])
+		draw_polyline(hdr_pts, LINE_BRIGHT, 1.2, true)
+
+		# Crew Cabin (multi-deck pressurized hab + panoramic window band ticks)
+		draw_rect(Rect2(cx - hw + 2.0, cabin_top, (hw - 2.0) * 2.0, cabin_bot - cabin_top), Color(ACCENT.r, ACCENT.g, ACCENT.b, 0.22), true)
+		draw_rect(Rect2(cx - hw + 2.0, cabin_top, (hw - 2.0) * 2.0, cabin_bot - cabin_top), ACCENT, false, 1.4)
+		for wi in range(6):
+			var wx := cx - 13.5 + float(wi) * 4.8
+			draw_rect(Rect2(wx, cabin_top + 5.0, 3.0, 5.0), LINE_BRIGHT, true)
+
+		# Mid-upper hot-gas landing thruster ring (dark contrast band + 3 thruster packs)
+		draw_rect(Rect2(cx - hw + 0.5, cabin_bot, hw * 2.0 - 1.0, ring_bot - cabin_bot), Color(0.08, 0.11, 0.16), true)
+		draw_line(Vector2(cx - hw, cabin_bot), Vector2(cx + hw, cabin_bot), LINE_BRIGHT, 1.2)
+		draw_line(Vector2(cx - hw, ring_bot), Vector2(cx + hw, ring_bot), LINE_BRIGHT, 1.2)
+		for tx in [-11.5, 0.0, 11.5]:
+			draw_rect(Rect2(cx + tx - 2.5, cabin_bot + 2.5, 5.0, 4.0), LINE_DIM, true)
+
+		# CH4 forward dome (top of upper main tank), common dome (curved up into CH4), LOX aft dome
+		_draw_dome(cx, 221.0, 214.0, hw - 1.0, LINE_DIM, 1.2)
+		_draw_dome(cx, 273.0, 265.0, hw - 1.0, LINE_BRIGHT, 1.3)
+		_draw_dome(cx, 330.0, 339.0, hw - 1.0, LINE_DIM, 1.2)
+
+		# Central CH4 downcomer running through the lower LOX tank to the Raptor bay
+		draw_line(Vector2(cx, 265.0), Vector2(cx, 344.0), LINE_BRIGHT, 1.2)
+
+		# Aft skirt & 3 Raptor engine bells inside bay
+		for rx_off in [-9.0, 0.0, 9.0]:
+			var bell := PackedVector2Array([
+				Vector2(cx + rx_off - 2.0, 344.0),
+				Vector2(cx + rx_off + 2.0, 344.0),
+				Vector2(cx + rx_off + 4.0, 358.0),
+				Vector2(cx + rx_off - 4.0, 358.0),
+				Vector2(cx + rx_off - 2.0, 344.0),
+			])
+			draw_polyline(bell, LINE_DIM, 1.2, true)
+
+		# Sleek HLS landing gear legs + inner struts + flat footpads
+		for sgn in [-1.0, 1.0]:
+			var hip := Vector2(cx + sgn * hw, 340.0)
+			var foot := Vector2(cx + sgn * 35.0, 378.0)
+			draw_line(hip, foot, LINE_BRIGHT, 1.6)
+			draw_line(Vector2(cx + sgn * hw, 360.0), Vector2(cx + sgn * 31.0, 368.0), LINE_DIM, 1.2)
+			draw_line(Vector2(cx + sgn * 31.0, 378.0), Vector2(cx + sgn * 39.0, 378.0), LINE_BRIGHT, 2.0)
+
+		# Left callouts (x = 310..408, strictly inside column divider at 300)
+		draw_line(Vector2(cx - 4.0, top_y), Vector2(414.0, 120.0), LINE_DIM, 1.0)
+		_text(Vector2(310.0, 124.0), "DOCKING", 11, TEXT_DIM, HORIZONTAL_ALIGNMENT_RIGHT, 98.0)
+
+		draw_line(Vector2(cx - hdr_rx, hdr_cy), Vector2(414.0, 141.0), LINE_DIM, 1.0)
+		_text(Vector2(310.0, 145.0), "HEADER TANK", 11, TEXT_DIM, HORIZONTAL_ALIGNMENT_RIGHT, 98.0)
+
+		draw_line(Vector2(cx - hw, cabin_bot + 4.5), Vector2(414.0, 208.5), LINE_DIM, 1.0)
+		_text(Vector2(310.0, 212.5), "THRUSTER RING", 11, TEXT_DIM, HORIZONTAL_ALIGNMENT_RIGHT, 98.0)
+
+		_text(Vector2(310.0, 282.0), "52 M × 9 M", 10, TEXT_DIM, HORIZONTAL_ALIGNMENT_RIGHT, 98.0)
+		_text(Vector2(310.0, 296.0), "HLS · 3.6:1 O/F", 10, TEXT_DIM, HORIZONTAL_ALIGNMENT_RIGHT, 98.0)
+
+		draw_line(Vector2(cx - hw, 351.0), Vector2(414.0, 350.0), LINE_DIM, 1.0)
+		_text(Vector2(310.0, 354.0), "RAPTOR BAY", 11, TEXT_DIM, HORIZONTAL_ALIGNMENT_RIGHT, 98.0)
+
+		# Right callouts (x = 548..652, strictly inside column divider at 660)
+		draw_line(Vector2(cx + hw, 185.0), Vector2(542.0, 183.0), LINE_DIM, 1.0)
+		_text(Vector2(548.0, 187.0), "CREW CABIN", 11, ACCENT)
+
+		draw_line(Vector2(cx + hw, 241.0), Vector2(542.0, 242.0), LINE_DIM, 1.0)
+		_text(Vector2(548.0, 246.0), "CH4 TANK", 11, TEXT_DIM)
+
+		draw_line(Vector2(cx + hw, 304.0), Vector2(542.0, 304.0), LINE_DIM, 1.0)
+		_text(Vector2(548.0, 308.0), "LOX TANK", 11, TEXT_DIM)
+
+		draw_line(Vector2(cx + 39.0, 378.0), Vector2(542.0, 376.0), LINE_DIM, 1.0)
+		_text(Vector2(548.0, 379.0), "LANDING GEAR", 11, TEXT_DIM)
 
 	func _draw_overview_tab() -> void:
 		draw_line(Vector2(300, 108), Vector2(300, 434), LINE_DIM, 1.0)
 		_text(Vector2(28, 126), "PROPELLANT", 12, ACCENT)
+		_text(Vector2(130, 126), "HDR 100%", 11, TEXT_DIM, HORIZONTAL_ALIGNMENT_RIGHT, 144.0)
 		var lox_str := str(telemetry.get("lox_pct", "78.4"))
 		var ch4_str := str(telemetry.get("ch4_pct", "82.1"))
-		_bar(Rect2(28, 154, 246, 11), float(lox_str), "LOX", lox_str + "%", 13)
-		_bar(Rect2(28, 192, 246, 11), float(ch4_str), "CH4", ch4_str + "%", 13)
+		_bar(Rect2(28, 154, 246, 11), float(ch4_str), "CH4 (UPPER)", ch4_str + "%", 13)
+		_bar(Rect2(28, 192, 246, 12), float(lox_str), "LOX (LOWER)", lox_str + "%", 13)
 		_text(Vector2(28, 224), "PRESS", 12, TEXT_DIM)
 		_text(Vector2(130, 224), _format_press_val(), 13, TEXT_MAIN, HORIZONTAL_ALIGNMENT_RIGHT, 144.0)
 		_text(Vector2(28, 244), "TEMP", 12, TEXT_DIM)
@@ -302,17 +400,18 @@ class _CrewDisplayCanvas extends Control:
 
 	func _draw_propulsion_tab() -> void:
 		draw_line(Vector2(482, 114), Vector2(482, 430), LINE_DIM, 1.0)
-		_text(Vector2(30, 134), "CRYO PROPELLANT TELEMETRY", 15, ACCENT)
+		_text(Vector2(30, 134), "STARSHIP TANK STACK (TOP → BOTTOM)", 14, ACCENT)
 		var lox_str := str(telemetry.get("lox_pct", "78.4"))
 		var ch4_str := str(telemetry.get("ch4_pct", "82.1"))
-		_bar(Rect2(30, 174, 420, 22), float(lox_str), "LOX TANK LEVEL", lox_str + "%", 16)
-		_bar(Rect2(30, 232, 420, 22), float(ch4_str), "CH4 TANK LEVEL", ch4_str + "%", 16)
+		_bar(Rect2(30, 166, 420, 12), 100.0, "HEADER TANK (NOSE · ~18 M³)", "100.0%", 14)
+		_bar(Rect2(30, 208, 420, 18), float(ch4_str), "CH4 MAIN TANK (UPPER · ~260 T)", ch4_str + "%", 14)
+		_bar(Rect2(30, 256, 420, 26), float(lox_str), "LOX MAIN TANK (LOWER · ~940 T · 3.6:1 O/F)", lox_str + "%", 14)
 
-		draw_line(Vector2(30, 282), Vector2(450, 282), LINE_DIM, 1.0)
-		_text(Vector2(30, 314), "MANIFOLD PRESSURE", 14, TEXT_DIM)
-		_text(Vector2(240, 314), _format_press_val(), 20, TEXT_MAIN, HORIZONTAL_ALIGNMENT_RIGHT, 210.0)
-		_text(Vector2(30, 352), "BULK TANK TEMP", 14, TEXT_DIM)
-		_text(Vector2(240, 352), _format_temp_val(), 20, TEXT_MAIN, HORIZONTAL_ALIGNMENT_RIGHT, 210.0)
+		draw_line(Vector2(30, 296), Vector2(450, 296), LINE_DIM, 1.0)
+		_text(Vector2(30, 324), "MANIFOLD PRESSURE", 14, TEXT_DIM)
+		_text(Vector2(240, 324), _format_press_val(), 20, TEXT_MAIN, HORIZONTAL_ALIGNMENT_RIGHT, 210.0)
+		_text(Vector2(30, 356), "BULK TANK TEMP", 14, TEXT_DIM)
+		_text(Vector2(240, 356), _format_temp_val(), 20, TEXT_MAIN, HORIZONTAL_ALIGNMENT_RIGHT, 210.0)
 		_text(Vector2(30, 388), "BOIL-OFF RATE", 14, TEXT_DIM)
 		_text(Vector2(240, 388), "0.00018 %/S (LOX)", 14, TEXT_MAIN, HORIZONTAL_ALIGNMENT_RIGHT, 210.0)
 		_text(Vector2(30, 418), "UNIT DISPLAY", 14, TEXT_DIM)

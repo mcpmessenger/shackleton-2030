@@ -1,0 +1,32 @@
+{
+  "description": "Visual check of updated Starship HLS schematic (OVERVIEW) and tank stack sizing (PROPULSION)",
+  "segments": [
+    {
+      "t0": 0.50, "t1": 1.20,
+      "mark": "POS_BEFORE_TAP",
+      "teleport_head_world": [0.0, 1.82, 1.35],
+      "set_vel": [0.0, 0.0, 0.0],
+      "look_at_world": [-1.12, 1.82, -0.55]
+    },
+    {
+      "t0": 1.20, "t1": 1.60,
+      "mark": "TAP_OPEN_FS",
+      "pointer_norm": [0.5, 0.5],
+      "lmb": true
+    },
+    {
+      "t0": 1.60, "t1": 5.50,
+      "mark": "OVERVIEW_FS_HOLD"
+    },
+    {
+      "t0": 5.50, "t1": 5.90,
+      "mark": "TAP_PROPULSION",
+      "aim_fs_uv": [0.38, 0.137],
+      "lmb": true
+    },
+    {
+      "t0": 5.90, "t1": 10.50,
+      "mark": "PROPULSION_FS_HOLD"
+    }
+  ]
+}
