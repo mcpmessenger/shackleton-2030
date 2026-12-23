@@ -30,7 +30,12 @@ const SNAP_TURN_DEG := 30.0
 const WALL_CLEARANCE := 0.55          # keeps head <= 3.35 m inside 3.90 m hull
 const FLOOR_HEAD_MIN := 0.48
 const CEIL_HEAD_MARGIN := 0.35
-const BOUND_RESTITUTION := 0.16
+const FREE_BOUNCE_RETAIN := 0.70      # ~70% velocity retained on wall bounce while free
+const MIN_BOUNCE_NORMAL := 0.08       # gentle inward pop so glancing hits never skim/wedge
+const AMBIENT_MIN_SPEED := 0.05       # m/s threshold for free-float stall timer
+const AMBIENT_STALL_SEC := 2.0        # seconds below threshold before imparting ambient drift
+const AMBIENT_SPEED_MIN := 0.18       # m/s (within 0.15-0.30 m/s spec)
+const AMBIENT_SPEED_MAX := 0.27       # m/s (within 0.15-0.30 m/s spec)
 
 const MOUSE_LOOK_SENS := 0.0026
 const MOUSE_PULL_SENS := 0.0022
@@ -51,6 +56,7 @@ var seat_keepouts: Array[Dictionary] = []
 
 var velocity: Vector3 = Vector3.ZERO
 var frictionless_drift := false
+var is_seated := false                # seated = anchored (no ambient drift, no bounce)
 var active_rail_label := "NO RAIL"
 
 var _left_visual: MeshInstance3D
@@ -76,6 +82,9 @@ var _key_tap_timers: Dictionary = {}   # brief pulse so Android keyevent injects
 var _virtual_left_offset := Vector3.ZERO
 var _virtual_right_offset := Vector3.ZERO
 var _wall_hit_log_cooldown: float = 0.0
+var _ambient_stall_timer: float = 0.0
+var _ambient_kick_count: int = 0
+var _reset_cooldown: float = 0.0
 var _clock: float = 0.0
 
 # Opt-in verification driver (only active if user://verify_input.json exists on device)
@@ -164,9 +173,54 @@ func recenter_to_spawn() -> void:
 	])
 
 
+func reset_to_spawn(reason: String = "manual") -> void:
+	for side in ["left", "right"]:
+		var h: Dictionary = _hands[side]
+		h["grabbing"] = false
+		h["grab_id"] = ""
+		h["grab_kind"] = ""
+		h["grab_label"] = ""
+		h["prev_local"] = Vector3.ZERO
+		h["vel_samples"].clear()
+	_virtual_left_offset = Vector3.ZERO
+	_virtual_right_offset = Vector3.ZERO
+	_mouse_lmb = false
+	_mouse_rmb = false
+	active_rail_label = "NO RAIL"
+	if registry:
+		registry.set_hovered_rails([])
+	is_seated = false
+	velocity = Vector3.ZERO
+	frictionless_drift = false
+	_ambient_stall_timer = 0.0
+	_reset_cooldown = 0.45
+	_key_tap_timers[KEY_R] = 0.0
+
+	if _desktop_mode:
+		origin.position = SPAWN_ORIGIN
+		origin.rotation = Vector3.ZERO
+		camera.rotation = Vector3.ZERO
+		_look_yaw = 0.0
+		_look_pitch = 0.0
+	else:
+		var hmd_fwd := -camera.basis.z
+		var hmd_yaw := 0.0
+		if Vector2(hmd_fwd.x, hmd_fwd.z).length_squared() > 0.001:
+			hmd_yaw = atan2(-hmd_fwd.x, -hmd_fwd.z)
+		origin.rotation = Vector3(0.0, -hmd_yaw, 0.0)
+		origin.position = SPAWN_HEAD_WORLD - (origin.basis * camera.position)
+		_look_yaw = 0.0
+		_look_pitch = 0.0
+	print("[FLOAT] RESET_TO_SPAWN reason=%s head=(%.2f,%.2f,%.2f)" % [
+		reason, camera.global_position.x, camera.global_position.y, camera.global_position.z,
+	])
+
+
 func get_status_summary() -> Dictionary:
 	var mode_txt := "STATIONARY"
-	if _hands["left"]["grabbing"] or _hands["right"]["grabbing"]:
+	if is_seated:
+		mode_txt = "SEATED"
+	elif _hands["left"]["grabbing"] or _hands["right"]["grabbing"]:
 		mode_txt = "ANCHORED"
 	elif frictionless_drift and velocity.length() > 0.03:
 		mode_txt = "FREE DRIFT"
@@ -255,8 +309,8 @@ func _input(event: InputEvent) -> void:
 		if ek.pressed and not ek.echo:
 			if ek.keycode == KEY_ESCAPE:
 				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-			elif ek.keycode in [KEY_W, KEY_A, KEY_S, KEY_D, KEY_Q, KEY_E, KEY_SPACE]:
-				# Short 0.20s pulse guarantees Android `input keyevent` produces visible thrust/brake.
+			elif ek.keycode in [KEY_W, KEY_A, KEY_S, KEY_D, KEY_Q, KEY_E, KEY_SPACE, KEY_R]:
+				# Short 0.20s pulse guarantees Android `input keyevent` produces visible thrust/brake/reset.
 				_key_tap_timers[ek.keycode] = 0.20
 			elif _desktop_mode:
 				if ek.keycode == KEY_1:
@@ -305,6 +359,8 @@ func _apply_human_look(yaw_delta: float, pitch_delta: float) -> void:
 	if absf(yaw_delta) < 0.00001 and absf(pitch_delta) < 0.00001:
 		return
 	_human_look_used = true
+	if absf(yaw_delta) > 0.001 or absf(pitch_delta) > 0.001:
+		player_input_activity.emit()
 	if _desktop_mode:
 		_look_yaw += yaw_delta
 		_look_pitch = clampf(_look_pitch + pitch_delta, deg_to_rad(-75.0), deg_to_rad(75.0))
@@ -326,6 +382,7 @@ func _physics_process(delta: float) -> void:
 	_clock += delta
 	_snap_cooldown = maxf(0.0, _snap_cooldown - delta)
 	_wall_hit_log_cooldown = maxf(0.0, _wall_hit_log_cooldown - delta)
+	_reset_cooldown = maxf(0.0, _reset_cooldown - delta)
 
 	for kc in _key_tap_timers.keys():
 		_key_tap_timers[kc] = maxf(0.0, float(_key_tap_timers[kc]) - delta)
@@ -345,6 +402,7 @@ func _read_inputs(delta: float) -> Dictionary:
 	var stick_move := Vector2.ZERO
 	var vert_thrust := 0.0
 	var brake := false
+	var reset_req := false
 	var snap_dir := 0
 	var l_grip := false
 	var r_grip := false
@@ -360,6 +418,7 @@ func _read_inputs(delta: float) -> Dictionary:
 				"stick": Vector2.ZERO,
 				"vert": 0.0,
 				"brake": false,
+				"reset": false,
 				"snap": 0,
 				"left_grip": false,
 				"right_grip": false,
@@ -393,6 +452,7 @@ func _read_inputs(delta: float) -> Dictionary:
 				stick_move += Vector2(float(gsv[0]), float(gsv[1]))
 			vert_thrust = float(seg.get("vert", 0.0))
 			brake = bool(seg.get("brake", false)) or bool(seg.get("gamepad_a", false))
+			reset_req = bool(seg.get("reset", false))
 			snap_dir = int(seg.get("snap", 0))
 			l_grip = bool(seg.get("left_grip", false)) or bool(seg.get("lmb", false)) or bool(seg.get("gamepad_lt", false))
 			r_grip = bool(seg.get("right_grip", false)) or bool(seg.get("rmb", false)) or bool(seg.get("gamepad_rt", false))
@@ -454,6 +514,7 @@ func _read_inputs(delta: float) -> Dictionary:
 			"stick": stick_move.limit_length(1.0),
 			"vert": clampf(vert_thrust, -1.0, 1.0),
 			"brake": brake,
+			"reset": reset_req,
 			"snap": snap_dir,
 			"left_grip": l_grip,
 			"right_grip": r_grip,
@@ -487,6 +548,8 @@ func _read_inputs(delta: float) -> Dictionary:
 		(l_xr_active and (left_ctrl.is_button_pressed(&"ax_button") or left_ctrl.is_button_pressed(&"by_button")))
 		or (r_xr_active and (right_ctrl.is_button_pressed(&"ax_button") or right_ctrl.is_button_pressed(&"by_button")))
 	)
+	if (l_xr_active and left_ctrl.is_button_pressed(&"menu_button")) or (r_xr_active and right_ctrl.is_button_pressed(&"menu_button")):
+		reset_req = true
 
 	if _snap_cooldown <= 0.0:
 		if l_xr_active and left_ctrl.is_button_pressed(&"primary_click"):
@@ -509,6 +572,8 @@ func _read_inputs(delta: float) -> Dictionary:
 		vert_thrust -= 1.0
 	if _is_key_down(KEY_SPACE):
 		brake = true
+	if _is_key_down(KEY_R):
+		reset_req = true
 	if _snap_cooldown <= 0.0:
 		if Input.is_key_pressed(KEY_LEFT):
 			snap_dir = -1
@@ -538,6 +603,8 @@ func _read_inputs(delta: float) -> Dictionary:
 			human_r_grip = true
 		if Input.is_joy_button_pressed(joy_id, JOY_BUTTON_A):
 			brake = true
+		if Input.is_joy_button_pressed(joy_id, JOY_BUTTON_START):
+			reset_req = true
 		if Input.is_joy_button_pressed(joy_id, JOY_BUTTON_RIGHT_SHOULDER):
 			vert_thrust += 1.0
 		if Input.is_joy_button_pressed(joy_id, JOY_BUTTON_LEFT_SHOULDER):
@@ -614,6 +681,7 @@ func _read_inputs(delta: float) -> Dictionary:
 		"stick": stick_move.limit_length(1.0),
 		"vert": clampf(vert_thrust, -1.0, 1.0),
 		"brake": brake,
+		"reset": reset_req,
 		"snap": snap_dir,
 		"left_grip": l_grip,
 		"right_grip": r_grip,
@@ -627,6 +695,11 @@ func _read_inputs(delta: float) -> Dictionary:
 
 
 func _step_locomotion(delta: float, inp: Dictionary) -> void:
+	if bool(inp.get("reset", false)) and _reset_cooldown <= 0.0:
+		player_input_activity.emit()
+		reset_to_spawn("input")
+		return
+
 	var stick: Vector2 = inp["stick"]
 	var vert: float = inp["vert"]
 	var brake: bool = inp["brake"]
@@ -749,10 +822,13 @@ func _step_locomotion(delta: float, inp: Dictionary) -> void:
 				_virtual_right_offset = Vector3.ZERO
 
 	var is_grabbing: bool = _hands["left"]["grabbing"] or _hands["right"]["grabbing"]
-	if is_grabbing:
-		origin.position += pull_delta
+	var is_anchored: bool = is_grabbing or is_seated
+	if is_anchored:
+		if is_grabbing:
+			origin.position += pull_delta
 		velocity = Vector3.ZERO
 		frictionless_drift = false
+		_ambient_stall_timer = 0.0
 	elif released_any and was_grabbing:
 		var push_v := (release_vel * PUSH_GAIN).limit_length(PUSH_MAX_SPEED)
 		if push_v.length() > 0.08:
@@ -770,30 +846,78 @@ func _step_locomotion(delta: float, inp: Dictionary) -> void:
 		else:
 			active_rail_label = "NO RAIL"
 
-	# 4. Drift thrust in look frame (when not anchored to a rail)
-	if not is_grabbing:
+	# 4. Drift thrust in look frame + ambient free-float drift (when neither seated nor grabbing a rail)
+	if not is_anchored:
 		if brake:
 			velocity = velocity.move_toward(Vector3.ZERO, BRAKE_DECEL * delta)
+			_ambient_stall_timer = 0.0
 			if velocity.length() < 0.02:
 				velocity = Vector3.ZERO
 				frictionless_drift = false
 		elif stick.length() > STICK_DEADZONE or absf(vert) > STICK_DEADZONE:
 			frictionless_drift = false
+			_ambient_stall_timer = 0.0
 			var fwd := -camera.global_basis.z
 			var right := camera.global_basis.x
 			var thrust_dir := fwd * stick.y + right * stick.x + Vector3.UP * vert
 			if thrust_dir.length() > 1.0:
 				thrust_dir = thrust_dir.normalized()
 			velocity = (velocity + thrust_dir * STICK_ACCEL * delta).limit_length(STICK_MAX_SPEED)
-		elif not frictionless_drift:
-			velocity = velocity * exp(-STICK_DAMPING * delta)
-			if velocity.length() < 0.01:
-				velocity = Vector3.ZERO
+		else:
+			if not frictionless_drift:
+				velocity = velocity * exp(-STICK_DAMPING * delta)
+				if velocity.length() < 0.01:
+					velocity = Vector3.ZERO
+			if velocity.length() < AMBIENT_MIN_SPEED:
+				_ambient_stall_timer += delta
+				if _ambient_stall_timer >= AMBIENT_STALL_SEC:
+					_ambient_stall_timer = 0.0
+					velocity = _compute_ambient_drift_velocity()
+					frictionless_drift = true
+			else:
+				_ambient_stall_timer = 0.0
 
 		origin.position += velocity * delta
 
-	# 5. Soft collision with cabin bounds + crew seats (no clipping through walls)
-	_enforce_cabin_bounds()
+	# 5. Soft collision / bounce with cabin bounds + crew seats (no clipping, no wedging)
+	_enforce_cabin_bounds(is_anchored)
+
+
+func _compute_ambient_drift_velocity() -> Vector3:
+	_ambient_kick_count += 1
+	var head := camera.global_position
+	var max_r := (registry.cabin_radius if registry else HandrailRegistry.DEFAULT_CABIN_RADIUS) - WALL_CLEARANCE
+	var max_y := (registry.cabin_height if registry else HandrailRegistry.DEFAULT_CABIN_HEIGHT) - CEIL_HEAD_MARGIN
+
+	var fwd_flat := Vector3(-camera.global_basis.z.x, 0.0, -camera.global_basis.z.z)
+	if fwd_flat.length_squared() < 0.001:
+		fwd_flat = Vector3(0.0, 0.0, -1.0)
+	else:
+		fwd_flat = fwd_flat.normalized()
+
+	var yaw_var := sin(_clock * 0.23 + float(_ambient_kick_count) * 1.618) * deg_to_rad(32.0)
+	var horiz := fwd_flat.rotated(Vector3.UP, yaw_var)
+	var vy := sin(_clock * 0.17 + float(_ambient_kick_count) * 2.1) * 0.14 + clampf((1.80 - head.y) * 0.15, -0.16, 0.16)
+	var dir := Vector3(horiz.x, vy, horiz.z).normalized()
+
+	# Anti-wedge boundary guard so ambient kicks always pull cleanly into open cabin volume
+	var hvec := Vector2(head.x, head.z)
+	var r := hvec.length()
+	if r > max_r - 0.45 and r > 0.001:
+		var inward := Vector3(-hvec.x / r, 0.0, -hvec.y / r)
+		var dot_in := dir.dot(inward)
+		if dot_in < 0.45:
+			dir = (dir + inward * (0.45 - dot_in)).normalized()
+	if head.y < FLOOR_HEAD_MIN + 0.25 and dir.y < 0.15:
+		dir.y = 0.15
+		dir = dir.normalized()
+	elif head.y > max_y - 0.25 and dir.y > -0.15:
+		dir.y = -0.15
+		dir = dir.normalized()
+
+	var spd := lerpf(AMBIENT_SPEED_MIN, AMBIENT_SPEED_MAX, 0.5 + 0.5 * sin(_clock * 0.31 + float(_ambient_kick_count) * 1.1))
+	print("[FLOAT] AMBIENT_DRIFT kick=%d speed=%.2f dir=(%.2f,%.2f,%.2f)" % [_ambient_kick_count, spd, dir.x, dir.y, dir.z])
+	return dir * spd
 
 
 func _update_hand_ring(mat: StandardMaterial3D, hovered: bool, grabbing: bool) -> void:
@@ -811,34 +935,50 @@ func _update_hand_ring(mat: StandardMaterial3D, hovered: bool, grabbing: bool) -
 		mat.emission_energy_multiplier = 0.0
 
 
-func _enforce_cabin_bounds() -> void:
+func _bounce_velocity(normal: Vector3, is_anchored: bool) -> void:
+	if is_anchored:
+		velocity = Vector3.ZERO
+		return
+	var speed_in := velocity.length()
+	if speed_in >= 0.02:
+		var vn := velocity.dot(normal)
+		if vn < 0.0:
+			velocity = (velocity - normal * (2.0 * vn)) * FREE_BOUNCE_RETAIN
+		else:
+			velocity = velocity * FREE_BOUNCE_RETAIN
+		var min_inward := minf(maxf(speed_in * 0.35, MIN_BOUNCE_NORMAL), 0.14)
+		var v_in := velocity.dot(normal)
+		if v_in < min_inward:
+			velocity += normal * (min_inward - v_in)
+
+
+func _enforce_cabin_bounds(is_anchored: bool = false) -> void:
 	var head := camera.global_position
 	var max_r := (registry.cabin_radius if registry else HandrailRegistry.DEFAULT_CABIN_RADIUS) - WALL_CLEARANCE
 	var max_y := (registry.cabin_height if registry else HandrailRegistry.DEFAULT_CABIN_HEIGHT) - CEIL_HEAD_MARGIN
 	var correction := Vector3.ZERO
 	var hit_label := ""
+	var speed_in_before := velocity.length()
+	var pad := 0.0 if is_anchored else 0.015
 
 	var hvec := Vector2(head.x, head.z)
 	var r := hvec.length()
 	if r > max_r:
 		var n2 := hvec / r
-		correction.x -= n2.x * (r - max_r)
-		correction.z -= n2.y * (r - max_r)
+		var push_r := (r - max_r) + pad
+		correction.x -= n2.x * push_r
+		correction.z -= n2.y * push_r
 		var inward := Vector3(-n2.x, 0.0, -n2.y)
-		var vn := velocity.dot(inward)
-		if vn < 0.0:
-			velocity -= inward * vn * (1.0 + BOUND_RESTITUTION)
+		_bounce_velocity(inward, is_anchored)
 		hit_label = "wall"
 
 	if head.y < FLOOR_HEAD_MIN:
-		correction.y += FLOOR_HEAD_MIN - head.y
-		if velocity.y < 0.0:
-			velocity.y = -velocity.y * BOUND_RESTITUTION
+		correction.y += (FLOOR_HEAD_MIN - head.y) + pad
+		_bounce_velocity(Vector3.UP, is_anchored)
 		hit_label = "floor"
 	elif head.y > max_y:
-		correction.y -= head.y - max_y
-		if velocity.y > 0.0:
-			velocity.y = -velocity.y * BOUND_RESTITUTION
+		correction.y -= (head.y - max_y) + pad
+		_bounce_velocity(Vector3.DOWN, is_anchored)
 		hit_label = "ceiling"
 
 	var test_head := head + correction
@@ -853,12 +993,10 @@ func _enforce_cabin_bounds() -> void:
 			if d < sr and d > 0.001:
 				var nx := dx / d
 				var nz := dz / d
-				correction.x += nx * (sr - d)
-				correction.z += nz * (sr - d)
-				var n3 := Vector3(nx, 0.0, nz)
-				var vn := velocity.dot(n3)
-				if vn < 0.0:
-					velocity -= n3 * vn * (1.0 + BOUND_RESTITUTION)
+				var push_s := (sr - d) + pad
+				correction.x += nx * push_s
+				correction.z += nz * push_s
+				_bounce_velocity(Vector3(nx, 0.0, nz), is_anchored)
 				hit_label = "seat"
 
 	if correction.length_squared() > 0.0:
@@ -866,7 +1004,7 @@ func _enforce_cabin_bounds() -> void:
 		if not hit_label.is_empty() and _wall_hit_log_cooldown <= 0.0:
 			_wall_hit_log_cooldown = 0.5
 			var post_head := camera.global_position
-			print("[FLOAT] SOFT_BOUND hit=%s head=(%.2f,%.2f,%.2f) r=%.2f max_r=%.2f" % [
-				hit_label, post_head.x, post_head.y, post_head.z,
+			print("[FLOAT] SOFT_BOUNCE hit=%s speed_in=%.2f speed_out=%.2f head=(%.2f,%.2f,%.2f) r=%.2f max_r=%.2f" % [
+				hit_label, speed_in_before, velocity.length(), post_head.x, post_head.y, post_head.z,
 				Vector2(post_head.x, post_head.z).length(), max_r
 			])

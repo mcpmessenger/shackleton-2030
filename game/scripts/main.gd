@@ -67,7 +67,7 @@ func _ready() -> void:
 
 	_start_xr()
 	rig.set_desktop_fallback(not (xr_active and get_viewport().use_xr))
-	_last_head_pos = rig.get_head_position()
+	_last_head_pos = rig.camera.position
 
 	# Initial immediate draw so crew displays are populated from frame 1 with controls hint
 	for d in displays:
@@ -167,11 +167,12 @@ func _process(delta: float) -> void:
 	_display_timer += delta
 	_perf_timer += delta
 
-	# Track head displacement so real HMD motion resets idle timer too
+	# Track local HMD motion so passive ambient drift does not reset the 60s idle timer
 	var head_pos := rig.get_head_position()
-	if head_pos.distance_to(_last_head_pos) > 0.04:
+	var local_head_pos := rig.camera.position
+	if local_head_pos.distance_to(_last_head_pos) > 0.04:
 		_idle_seconds = 0.0
-		_last_head_pos = head_pos
+		_last_head_pos = local_head_pos
 	else:
 		_idle_seconds += delta
 

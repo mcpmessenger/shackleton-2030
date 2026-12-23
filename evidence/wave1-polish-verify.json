@@ -1,5 +1,5 @@
 {
-  "description": "Wave 1 polish final verification: gamepad drift -> LMB grab rail_corridor_port -> mouse push-off (push_speed > 1.0, drift=true) -> frictionless cabin crossing -> gamepad A brake -> clean center/left/right window angles",
+  "description": "Wave 1 polish final verification: gamepad drift -> LMB grab rail_corridor_port -> mouse push-off (push_speed > 1.0, drift=true) -> momentum crossing -> gamepad A brake -> drift up to ceiling -> reset_to_spawn -> window center/left/right angles",
   "segments": [
     {
       "t0": 0.4, "t1": 1.95,
@@ -27,24 +27,37 @@
       "gamepad_a": true
     },
     {
-      "t0": 6.15, "t1": 8.45,
+      "t0": 6.15, "t1": 7.55,
+      "mark": "drift_up_to_ceiling",
+      "vert": 1.0
+    },
+    {
+      "t0": 7.55, "t1": 7.95,
+      "mark": "reset_to_spawn",
+      "reset": true
+    },
+    {
+      "t0": 7.95, "t1": 10.25,
       "mark": "move_to_center_window",
-      "stick": [-0.74, 0.67]
+      "stick": [0.0, 1.0]
     },
     {
-      "t0": 8.45, "t1": 10.8,
+      "t0": 10.25, "t1": 12.45,
       "mark": "window_center_hold",
-      "look_yaw_set_deg": 0.0
+      "look_yaw_set_deg": 0.0,
+      "brake": true
     },
     {
-      "t0": 10.8, "t1": 13.2,
+      "t0": 12.45, "t1": 14.65,
       "mark": "window_left_hold",
-      "look_yaw_set_deg": 24.0
+      "look_yaw_set_deg": 24.0,
+      "brake": true
     },
     {
-      "t0": 13.2, "t1": 15.6,
+      "t0": 14.65, "t1": 16.85,
       "mark": "window_right_hold",
-      "look_yaw_set_deg": -24.0
+      "look_yaw_set_deg": -24.0,
+      "brake": true
     }
   ]
 }
