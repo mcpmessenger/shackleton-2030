@@ -43,6 +43,7 @@ const VIRTUAL_RAIL_REACH := 0.58      # generous grab volume along look ray
 const VIRTUAL_SURF_REACH := 0.40
 const CLICK_GRAB_MAX_DIST := 4.0      # LMB/RMB pointer raycast grab range (m)
 const KEY_GRAB_REACH := 2.2           # F keyboard nearest-rail grab reach (m)
+const XR_RAY_LEVER := 1.15            # virtual lever arm for VR clicker aim-ray pull/push
 const VEL_SAMPLE_WINDOW_SEC := 0.14   # retains push velocity across natural pre-release pause
 
 var origin: XROrigin3D
@@ -62,6 +63,10 @@ var _left_visual: MeshInstance3D
 var _right_visual: MeshInstance3D
 var _left_ring_mat: StandardMaterial3D
 var _right_ring_mat: StandardMaterial3D
+var _left_laser: MeshInstance3D
+var _right_laser: MeshInstance3D
+var _left_laser_mat: StandardMaterial3D
+var _right_laser_mat: StandardMaterial3D
 var _mat_glove: StandardMaterial3D
 
 var _hands := {}
@@ -125,11 +130,15 @@ func build(handrail_registry: HandrailRegistry, keepouts: Array[Dictionary]) -> 
 	left_ctrl = lv["ctrl"]
 	_left_visual = lv["mesh"]
 	_left_ring_mat = lv["ring_mat"]
+	_left_laser = lv["laser"]
+	_left_laser_mat = lv["laser_mat"]
 
 	var rv := _make_hand("right_hand", Color(0.32, 0.56, 0.80))
 	right_ctrl = rv["ctrl"]
 	_right_visual = rv["mesh"]
 	_right_ring_mat = rv["ring_mat"]
+	_right_laser = rv["laser"]
+	_right_laser_mat = rv["laser_mat"]
 
 	left_ctrl.position = _verify_left_pos
 	right_ctrl.position = _verify_right_pos
@@ -277,8 +286,20 @@ func _make_hand(tracker: String, ring_color: Color) -> Dictionary:
 	ring.position = Vector3(0.0, 0.0, 0.072)
 	c.add_child(ring)
 
+	var laser := MeshInstance3D.new()
+	var lm := BoxMesh.new()
+	lm.size = Vector3(0.004, 0.004, 1.0)
+	laser.mesh = lm
+	var laser_mat := StandardMaterial3D.new()
+	laser_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	laser_mat.albedo_color = Color(0.24, 0.44, 0.68)
+	laser.material_override = laser_mat
+	laser.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	laser.visible = false
+	c.add_child(laser)
+
 	c.button_pressed.connect(func(n): print("[FLOAT] %s pressed %s" % [tracker, n]))
-	return {"ctrl": c, "mesh": glove, "ring_mat": ring_mat}
+	return {"ctrl": c, "mesh": glove, "ring_mat": ring_mat, "laser": laser, "laser_mat": laser_mat}
 
 
 func _load_verify_script_if_present() -> void:
@@ -543,9 +564,17 @@ func _read_inputs(delta: float) -> Dictionary:
 			if seg.has("rmb"):
 				use_virtual_right = true
 				v_right_mode = "mouse_ray"
+			elif seg.has("xr_trigger_right"):
+				v_right_mode = "xr_trigger"
+				r_grip = bool(seg["xr_trigger_right"])
+			elif seg.has("xr_by_right"):
+				v_right_mode = "xr_by"
+				r_grip = bool(seg["xr_by_right"])
 			elif seg.has("gamepad_rt"):
 				use_virtual_right = true
 				v_right_mode = "gamepad"
+			if seg.has("right_aim_yaw_deg"):
+				right_ctrl.rotation_degrees = Vector3(0.0, float(seg["right_aim_yaw_deg"]), 0.0)
 			if seg.has("look_yaw_set_deg"):
 				var target_rad := deg_to_rad(float(seg["look_yaw_set_deg"]))
 				var delta_yaw := target_rad - _look_yaw
@@ -592,7 +621,8 @@ func _read_inputs(delta: float) -> Dictionary:
 		left_ctrl.position = _verify_left_pos
 		left_ctrl.visible = _hands["left"]["grabbing"]
 		right_ctrl.position = _verify_right_pos
-		right_ctrl.visible = _hands["right"]["grabbing"]
+		right_ctrl.visible = _hands["right"]["grabbing"] or v_right_mode in ["xr_trigger", "xr_by"]
+		var v_r_local: Vector3 = _virtual_right_offset if use_virtual_right else (_verify_right_pos + (-right_ctrl.basis.z) * XR_RAY_LEVER if v_right_mode in ["xr_trigger", "xr_by"] else _verify_right_pos)
 		return {
 			"stick": stick_move.limit_length(1.0),
 			"vert": clampf(vert_thrust, -1.0, 1.0),
@@ -604,15 +634,17 @@ func _read_inputs(delta: float) -> Dictionary:
 			"left_pos": origin.to_global(_verify_left_pos),
 			"right_pos": origin.to_global(_verify_right_pos),
 			"left_local": _virtual_left_offset if use_virtual_left else _verify_left_pos,
-			"right_local": _virtual_right_offset if use_virtual_right else _verify_right_pos,
+			"right_local": v_r_local,
 			"left_virtual": use_virtual_left,
 			"right_virtual": use_virtual_right,
 			"left_mode": v_left_mode,
 			"right_mode": v_right_mode,
+			"xr_laser_left": false,
+			"xr_laser_right": v_right_mode in ["xr_trigger", "xr_by"],
 			"pointer_norm": v_ptr_norm,
 		}
 
-	# --- 1. OpenXR controller input (untouched!) ---
+	# --- 1. OpenXR controller input (grip untouched; trigger/click + by_button wired for VR clicker) ---
 	var l_xr_active := left_ctrl.get_is_active()
 	var r_xr_active := right_ctrl.get_is_active()
 	var l_stick := left_ctrl.get_vector2(&"primary") if l_xr_active else Vector2.ZERO
@@ -627,12 +659,16 @@ func _read_inputs(delta: float) -> Dictionary:
 
 	var l_xr_grip := l_xr_active and (left_ctrl.get_float(&"grip") > 0.45 or left_ctrl.is_button_pressed(&"grip_click"))
 	var r_xr_grip := r_xr_active and (right_ctrl.get_float(&"grip") > 0.45 or right_ctrl.is_button_pressed(&"grip_click"))
+	var l_xr_trigger := l_xr_active and (left_ctrl.get_float(&"trigger") > 0.45 or left_ctrl.is_button_pressed(&"trigger_click"))
+	var r_xr_trigger := r_xr_active and (right_ctrl.get_float(&"trigger") > 0.45 or right_ctrl.is_button_pressed(&"trigger_click"))
+	var l_xr_by := l_xr_active and left_ctrl.is_button_pressed(&"by_button")
+	var r_xr_by := r_xr_active and right_ctrl.is_button_pressed(&"by_button")
 	l_grip = l_xr_grip
 	r_grip = r_xr_grip
 
 	brake = (
-		(l_xr_active and (left_ctrl.is_button_pressed(&"ax_button") or left_ctrl.is_button_pressed(&"by_button")))
-		or (r_xr_active and (right_ctrl.is_button_pressed(&"ax_button") or right_ctrl.is_button_pressed(&"by_button")))
+		(l_xr_active and left_ctrl.is_button_pressed(&"ax_button"))
+		or (r_xr_active and right_ctrl.is_button_pressed(&"ax_button"))
 	)
 	if (l_xr_active and left_ctrl.is_button_pressed(&"menu_button")) or (r_xr_active and right_ctrl.is_button_pressed(&"menu_button")):
 		reset_req = true
@@ -701,11 +737,17 @@ func _read_inputs(delta: float) -> Dictionary:
 		if _snap_cooldown <= 0.0 and Input.is_joy_button_pressed(joy_id, JOY_BUTTON_RIGHT_STICK):
 			snap_dir = -1 if j_rx < -0.3 else 1
 
-	# Decide grab mode per hand (OpenXR physical grip > mouse raycast > F key > gamepad).
+	# Decide grab mode per hand (OpenXR grip > VR trigger/by > mouse raycast > F key > gamepad).
 	var left_mode := "openxr"
 	var right_mode := "openxr"
 	if l_xr_grip:
 		left_mode = "openxr"
+	elif l_xr_trigger:
+		left_mode = "xr_trigger"
+		l_grip = true
+	elif l_xr_by:
+		left_mode = "xr_by"
+		l_grip = true
 	elif mouse_l:
 		left_mode = "mouse_ray"
 		use_virtual_left = true
@@ -724,6 +766,12 @@ func _read_inputs(delta: float) -> Dictionary:
 
 	if r_xr_grip:
 		right_mode = "openxr"
+	elif r_xr_trigger:
+		right_mode = "xr_trigger"
+		r_grip = true
+	elif r_xr_by:
+		right_mode = "xr_by"
+		r_grip = true
 	elif mouse_r:
 		right_mode = "mouse_ray"
 		use_virtual_right = true
@@ -761,13 +809,15 @@ func _read_inputs(delta: float) -> Dictionary:
 
 	var l_pos := _get_virtual_hand_world("left") if use_virtual_left else left_ctrl.global_position
 	var r_pos := _get_virtual_hand_world("right") if use_virtual_right else right_ctrl.global_position
+	var l_xr_ray_loc := left_ctrl.position + (-left_ctrl.basis.z) * XR_RAY_LEVER
+	var r_xr_ray_loc := right_ctrl.position + (-right_ctrl.basis.z) * XR_RAY_LEVER
 	var l_loc := (
 		_virtual_left_offset if (use_virtual_left and _hands["left"]["grabbing"])
-		else (origin.to_local(l_pos) if use_virtual_left else left_ctrl.position)
+		else (origin.to_local(l_pos) if use_virtual_left else (l_xr_ray_loc if left_mode in ["xr_trigger", "xr_by"] else left_ctrl.position))
 	)
 	var r_loc := (
 		_virtual_right_offset if (use_virtual_right and _hands["right"]["grabbing"])
-		else (origin.to_local(r_pos) if use_virtual_right else right_ctrl.position)
+		else (origin.to_local(r_pos) if use_virtual_right else (r_xr_ray_loc if right_mode in ["xr_trigger", "xr_by"] else right_ctrl.position))
 	)
 
 	# Virtual glove visuals: completely hidden when idle (human play uses the clean crosshair-less window view
@@ -809,6 +859,8 @@ func _read_inputs(delta: float) -> Dictionary:
 		"right_virtual": use_virtual_right,
 		"left_mode": left_mode,
 		"right_mode": right_mode,
+		"xr_laser_left": l_xr_active,
+		"xr_laser_right": r_xr_active,
 		"pointer_norm": null,
 	}
 
@@ -848,17 +900,31 @@ func _step_locomotion(delta: float, inp: Dictionary) -> void:
 		_look_yaw += yaw_rad
 		print("[FLOAT] snap_turn %+d deg" % int(-SNAP_TURN_DEG * snap_dir))
 
-	# 2. Hand hover + pointer raycast queries + handrail emissive highlight (hover AND held)
+	# 2. Hand hover + pointer/controller aim raycast queries + handrail emissive highlight (hover AND held)
 	var left_mode: String = str(inp.get("left_mode", "openxr"))
 	var right_mode: String = str(inp.get("right_mode", "openxr"))
+	var l_laser_on: bool = bool(inp.get("xr_laser_left", false))
+	var r_laser_on: bool = bool(inp.get("xr_laser_right", false))
 	var ray := _get_pointer_ray(inp.get("pointer_norm", null))
 	var ray_query: Dictionary = registry.raycast_rail(ray["origin"], ray["dir"], CLICK_GRAB_MAX_DIST) if registry else {"hit": false}
 	var key_f_query: Dictionary = registry.query_nearest_rail(camera.global_position, KEY_GRAB_REACH) if registry else {"hit": false}
+	var l_ctrl_ray: Dictionary = (
+		registry.raycast_rail(left_ctrl.global_position, -left_ctrl.global_basis.z, CLICK_GRAB_MAX_DIST)
+		if (registry and l_laser_on) else {"hit": false}
+	)
+	var r_ctrl_ray: Dictionary = (
+		registry.raycast_rail(right_ctrl.global_position, -right_ctrl.global_basis.z, CLICK_GRAB_MAX_DIST)
+		if (registry and r_laser_on) else {"hit": false}
+	)
 	var l_prox: Dictionary = registry.query_nearest_grab(inp["left_pos"], 0.34, 0.24) if registry else {"hit": false}
 	var r_prox: Dictionary = registry.query_nearest_grab(inp["right_pos"], 0.34, 0.24) if registry else {"hit": false}
 
 	var l_query: Dictionary = l_prox
-	if left_mode == "mouse_ray":
+	if left_mode == "xr_trigger":
+		l_query = l_ctrl_ray if bool(l_ctrl_ray.get("hit", false)) else (registry.query_nearest_rail(left_ctrl.global_position, 0.55) if registry else {"hit": false})
+	elif left_mode == "xr_by":
+		l_query = l_ctrl_ray if bool(l_ctrl_ray.get("hit", false)) else key_f_query
+	elif left_mode == "mouse_ray":
 		l_query = ray_query
 	elif left_mode == "key_f":
 		l_query = key_f_query
@@ -866,7 +932,11 @@ func _step_locomotion(delta: float, inp: Dictionary) -> void:
 		l_query = ray_query if bool(ray_query.get("hit", false)) else (registry.query_nearest_grab(inp["left_pos"], VIRTUAL_RAIL_REACH, VIRTUAL_SURF_REACH) if registry else {"hit": false})
 
 	var r_query: Dictionary = r_prox
-	if right_mode == "mouse_ray":
+	if right_mode == "xr_trigger":
+		r_query = r_ctrl_ray if bool(r_ctrl_ray.get("hit", false)) else (registry.query_nearest_rail(right_ctrl.global_position, 0.55) if registry else {"hit": false})
+	elif right_mode == "xr_by":
+		r_query = r_ctrl_ray if bool(r_ctrl_ray.get("hit", false)) else key_f_query
+	elif right_mode == "mouse_ray":
 		r_query = ray_query
 	elif right_mode == "gamepad":
 		r_query = ray_query if bool(ray_query.get("hit", false)) else (registry.query_nearest_grab(inp["right_pos"], VIRTUAL_RAIL_REACH, VIRTUAL_SURF_REACH) if registry else {"hit": false})
@@ -878,6 +948,14 @@ func _step_locomotion(delta: float, inp: Dictionary) -> void:
 			var gid := str(hs["grab_id"])
 			if not hovered_ids.has(gid):
 				hovered_ids.append(gid)
+	if bool(l_ctrl_ray.get("hit", false)):
+		var lcid := str(l_ctrl_ray["id"])
+		if not hovered_ids.has(lcid):
+			hovered_ids.append(lcid)
+	if bool(r_ctrl_ray.get("hit", false)):
+		var rcid := str(r_ctrl_ray["id"])
+		if not hovered_ids.has(rcid):
+			hovered_ids.append(rcid)
 	if bool(ray_query.get("hit", false)):
 		var rid := str(ray_query["id"])
 		if not hovered_ids.has(rid):
@@ -895,6 +973,8 @@ func _step_locomotion(delta: float, inp: Dictionary) -> void:
 
 	_update_hand_ring(_left_ring_mat, bool(l_query.get("hit", false)), _hands["left"]["grabbing"])
 	_update_hand_ring(_right_ring_mat, bool(r_query.get("hit", false)), _hands["right"]["grabbing"])
+	_update_aim_laser(_left_laser, _left_laser_mat, l_laser_on, l_ctrl_ray, bool(_hands["left"]["grabbing"]))
+	_update_aim_laser(_right_laser, _right_laser_mat, r_laser_on, r_ctrl_ray, bool(_hands["right"]["grabbing"]))
 
 	# 3. Dual-hand grab-push physics (rails act as brakes; releasing imparts frictionless momentum)
 	var was_grabbing: bool = _hands["left"]["grabbing"] or _hands["right"]["grabbing"]
@@ -994,7 +1074,11 @@ func _step_locomotion(delta: float, inp: Dictionary) -> void:
 		active_rail_label = "NO RAIL"
 
 	if not is_grabbing:
-		if bool(ray_query.get("hit", false)):
+		if bool(r_ctrl_ray.get("hit", false)):
+			active_rail_label = str(r_ctrl_ray["label"]).to_upper()
+		elif bool(l_ctrl_ray.get("hit", false)):
+			active_rail_label = str(l_ctrl_ray["label"]).to_upper()
+		elif bool(ray_query.get("hit", false)):
 			active_rail_label = str(ray_query["label"]).to_upper()
 		elif bool(r_query.get("hit", false)):
 			active_rail_label = str(r_query["label"]).to_upper()
@@ -1062,6 +1146,24 @@ func _update_hand_ring(mat: StandardMaterial3D, hovered: bool, grabbing: bool) -
 		mat.albedo_color = Color(0.28, 0.34, 0.42)
 		mat.emission_enabled = false
 		mat.emission_energy_multiplier = 0.0
+
+
+func _update_aim_laser(laser: MeshInstance3D, mat: StandardMaterial3D, active: bool, hit_query: Dictionary, grabbing: bool) -> void:
+	if not laser or not mat:
+		return
+	laser.visible = active
+	if not active:
+		return
+	var is_hit := bool(hit_query.get("hit", false))
+	if grabbing or is_hit:
+		var hit_len := clampf(float(hit_query.get("dist", 2.0)), 0.15, 4.0) if is_hit else 2.6
+		laser.scale = Vector3(1.0, 1.0, hit_len)
+		laser.position = Vector3(0.0, 0.0, -hit_len * 0.5)
+		mat.albedo_color = Color(0.45, 0.88, 1.0)
+	else:
+		laser.scale = Vector3(1.0, 1.0, 2.6)
+		laser.position = Vector3(0.0, 0.0, -1.3)
+		mat.albedo_color = Color(0.22, 0.42, 0.66)
 
 
 func _bounce_velocity(normal: Vector3, is_anchored: bool) -> void:
