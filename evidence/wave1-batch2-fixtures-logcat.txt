@@ -1,0 +1,56 @@
+﻿--------- beginning of main
+12-23 16:29:39.186 24234 24234 E godot   : WARNING: Property not found: 'xr/openxr/extensions/hand_tracking'.
+12-23 16:29:39.186 24234 24234 E godot   :    at: get_setting_with_override (core/config/project_settings.cpp:439)
+12-23 16:29:39.543 24234 24269 I godot   : Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+12-23 16:29:39.901 24234 24269 I godot   : OpenXR: Created instance for OpenXR 1.1.63
+12-23 16:29:39.901 24234 24269 I godot   : OpenXR: Running on OpenXR runtime:  Pico XRRuntime()   29141.0.65537
+12-23 16:29:40.007 24234 24269 I godot   : OpenGL API OpenGL ES 3.2.0 V@0772.0 (ANGLE 2.1.24130 git hash: 3254f9e8f440) - Compatibility - Using Device: Google Inc. (Qualcomm) - ANGLE Adreno (TM) 740 (Qualcomm, Vulkan 1.3.0 (AMD Radeon(TM) Graphics (0x00001638)), Qualcomm-2.0.279)
+12-23 16:29:40.023 24234 24269 I godot   : 
+12-23 16:29:41.392 24234 24269 I godot   : [EXTERIOR] Loaded real NASA LOLA DEM res://data/shackleton_dem.bin (97x97, 16000->1600 m scaled, elev -2853..1777 m)
+12-23 16:29:41.478 24234 24269 I godot   : [EXTERIOR] Loaded real NASA GIBS Earth texture res://textures/earth_viirs_recent.jpg (disk ~2.1 deg at 1463m, elev +5.1 deg)
+12-23 16:29:41.826 24234 24269 I godot   : [VERIFY] Loaded 6 synthetic input segments from user://verify_input.json
+12-23 16:29:41.832 24234 24269 I godot   : [COMPUTER] Loaded 4 callouts from res://data/callouts_wave1.json (mode=local_scripted)
+12-23 16:29:41.842 24234 24269 I godot   : [W1] OpenXR initialised; viewport.use_xr = true (stereo)
+12-23 16:29:41.843 24234 24269 I godot   : [W1] Shackleton 2030 ready | rails=20 displays=3 xr=yes
+12-23 16:29:41.852 24234 24269 I godot   : [W1] OpenXR session begun
+12-23 16:29:42.040 24234 24269 I godot   : [FLOAT] Recentered spawn (hmd_local=(-10.64,1.90,20.04) hmd_yaw=0.0 deg) -> head=(0.00,1.80,1.85)
+12-23 16:29:42.956 24234 24269 I godot   : [VERIFY] MARK=TEST_DISP_MID_PORT t=0.52 pos=(-0.67,1.82,0.36) vel=(-0.30,0.00,-0.63) speed=0.70 drift=true
+12-23 16:29:43.344 24234 24269 I godot   : [W1] t=1.0 fps=18.0 eng_fps=7 ft=55.6ms draws=151 prims=30810 pos=(-0.80,1.82,0.10) vel=0.70 drift=true idle=0.9s xr=stereo
+12-23 16:29:43.652 24234 24269 I godot   : [COMPUTER] FIRE id=w1_spawn trigger=on_first_spawn display=disp_mid_port dist=0.53m (disp_mid_port=0.53m, disp_win_stbd=4.02m, disp_aft_hatch=4.59m) caption="WELCOME ABOARD. GRAB A RAIL AND PUSH OFF — I'VE GOT THE SHIP." line="Welcome aboard. Grab a rail and push off — I've got the ship."
+12-23 16:29:43.997 24234 24269 I godot   : [FLOAT] MIRROR_BOUNCE hit=disp_mid_port n=(0.423,0.000,0.906) v_in=(-0.300,0.000,-0.630) v_out=(0.203,0.000,0.444) retain=0.70 head=(-0.94,1.82,-0.20)
+12-23 16:29:44.005 24234 24269 I godot   : [COMPUTER] VOICE wav=res://audio/placeholders/w1_spawn.wav
+12-23 16:29:44.405 24234 24269 I godot   : [W1] t=2.0 fps=21.6 eng_fps=19 ft=46.3ms draws=143 prims=30026 pos=(-0.83,1.82,0.04) vel=0.49 drift=true idle=1.9s xr=stereo
+12-23 16:29:45.307 24234 24269 I godot   : [VERIFY] MARK=TEST_DISP_WIN_STBD t=2.82 pos=(1.34,1.82,-2.11) vel=(0.54,0.00,-0.44) speed=0.70 drift=true
+12-23 16:29:45.417 24234 24269 I godot   : [W1] t=3.0 fps=53.6 eng_fps=49 ft=18.7ms draws=53 prims=27066 pos=(1.41,1.82,-2.17) vel=0.70 drift=true idle=2.9s xr=stereo
+12-23 16:29:46.203 24234 24269 I godot   : [FLOAT] MIRROR_BOUNCE hit=disp_win_stbd n=(-0.771,0.000,0.637) v_in=(0.540,0.000,-0.440) v_out=(-0.374,0.000,0.313) retain=0.70 head=(1.82,1.82,-2.50)
+12-23 16:29:46.425 24234 24269 I godot   : [W1] t=4.0 fps=57.8 eng_fps=57 ft=17.3ms draws=37 prims=26058 pos=(1.73,1.82,-2.42) vel=0.49 drift=true idle=3.9s xr=stereo
+12-23 16:29:47.443 24234 24269 I godot   : [W1] t=5.0 fps=55.4 eng_fps=55 ft=18.1ms draws=56 prims=27102 pos=(1.35,1.82,-2.11) vel=0.49 drift=true idle=4.9s xr=stereo
+12-23 16:29:47.614 24234 24269 I godot   : [VERIFY] MARK=TEST_DISP_AFT_HATCH t=5.12 pos=(1.90,1.85,2.19) vel=(0.52,0.00,0.46) speed=0.69 drift=true
+12-23 16:29:48.442 24234 24269 I godot   : [W1] t=6.0 fps=57.6 eng_fps=58 ft=17.4ms draws=13 prims=23542 pos=(2.34,1.85,2.58) vel=0.69 drift=true idle=5.9s xr=stereo
+12-23 16:29:48.476 24234 24269 I godot   : [FLOAT] MIRROR_BOUNCE hit=disp_aft_hatch n=(-0.748,0.000,-0.663) v_in=(0.520,0.000,0.460) v_out=(-0.363,0.000,-0.323) retain=0.70 head=(2.35,1.85,2.59)
+12-23 16:29:49.222 24234 24269 I godot   : [COMPUTER] FIRE id=w1_window_approach trigger=on_first_window_approach display=disp_aft_hatch dist=0.75m (disp_mid_port=4.33m, disp_win_stbd=5.10m, disp_aft_hatch=0.75m) caption="THAT'S SHACKLETON BELOW US. WE LAND ON THE RIM." line="That's Shackleton below us. We land on the rim."
+12-23 16:29:49.457 24234 24269 I godot   : [W1] t=7.1 fps=56.7 eng_fps=57 ft=17.6ms draws=24 prims=23674 pos=(2.00,1.85,2.27) vel=0.49 drift=true idle=6.9s xr=stereo
+12-23 16:29:49.477 24234 24269 I godot   : [COMPUTER] VOICE wav=res://audio/placeholders/w1_window_approach.wav
+12-23 16:29:49.908 24234 24269 I godot   : [VERIFY] MARK=TEST_SEAT_PORT t=7.42 pos=(-0.85,0.85,1.05) vel=(-0.70,0.00,0.00) speed=0.70 drift=true
+12-23 16:29:50.304 24234 24269 I godot   : [FLOAT] MIRROR_BOUNCE hit=seat_port n=(0.985,0.000,0.174) v_in=(-0.700,0.000,0.000) v_out=(0.460,0.000,0.168) retain=0.70 head=(-1.13,0.85,1.05)
+12-23 16:29:50.456 24234 24269 I godot   : [W1] t=8.1 fps=57.7 eng_fps=56 ft=17.3ms draws=132 prims=27860 pos=(-1.07,0.85,1.08) vel=0.49 drift=true idle=7.9s xr=stereo
+12-23 16:29:51.473 24234 24269 I godot   : [W1] t=9.1 fps=53.1 eng_fps=54 ft=18.8ms draws=138 prims=27932 pos=(-0.60,0.85,1.25) vel=0.49 drift=true idle=8.9s xr=stereo
+12-23 16:29:52.174 24234 24269 I godot   : [VERIFY] MARK=TEST_POLE_STBD t=9.70 pos=(1.15,1.80,0.15) vel=(0.70,0.00,0.00) speed=0.70 drift=true
+12-23 16:29:52.480 24234 24269 I godot   : [W1] t=10.1 fps=46.4 eng_fps=57 ft=21.5ms draws=108 prims=27048 pos=(1.37,1.80,0.15) vel=0.70 drift=true idle=9.9s xr=stereo
+12-23 16:29:52.822 24234 24269 I godot   : [FLOAT] MIRROR_BOUNCE hit=pole_corridor_stbd n=(-1.000,0.000,-0.000) v_in=(0.700,0.000,0.000) v_out=(-0.490,0.000,-0.000) retain=0.70 head=(1.59,1.80,0.15)
+12-23 16:29:53.491 24234 24269 I godot   : [W1] t=11.1 fps=55.4 eng_fps=45 ft=18.1ms draws=113 prims=27236 pos=(1.27,1.80,0.15) vel=0.49 drift=true idle=11.0s xr=stereo
+12-23 16:29:54.471 24234 24269 I godot   : [VERIFY] MARK=TEST_LOCKER_STBD t=12.00 pos=(2.45,1.98,0.35) vel=(0.70,0.00,0.00) speed=0.70 drift=true
+12-23 16:29:54.491 24234 24269 I godot   : [W1] t=12.1 fps=52.6 eng_fps=55 ft=19.0ms draws=64 prims=25708 pos=(2.47,1.98,0.35) vel=0.70 drift=true idle=12.0s xr=stereo
+12-23 16:29:54.648 24234 24269 I godot   : [FLOAT] right_hand pressed trigger_click
+12-23 16:29:55.233 24234 24269 I godot   : [FLOAT] MIRROR_BOUNCE hit=locker_stbd_1_high n=(-0.995,0.000,-0.105) v_in=(0.700,0.000,0.000) v_out=(-0.479,0.000,-0.102) retain=0.70 head=(3.00,1.98,0.35)
+12-23 16:29:55.449 24234 24269 I godot   : [W1] t=13.1 fps=54.7 eng_fps=56 ft=18.3ms draws=37 prims=24664 pos=(2.89,1.98,0.33) vel=0.49 drift=true idle=13.0s xr=stereo
+12-23 16:29:56.402 24234 24269 I godot   : [FLOAT] right_hand pressed trigger_click
+12-23 16:29:56.437 24234 24269 I godot   : [W1] t=14.1 fps=55.0 eng_fps=56 ft=18.2ms draws=63 prims=25528 pos=(2.41,1.98,0.22) vel=0.49 drift=true idle=14.0s xr=stereo
+12-23 16:29:56.691 24234 24269 I godot   : [FLOAT] MIRROR_BOUNCE hit=pole_corridor_stbd n=(0.990,0.000,0.139) v_in=(-0.479,0.000,-0.102) v_out=(0.342,0.000,0.024) retain=0.70 head=(2.30,1.98,0.20)
+12-23 16:29:57.176 24234 24269 I godot   : [FLOAT] right_hand pressed trigger_click
+12-23 16:29:57.404 24234 24269 I godot   : [W1] t=15.1 fps=55.0 eng_fps=56 ft=18.2ms draws=57 prims=25456 pos=(2.56,1.98,0.22) vel=0.34 drift=true idle=15.0s xr=stereo
+12-23 16:29:58.110 24234 24269 I godot   : [FLOAT] right_hand pressed trigger_click
+12-23 16:29:58.401 24234 24269 I godot   : [W1] t=16.1 fps=56.7 eng_fps=56 ft=17.6ms draws=38 prims=24676 pos=(2.91,1.98,0.24) vel=0.34 drift=true idle=16.0s xr=stereo
+12-23 16:29:58.683 24234 24269 I godot   : [FLOAT] right_hand pressed trigger_click
+12-23 16:29:58.743 24234 24269 I godot   : [FLOAT] MIRROR_BOUNCE hit=locker_stbd_1_high n=(-0.995,0.000,-0.105) v_in=(0.342,0.000,0.024) v_out=(-0.238,0.000,-0.033) retain=0.70 head=(3.02,1.98,0.25)
+12-23 16:29:59.397 24234 24269 I godot   : [W1] t=17.1 fps=55.8 eng_fps=59 ft=17.9ms draws=41 prims=24712 pos=(2.86,1.98,0.23) vel=0.24 drift=true idle=17.0s xr=stereo

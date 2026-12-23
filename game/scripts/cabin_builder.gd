@@ -15,6 +15,7 @@ const WALL_THICKNESS := 0.24
 
 var registry: HandrailRegistry
 var seat_keepouts: Array[Dictionary] = []
+var fixture_colliders: Array[Dictionary] = []
 var window_center_world := Vector3(0.0, 2.00, -CABIN_RADIUS)
 
 # Shared materials (placeholder PBR tuned for GL Compatibility / ANGLE)
@@ -432,6 +433,15 @@ func _build_handrails() -> void:
 		_create_handrail(rails, id, label, Vector3(sx, 0.85, 0.15), Vector3(sx, 3.05, 0.15), 0.026)
 		_add_rail_standoff(rails, Vector3(sx, 0.85, 0.15), Vector3(sx, 0.0, 0.15))
 		_add_rail_standoff(rails, Vector3(sx, 3.05, 0.15), Vector3(sx, CABIN_HEIGHT, 0.15))
+		var pole_id := "pole_corridor_port" if side < 0.0 else "pole_corridor_stbd"
+		fixture_colliders.append({
+			"id": pole_id,
+			"shape": "cylinder",
+			"center": Vector3(sx, 2.10, 0.15),
+			"radius": 0.032,
+			"min_y": 0.0,
+			"max_y": CABIN_HEIGHT,
+		})
 
 	# 3. Forward panoramic window sill & brow handrails (3 segmented spans across ±42°)
 	var rail_r := CABIN_RADIUS - 0.18
@@ -491,7 +501,9 @@ func _build_stowage_lockers() -> void:
 	# 3 columns x 2 tiers on both port and starboard curved bulkheads
 	var locker_degs: Array[float] = [76.0, 96.0, 116.0]
 	for side: float in [-1.0, 1.0]:
-		for deg_abs: float in locker_degs:
+		var side_tag := "port" if side < 0.0 else "stbd"
+		for col_idx in range(locker_degs.size()):
+			var deg_abs: float = locker_degs[col_idx]
 			var ang_deg: float = side * deg_abs
 			var rad := deg_to_rad(ang_deg)
 			var r_box := CABIN_RADIUS - 0.30
@@ -510,6 +522,13 @@ func _build_stowage_lockers() -> void:
 				_add_box(lockers, Vector3(0.24, 0.032, 0.05), center + inward * 0.245 + Vector3(0.0, 0.08, 0.0), _mat_metal, rot)
 				# Zero-g elastic retention cord line
 				_add_box(lockers, Vector3(0.90, 0.014, 0.02), center + inward * 0.238 + Vector3(0.0, -0.22, 0.0), _mat_accent, rot)
+				var tier_tag := "low" if tier_y < 1.5 else "high"
+				fixture_colliders.append({
+					"id": "locker_%s_%d_%s" % [side_tag, col_idx, tier_tag],
+					"shape": "box",
+					"transform": Transform3D(Basis.from_euler(Vector3(0.0, deg_to_rad(-ang_deg), 0.0)), center),
+					"half_extents": Vector3(0.53, 0.48, 0.25),
+				})
 
 
 func _build_crew_seats() -> void:
@@ -555,6 +574,15 @@ func _build_crew_seats() -> void:
 			"center": cfg["pos"],
 			"radius": 0.56,
 			"max_y": 1.52,
+		})
+		var seat_id := "seat_port" if cfg["name"] == "CrewSeatPort" else "seat_stbd"
+		var seat_basis := Basis.from_euler(Vector3(0.0, deg_to_rad(float(cfg["yaw"])), 0.0))
+		var seat_center: Vector3 = cfg["pos"] + seat_basis * Vector3(0.0, 0.72, 0.02)
+		fixture_colliders.append({
+			"id": seat_id,
+			"shape": "box",
+			"transform": Transform3D(seat_basis, seat_center),
+			"half_extents": Vector3(0.35, 0.72, 0.39),
 		})
 
 

@@ -1,0 +1,23 @@
+{
+  "description": "Confirm OpenXR controller ray opens and closes disp_mid_port (matched to current emulator boot hmd_yaw=116.7 deg)",
+  "segments": [
+    {
+      "t0": 0.60, "t1": 1.10,
+      "mark": "XR_RAY_OPEN",
+      "teleport_head_world": [0.0, 1.82, 1.35],
+      "set_vel": [0.0, 0.0, -0.18],
+      "look_at_world": [-1.12, 1.82, -0.55],
+      "right_hand_world": [-0.30, 1.82, 0.85],
+      "right_aim_yaw_deg": 116.7,
+      "xr_trigger_right": true
+    },
+    {
+      "t0": 1.60, "t1": 2.10,
+      "mark": "XR_RAY_CLOSE",
+      "right_hand_world": [-0.30, 1.82, 0.85],
+      "right_aim_yaw_deg": 116.7,
+      "aim_fs_uv": [0.92, 0.055],
+      "esc": true
+    }
+  ]
+}

@@ -1,0 +1,72 @@
+{
+  "description": "AC 3: Touchscreen display tap-to-fullscreen, tab switch, unit toggle, close, plus gamepad A & XR ray while drifting",
+  "segments": [
+    {
+      "t0": 0.50, "t1": 4.20,
+      "mark": "WALL_DISPLAY_BEFORE",
+      "teleport_head_world": [0.0, 1.82, 1.35],
+      "set_vel": [0.0, 0.0, 0.0],
+      "look_at_world": [-1.12, 1.82, -0.55]
+    },
+    {
+      "t0": 4.20, "t1": 4.60,
+      "mark": "TAP_OPEN_MOUSE",
+      "pointer_norm": [0.5, 0.5],
+      "lmb": true
+    },
+    {
+      "t0": 5.20, "t1": 5.60,
+      "mark": "TAP_TAB_PROPULSION",
+      "aim_fs_uv": [0.38, 0.137],
+      "lmb": true
+    },
+    {
+      "t0": 6.00, "t1": 6.40,
+      "mark": "TAP_UNITS_PSI_K",
+      "aim_fs_uv": [0.75, 0.537],
+      "lmb": true
+    },
+    {
+      "t0": 6.40, "t1": 10.80,
+      "mark": "FULLSCREEN_HOLD"
+    },
+    {
+      "t0": 10.80, "t1": 11.20,
+      "mark": "TAP_CLOSE_FS",
+      "aim_fs_uv": [0.92, 0.055],
+      "lmb": true
+    },
+    {
+      "t0": 11.20, "t1": 15.20,
+      "mark": "WALL_DISPLAY_CLOSED"
+    },
+    {
+      "t0": 15.20, "t1": 15.80,
+      "mark": "PAD_OPEN_DRIFTING",
+      "teleport_head_world": [0.0, 1.82, 1.35],
+      "set_vel": [0.0, 0.0, -0.15],
+      "look_at_world": [-1.12, 1.82, -0.55],
+      "gamepad_a": true
+    },
+    {
+      "t0": 16.20, "t1": 16.80,
+      "mark": "PAD_ESC_CLOSE_DRIFTING",
+      "esc": true
+    },
+    {
+      "t0": 17.20, "t1": 17.80,
+      "mark": "XR_OPEN_TEST",
+      "teleport_head_world": [0.0, 1.82, 1.35],
+      "set_vel": [0.0, 0.0, 0.0],
+      "look_at_world": [-1.12, 1.82, -0.55],
+      "right_hand_world": [-0.30, 1.82, 0.85],
+      "right_aim_yaw_deg": 0.0,
+      "xr_trigger_right": true
+    },
+    {
+      "t0": 18.20, "t1": 18.80,
+      "mark": "XR_CLOSE_TEST",
+      "esc": true
+    }
+  ]
+}

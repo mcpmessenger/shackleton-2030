@@ -20,19 +20,24 @@ const SPAWN_ORIGIN := Vector3(0.0, 0.15, 1.85)
 const SPAWN_HEAD_WORLD := Vector3(0.0, 1.80, 1.85)
 const STICK_DEADZONE := 0.12
 const GAMEPAD_DEADZONE := 0.15
-const STICK_ACCEL := 1.75             # m/s^2 gentle zero-g thrust
-const STICK_MAX_SPEED := 2.25         # m/s
-const PUSH_GAIN := 1.15               # gentle push-off multiplier
-const PUSH_MAX_SPEED := 2.40          # m/s
+const STICK_ACCEL := 0.60             # m/s^2 slow ISS-pace zero-g thrust
+const STICK_MAX_SPEED := 0.90         # m/s
+const PUSH_GAIN := 0.35               # slow ISS-pace push-off multiplier
+const PUSH_MAX_SPEED := 0.80          # m/s hard cap
 const BRAKE_DECEL := 3.60             # m/s^2
 const SNAP_TURN_DEG := 30.0
-const WALL_CLEARANCE := 0.55          # keeps head <= 3.35 m inside 3.90 m hull
+const WALL_CLEARANCE := 0.36          # keeps head <= 3.54 m inside 3.90 m hull
+const PLAYER_FIXTURE_RADIUS := 0.32   # player collision sphere against interior fixtures
 const FLOOR_HEAD_MIN := 0.48
 const CEIL_HEAD_MARGIN := 0.35
-const FREE_BOUNCE_RETAIN := 0.80      # true mirror bounce retaining 80% speed (within ~70-85% spec)
+const FREE_BOUNCE_RETAIN := 0.70      # true mirror bounce retaining 70% speed
 const AMBIENT_MIN_SPEED := 0.05       # m/s standstill threshold for ambient push
 const AMBIENT_STALL_SEC := 2.0        # seconds at standstill while free before ONE gentle push
-const AMBIENT_PUSH_SPEED := 0.22      # m/s (within 0.15-0.30 m/s spec), exact facing direction
+const AMBIENT_PUSH_SPEED := 0.22      # m/s, exact facing direction
+
+const FS_DIST := 0.80                 # fullscreen touchscreen distance from head
+const FS_SIZE := Vector2(1.18, 0.7375)
+const DISPLAY_RAY_MAX_DIST := 5.5
 
 const MOUSE_LOOK_SENS := 0.0026
 const MOUSE_PULL_SENS := 0.0022
@@ -52,7 +57,8 @@ var left_ctrl: XRController3D
 var right_ctrl: XRController3D
 
 var registry: HandrailRegistry
-var seat_keepouts: Array[Dictionary] = []
+var fixture_colliders: Array[Dictionary] = []
+var displays: Array[CrewDisplay] = []
 
 var velocity: Vector3 = Vector3.ZERO
 var frictionless_drift := false
@@ -89,25 +95,47 @@ var _touch_lmb := false
 var _key_tap_timers: Dictionary = {}   # brief pulse so Android keyevent injects register cleanly
 var _virtual_left_offset := Vector3.ZERO
 var _virtual_right_offset := Vector3.ZERO
-var _wall_hit_log_cooldown: float = 0.0
+var _last_hit_log_times: Dictionary = {}
 var _ambient_stall_timer: float = 0.0
 var _ambient_kick_count: int = 0
 var _ambient_drift_suppressed := false
 var _reset_cooldown: float = 0.0
 var _clock: float = 0.0
 
+# Fullscreen touchscreen display overlay (floats with head, orientation-locked; never alters motion)
+var _fs_root: Node3D
+var _fs_bezel: MeshInstance3D
+var _fs_quad: MeshInstance3D
+var _fs_quad_mat: StandardMaterial3D
+var _fs_display: CrewDisplay = null
+var _fs_fwd := Vector3.FORWARD
+var _fs_right := Vector3.RIGHT
+var _fs_up := Vector3.UP
+
+var _prev_lmb_tap := false
+var _prev_r_trig_tap := false
+var _prev_l_trig_tap := false
+var _prev_pad_a_tap := false
+var _prev_esc_tap := false
+var _display_consumed_lmb := false
+var _display_consumed_r_trig := false
+var _display_consumed_l_trig := false
+var _display_consumed_pad_a := false
+var _esc_tap_timer: float = 0.0
+
 # Opt-in verification driver (only active if user://verify_input.json exists on device)
 var _verify_active := false
 var _verify_events: Array = []
 var _verify_time: float = 0.0
 var _verify_fired_marks: Dictionary = {}
+var _verify_last_seg_idx: int = -1
 var _verify_left_pos := Vector3(-0.24, 1.30, -0.38)
 var _verify_right_pos := Vector3(0.24, 1.30, -0.38)
 
 
-func build(handrail_registry: HandrailRegistry, keepouts: Array[Dictionary]) -> void:
+func build(handrail_registry: HandrailRegistry, colliders: Array[Dictionary]) -> void:
 	registry = handrail_registry
-	seat_keepouts = keepouts
+	fixture_colliders = colliders
 
 	origin = XROrigin3D.new()
 	origin.name = "XROrigin3D"
@@ -154,7 +182,88 @@ func build(handrail_registry: HandrailRegistry, keepouts: Array[Dictionary]) -> 
 			"vel_samples": [] as Array[Dictionary],
 		}
 
+	_build_fullscreen_overlay()
 	_load_verify_script_if_present()
+
+
+func set_displays(list: Array[CrewDisplay]) -> void:
+	displays = list
+
+
+func _build_fullscreen_overlay() -> void:
+	_fs_root = Node3D.new()
+	_fs_root.name = "FullscreenDisplayOverlay"
+	_fs_root.visible = false
+	add_child(_fs_root)
+
+	_fs_bezel = MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(FS_SIZE.x + 0.04, FS_SIZE.y + 0.04, 0.012)
+	_fs_bezel.mesh = bm
+	var bezel_mat := StandardMaterial3D.new()
+	bezel_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	bezel_mat.albedo_color = Color(0.08, 0.11, 0.15)
+	bezel_mat.no_depth_test = true
+	bezel_mat.render_priority = 9
+	_fs_bezel.material_override = bezel_mat
+	_fs_bezel.position = Vector3(0.0, 0.0, -0.008)
+	_fs_bezel.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_fs_root.add_child(_fs_bezel)
+
+	_fs_quad = MeshInstance3D.new()
+	var qm := QuadMesh.new()
+	qm.size = FS_SIZE
+	_fs_quad.mesh = qm
+	_fs_quad_mat = StandardMaterial3D.new()
+	_fs_quad_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_fs_quad_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
+	_fs_quad_mat.no_depth_test = true
+	_fs_quad_mat.render_priority = 10
+	_fs_quad.material_override = _fs_quad_mat
+	_fs_quad.position = Vector3(0.0, 0.0, 0.0)
+	_fs_quad.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_fs_root.add_child(_fs_quad)
+
+
+func _update_fullscreen_transform() -> void:
+	if _fs_display == null or _fs_root == null:
+		return
+	_fs_root.global_position = camera.global_position + _fs_fwd * FS_DIST
+	_fs_root.global_basis = Basis(_fs_right, _fs_up, -_fs_fwd)
+
+
+func _open_fullscreen_display(disp: CrewDisplay, via: String) -> void:
+	if disp == null:
+		return
+	if _fs_display != null and _fs_display != disp:
+		_fs_display.set_fullscreen(false)
+		_fs_display.clear_hover()
+	_fs_display = disp
+	_fs_fwd = (-camera.global_basis.z).normalized()
+	_fs_right = camera.global_basis.x.normalized()
+	_fs_up = _fs_right.cross(_fs_fwd).normalized()
+	if _fs_up.length_squared() < 0.001:
+		_fs_up = Vector3.UP
+	_fs_quad_mat.albedo_texture = disp.get_viewport_texture()
+	_fs_root.visible = true
+	disp.set_fullscreen(true)
+	_update_fullscreen_transform()
+	print("[DISPLAY] OPEN_FULLSCREEN id=%s via=%s vel=%.2f drift=%s" % [
+		disp.display_id, via, velocity.length(), str(frictionless_drift)
+	])
+
+
+func _close_fullscreen_display(reason: String) -> void:
+	if _fs_display == null:
+		return
+	var closed_id := _fs_display.display_id
+	_fs_display.set_fullscreen(false)
+	_fs_display.clear_hover()
+	_fs_root.visible = false
+	print("[DISPLAY] CLOSE_FULLSCREEN id=%s reason=%s vel=%.2f drift=%s" % [
+		closed_id, reason, velocity.length(), str(frictionless_drift)
+	])
+	_fs_display = null
 
 
 func set_desktop_fallback(enabled: bool) -> void:
@@ -208,6 +317,13 @@ func reset_to_spawn(reason: String = "manual") -> void:
 	frictionless_drift = false
 	_ambient_stall_timer = 0.0
 	_ambient_drift_suppressed = false
+	_last_hit_log_times.clear()
+	_display_consumed_lmb = false
+	_display_consumed_r_trig = false
+	_display_consumed_l_trig = false
+	_display_consumed_pad_a = false
+	if _fs_display != null:
+		_close_fullscreen_display("reset")
 	_reset_cooldown = 0.45
 	_key_tap_timers[KEY_R] = 0.0
 	_key_tap_timers[KEY_F] = 0.0
@@ -355,6 +471,7 @@ func _input(event: InputEvent) -> void:
 		if ek.pressed and not ek.echo:
 			if ek.keycode == KEY_ESCAPE:
 				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+				_esc_tap_timer = 0.15
 			elif ek.keycode == KEY_F:
 				_key_tap_timers[KEY_F] = 0.25
 				print("[INPUT] key_f pressed")
@@ -467,8 +584,8 @@ func _apply_human_look(yaw_delta: float, pitch_delta: float) -> void:
 func _physics_process(delta: float) -> void:
 	_clock += delta
 	_snap_cooldown = maxf(0.0, _snap_cooldown - delta)
-	_wall_hit_log_cooldown = maxf(0.0, _wall_hit_log_cooldown - delta)
 	_reset_cooldown = maxf(0.0, _reset_cooldown - delta)
+	_esc_tap_timer = maxf(0.0, _esc_tap_timer - delta)
 
 	for kc in _key_tap_timers.keys():
 		_key_tap_timers[kc] = maxf(0.0, float(_key_tap_timers[kc]) - delta)
@@ -482,6 +599,7 @@ func _physics_process(delta: float) -> void:
 
 	var inp := _read_inputs(delta)
 	_step_locomotion(delta, inp)
+	_update_fullscreen_transform()
 
 
 func _read_inputs(delta: float) -> Dictionary:
@@ -517,16 +635,59 @@ func _read_inputs(delta: float) -> Dictionary:
 				"left_mode": "openxr",
 				"right_mode": "openxr",
 				"pointer_norm": null,
+				"aim_fs_uv": null,
+				"raw_lmb": false,
+				"raw_r_trig": false,
+				"raw_l_trig": false,
+				"raw_pad_a": false,
+				"raw_esc": false,
 			}
 		_verify_time += delta
 		var v_left_mode := "openxr"
 		var v_right_mode := "openxr"
 		var v_ptr_norm: Variant = null
+		var v_aim_fs_uv: Variant = null
+		var v_raw_lmb := false
+		var v_raw_r_trig := false
+		var v_raw_l_trig := false
+		var v_raw_pad_a := false
+		var v_raw_esc := false
 		var seg := {}
-		for s in _verify_events:
+		var seg_idx := -1
+		for idx in range(_verify_events.size()):
+			var s: Dictionary = _verify_events[idx]
 			if _verify_time >= float(s.get("t0", 0.0)) and _verify_time < float(s.get("t1", 0.0)):
 				seg = s
+				seg_idx = idx
 				break
+		if seg_idx != _verify_last_seg_idx:
+			_verify_last_seg_idx = seg_idx
+			if not seg.is_empty():
+				if seg.has("teleport_head_world"):
+					var thw: Array = seg["teleport_head_world"]
+					var target_head := Vector3(float(thw[0]), float(thw[1]), float(thw[2]))
+					origin.position += target_head - camera.global_position
+					_last_hit_log_times.clear()
+				if seg.has("set_vel"):
+					var sv_arr: Array = seg["set_vel"]
+					velocity = Vector3(float(sv_arr[0]), float(sv_arr[1]), float(sv_arr[2]))
+					frictionless_drift = velocity.length() >= AMBIENT_MIN_SPEED
+					_ambient_drift_suppressed = true
+					_ambient_stall_timer = 0.0
+				if seg.has("look_at_world"):
+					var law: Array = seg["look_at_world"]
+					var tgt := Vector3(float(law[0]), camera.global_position.y, float(law[2]))
+					var to_t := tgt - camera.global_position
+					if Vector2(to_t.x, to_t.z).length_squared() > 0.0001:
+						var cur_fwd := -camera.global_basis.z
+						var cur_yaw := atan2(-cur_fwd.x, -cur_fwd.z)
+						var tgt_yaw := atan2(-to_t.x, -to_t.z)
+						var d_yaw := wrapf(tgt_yaw - cur_yaw, -PI, PI)
+						var pivot := camera.global_position
+						var off := origin.global_position - pivot
+						origin.rotate_y(d_yaw)
+						origin.global_position = pivot + off.rotated(Vector3.UP, d_yaw)
+						_look_yaw += d_yaw
 		if not seg.is_empty():
 			if seg.has("mark"):
 				var mk := str(seg["mark"])
@@ -543,10 +704,13 @@ func _read_inputs(delta: float) -> Dictionary:
 				var gsv: Array = seg["gamepad_stick"]
 				stick_move += Vector2(float(gsv[0]), float(gsv[1]))
 			vert_thrust = float(seg.get("vert", 0.0))
-			brake = bool(seg.get("brake", false)) or bool(seg.get("gamepad_a", false))
+			v_raw_pad_a = bool(seg.get("gamepad_a", false))
+			v_raw_esc = bool(seg.get("esc", false))
+			brake = bool(seg.get("brake", false)) or v_raw_pad_a
 			reset_req = bool(seg.get("reset", false))
 			snap_dir = int(seg.get("snap", 0))
-			l_grip = bool(seg.get("left_grip", false)) or bool(seg.get("lmb", false)) or bool(seg.get("key_f", false)) or bool(seg.get("gamepad_lt", false))
+			v_raw_lmb = bool(seg.get("lmb", false))
+			l_grip = bool(seg.get("left_grip", false)) or v_raw_lmb or bool(seg.get("key_f", false)) or bool(seg.get("gamepad_lt", false))
 			r_grip = bool(seg.get("right_grip", false)) or bool(seg.get("rmb", false)) or bool(seg.get("gamepad_rt", false))
 			if seg.has("mouse_grab_delta"):
 				var mgd: Array = seg["mouse_grab_delta"]
@@ -554,6 +718,9 @@ func _read_inputs(delta: float) -> Dictionary:
 			if seg.has("pointer_norm"):
 				var pn: Array = seg["pointer_norm"]
 				v_ptr_norm = Vector2(float(pn[0]), float(pn[1]))
+			if seg.has("aim_fs_uv"):
+				var af: Array = seg["aim_fs_uv"]
+				v_aim_fs_uv = Vector2(float(af[0]), float(af[1]))
 			if seg.has("lmb"):
 				use_virtual_left = true
 				v_left_mode = "mouse_ray"
@@ -568,7 +735,12 @@ func _read_inputs(delta: float) -> Dictionary:
 				v_right_mode = "mouse_ray"
 			elif seg.has("xr_trigger_right"):
 				v_right_mode = "xr_trigger"
-				r_grip = bool(seg["xr_trigger_right"])
+				v_raw_r_trig = bool(seg["xr_trigger_right"])
+				r_grip = v_raw_r_trig
+			elif seg.has("xr_trigger_left"):
+				v_left_mode = "xr_trigger"
+				v_raw_l_trig = bool(seg["xr_trigger_left"])
+				l_grip = v_raw_l_trig
 			elif seg.has("xr_by_right"):
 				v_right_mode = "xr_by"
 				r_grip = bool(seg["xr_by_right"])
@@ -641,9 +813,15 @@ func _read_inputs(delta: float) -> Dictionary:
 			"right_virtual": use_virtual_right,
 			"left_mode": v_left_mode,
 			"right_mode": v_right_mode,
-			"xr_laser_left": false,
+			"xr_laser_left": v_left_mode == "xr_trigger",
 			"xr_laser_right": v_right_mode in ["xr_trigger", "xr_by"],
 			"pointer_norm": v_ptr_norm,
+			"aim_fs_uv": v_aim_fs_uv,
+			"raw_lmb": v_raw_lmb,
+			"raw_r_trig": v_raw_r_trig,
+			"raw_l_trig": v_raw_l_trig,
+			"raw_pad_a": v_raw_pad_a,
+			"raw_esc": v_raw_esc,
 		}
 
 	# --- 1. OpenXR controller input (grip untouched; trigger/click + by_button wired for VR clicker) ---
@@ -709,6 +887,8 @@ func _read_inputs(delta: float) -> Dictionary:
 	var key_f: bool = _is_key_down(KEY_F)
 	var pad_l: bool = false
 	var pad_r: bool = false
+	var pad_a: bool = false
+	var esc_down: bool = Input.is_key_pressed(KEY_ESCAPE) or _esc_tap_timer > 0.0
 
 	# --- 3. Xbox Gamepad input (all connected joypads) ---
 	for joy_id in Input.get_connected_joypads():
@@ -729,7 +909,10 @@ func _read_inputs(delta: float) -> Dictionary:
 		if Input.get_joy_axis(joy_id, JOY_AXIS_TRIGGER_RIGHT) > 0.45:
 			pad_r = true
 		if Input.is_joy_button_pressed(joy_id, JOY_BUTTON_A):
+			pad_a = true
 			brake = true
+		if Input.is_joy_button_pressed(joy_id, JOY_BUTTON_B):
+			esc_down = true
 		if Input.is_joy_button_pressed(joy_id, JOY_BUTTON_START):
 			reset_req = true
 		if Input.is_joy_button_pressed(joy_id, JOY_BUTTON_RIGHT_SHOULDER):
@@ -864,6 +1047,12 @@ func _read_inputs(delta: float) -> Dictionary:
 		"xr_laser_left": l_xr_active,
 		"xr_laser_right": r_xr_active,
 		"pointer_norm": null,
+		"aim_fs_uv": null,
+		"raw_lmb": mouse_l,
+		"raw_r_trig": r_xr_trigger,
+		"raw_l_trig": l_xr_trigger,
+		"raw_pad_a": pad_a,
+		"raw_esc": esc_down,
 	}
 
 
@@ -908,6 +1097,15 @@ func _step_locomotion(delta: float, inp: Dictionary) -> void:
 	var l_laser_on: bool = bool(inp.get("xr_laser_left", false))
 	var r_laser_on: bool = bool(inp.get("xr_laser_right", false))
 	var ray := _get_pointer_ray(inp.get("pointer_norm", null))
+	var aim_fs_uv: Variant = inp.get("aim_fs_uv", null)
+	if _fs_display != null and aim_fs_uv is Vector2 and _fs_root != null:
+		var uv_t: Vector2 = aim_fs_uv
+		var lx := (uv_t.x - 0.5) * FS_SIZE.x
+		var ly := (0.5 - uv_t.y) * FS_SIZE.y
+		var target_pt := _fs_root.global_transform * Vector3(lx, ly, 0.0)
+		ray = {"origin": camera.global_position, "dir": (target_pt - camera.global_position).normalized()}
+
+	var cam_center_ray := {"origin": camera.global_position, "dir": (-camera.global_basis.z).normalized()}
 	var ray_query: Dictionary = registry.raycast_rail(ray["origin"], ray["dir"], CLICK_GRAB_MAX_DIST) if registry else {"hit": false}
 	var key_f_query: Dictionary = registry.query_nearest_rail(camera.global_position, KEY_GRAB_REACH) if registry else {"hit": false}
 	var l_ctrl_ray: Dictionary = (
@@ -918,6 +1116,100 @@ func _step_locomotion(delta: float, inp: Dictionary) -> void:
 		registry.raycast_rail(right_ctrl.global_position, -right_ctrl.global_basis.z, CLICK_GRAB_MAX_DIST)
 		if (registry and r_laser_on) else {"hit": false}
 	)
+	var ptr_disp_hit := _raycast_displays(ray["origin"], ray["dir"], DISPLAY_RAY_MAX_DIST)
+	var pad_disp_hit := _raycast_displays(cam_center_ray["origin"], cam_center_ray["dir"], DISPLAY_RAY_MAX_DIST)
+	var l_disp_hit := _raycast_displays(left_ctrl.global_position, -left_ctrl.global_basis.z, DISPLAY_RAY_MAX_DIST) if l_laser_on else {"hit": false}
+	var r_disp_hit := _raycast_displays(right_ctrl.global_position, -right_ctrl.global_basis.z, DISPLAY_RAY_MAX_DIST) if r_laser_on else {"hit": false}
+
+	# Update touchscreen hover reticle (preferred ray: right XR > left XR > pointer)
+	var hover_disp_hit: Dictionary = {"hit": false}
+	if bool(r_disp_hit.get("hit", false)):
+		hover_disp_hit = r_disp_hit
+	elif bool(l_disp_hit.get("hit", false)):
+		hover_disp_hit = l_disp_hit
+	elif bool(ptr_disp_hit.get("hit", false)):
+		hover_disp_hit = ptr_disp_hit
+	var hover_disp: CrewDisplay = hover_disp_hit.get("display", null) if bool(hover_disp_hit.get("hit", false)) else null
+	for d in displays:
+		if d == hover_disp:
+			d.set_hover_uv(hover_disp_hit["uv"])
+		else:
+			d.clear_hover()
+
+	# Route touchscreen taps BEFORE grab / brake (opening or closing NEVER alters motion state)
+	var raw_lmb := bool(inp.get("raw_lmb", false))
+	var raw_r_trig := bool(inp.get("raw_r_trig", false))
+	var raw_l_trig := bool(inp.get("raw_l_trig", false))
+	var raw_pad_a := bool(inp.get("raw_pad_a", false))
+	var raw_esc := bool(inp.get("raw_esc", false))
+
+	var lmb_edge := raw_lmb and not _prev_lmb_tap
+	var r_trig_edge := raw_r_trig and not _prev_r_trig_tap
+	var l_trig_edge := raw_l_trig and not _prev_l_trig_tap
+	var pad_a_edge := raw_pad_a and not _prev_pad_a_tap
+	var esc_edge := raw_esc and not _prev_esc_tap
+	_prev_lmb_tap = raw_lmb
+	_prev_r_trig_tap = raw_r_trig
+	_prev_l_trig_tap = raw_l_trig
+	_prev_pad_a_tap = raw_pad_a
+	_prev_esc_tap = raw_esc
+
+	if not raw_lmb:
+		_display_consumed_lmb = false
+	if not raw_r_trig:
+		_display_consumed_r_trig = false
+	if not raw_l_trig:
+		_display_consumed_l_trig = false
+	if not raw_pad_a:
+		_display_consumed_pad_a = false
+
+	if esc_edge and _fs_display != null:
+		_close_fullscreen_display("esc")
+
+	for tap_spec in [
+		["r_trig", r_trig_edge, r_disp_hit, r_ctrl_ray, "xr_ray"],
+		["l_trig", l_trig_edge, l_disp_hit, l_ctrl_ray, "xr_ray"],
+		["lmb", lmb_edge, ptr_disp_hit, ray_query, "mouse"],
+		["pad_a", pad_a_edge, pad_disp_hit, {"hit": false}, "gamepad_a"],
+	]:
+		var tk: String = tap_spec[0]
+		var is_edge: bool = tap_spec[1]
+		var d_hit: Dictionary = tap_spec[2]
+		var r_hit: Dictionary = tap_spec[3]
+		var via: String = tap_spec[4]
+		if not is_edge:
+			continue
+		var consumed := false
+		if _fs_display != null:
+			if bool(d_hit.get("hit", false)):
+				var t_res := _fs_display.handle_tap(d_hit["uv"], true)
+				if str(t_res.get("action", "")) == "close":
+					_close_fullscreen_display(str(t_res.get("ctrl", "close_btn")))
+			else:
+				_close_fullscreen_display("tap_outside")
+			consumed = true
+		elif bool(d_hit.get("hit", false)):
+			var rail_blocking := bool(r_hit.get("hit", false)) and float(r_hit.get("dist", 999.0)) < float(d_hit.get("dist", 999.0))
+			if not rail_blocking:
+				var d_node: CrewDisplay = d_hit["display"]
+				d_node.handle_tap(d_hit["uv"], false)
+				_open_fullscreen_display(d_node, via)
+				consumed = true
+		if consumed:
+			if tk == "lmb":
+				_display_consumed_lmb = true
+			elif tk == "r_trig":
+				_display_consumed_r_trig = true
+			elif tk == "l_trig":
+				_display_consumed_l_trig = true
+			elif tk == "pad_a":
+				_display_consumed_pad_a = true
+
+	var eff_left_grip: bool = bool(inp["left_grip"]) and not (_display_consumed_lmb and left_mode == "mouse_ray") and not (_display_consumed_l_trig and left_mode == "xr_trigger")
+	var eff_right_grip: bool = bool(inp["right_grip"]) and not (_display_consumed_r_trig and right_mode == "xr_trigger")
+	if _display_consumed_pad_a:
+		brake = false
+
 	var l_prox: Dictionary = registry.query_nearest_grab(inp["left_pos"], 0.34, 0.24) if registry else {"hit": false}
 	var r_prox: Dictionary = registry.query_nearest_grab(inp["right_pos"], 0.34, 0.24) if registry else {"hit": false}
 
@@ -975,8 +1267,8 @@ func _step_locomotion(delta: float, inp: Dictionary) -> void:
 
 	_update_hand_ring(_left_ring_mat, bool(l_query.get("hit", false)), _hands["left"]["grabbing"])
 	_update_hand_ring(_right_ring_mat, bool(r_query.get("hit", false)), _hands["right"]["grabbing"])
-	_update_aim_laser(_left_laser, _left_laser_mat, l_laser_on, l_ctrl_ray, bool(_hands["left"]["grabbing"]))
-	_update_aim_laser(_right_laser, _right_laser_mat, r_laser_on, r_ctrl_ray, bool(_hands["right"]["grabbing"]))
+	_update_aim_laser(_left_laser, _left_laser_mat, l_laser_on, l_ctrl_ray, bool(_hands["left"]["grabbing"]), float(l_disp_hit.get("dist", -1.0)) if bool(l_disp_hit.get("hit", false)) else -1.0, _fs_display != null)
+	_update_aim_laser(_right_laser, _right_laser_mat, r_laser_on, r_ctrl_ray, bool(_hands["right"]["grabbing"]), float(r_disp_hit.get("dist", -1.0)) if bool(r_disp_hit.get("hit", false)) else -1.0, _fs_display != null)
 
 	# 3. Dual-hand grab-push physics (rails act as brakes; releasing imparts frictionless momentum)
 	var was_grabbing: bool = _hands["left"]["grabbing"] or _hands["right"]["grabbing"]
@@ -986,8 +1278,8 @@ func _step_locomotion(delta: float, inp: Dictionary) -> void:
 	var released_id := ""
 
 	for pair in [
-		["left", bool(inp["left_grip"]), l_query, inp["left_local"], left_ctrl, left_mode],
-		["right", bool(inp["right_grip"]), r_query, inp["right_local"], right_ctrl, right_mode],
+		["left", eff_left_grip, l_query, inp["left_local"], left_ctrl, left_mode],
+		["right", eff_right_grip, r_query, inp["right_local"], right_ctrl, right_mode],
 	]:
 		var side: String = pair[0]
 		var grip_down: bool = pair[1]
@@ -1155,14 +1447,83 @@ func _update_hand_ring(mat: StandardMaterial3D, hovered: bool, grabbing: bool) -
 		mat.emission_energy_multiplier = 0.0
 
 
-func _update_aim_laser(laser: MeshInstance3D, mat: StandardMaterial3D, active: bool, hit_query: Dictionary, grabbing: bool) -> void:
+func _raycast_displays(ray_origin: Vector3, ray_dir: Vector3, max_dist: float = DISPLAY_RAY_MAX_DIST) -> Dictionary:
+	var d_len := ray_dir.length()
+	if d_len < 0.0001:
+		return {"hit": false}
+	var dir := ray_dir / d_len
+
+	if _fs_display != null and _fs_root != null:
+		var inv_fs := _fs_root.global_transform.affine_inverse()
+		var lo := inv_fs * ray_origin
+		var ld := inv_fs.basis * dir
+		if ld.z < -0.0001:
+			var t := -lo.z / ld.z
+			if t > 0.05 and t <= max_dist:
+				var p := lo + ld * t
+				if absf(p.x) <= FS_SIZE.x * 0.5 and absf(p.y) <= FS_SIZE.y * 0.5:
+					var u := (p.x / FS_SIZE.x) + 0.5
+					var v := 0.5 - (p.y / FS_SIZE.y)
+					return {
+						"hit": true,
+						"display": _fs_display,
+						"is_fullscreen": true,
+						"uv": Vector2(clampf(u, 0.0, 1.0), clampf(v, 0.0, 1.0)),
+						"dist": t,
+					}
+		return {"hit": false, "is_fullscreen": true}
+
+	var best := {"hit": false}
+	var best_dist := max_dist
+	for d in displays:
+		if d == null or not is_instance_valid(d):
+			continue
+		var inv_d := d.global_transform.affine_inverse()
+		var lo := inv_d * ray_origin
+		var ld := inv_d.basis * dir
+		if ld.z >= -0.0001:
+			continue
+		var t := (0.002 - lo.z) / ld.z
+		if t > 0.05 and t <= best_dist:
+			var p := lo + ld * t
+			if absf(p.x) <= d.screen_size.x * 0.5 and absf(p.y) <= d.screen_size.y * 0.5:
+				best_dist = t
+				var u := (p.x / d.screen_size.x) + 0.5
+				var v := 0.5 - (p.y / d.screen_size.y)
+				best = {
+					"hit": true,
+					"display": d,
+					"is_fullscreen": false,
+					"uv": Vector2(clampf(u, 0.0, 1.0), clampf(v, 0.0, 1.0)),
+					"dist": t,
+				}
+	return best
+
+
+func _update_aim_laser(
+	laser: MeshInstance3D,
+	mat: StandardMaterial3D,
+	active: bool,
+	hit_query: Dictionary,
+	grabbing: bool,
+	disp_hit_dist: float = -1.0,
+	fs_open: bool = false
+) -> void:
 	if not laser or not mat:
 		return
 	laser.visible = active
 	if not active:
 		return
+	mat.no_depth_test = fs_open
+	mat.render_priority = 12 if fs_open else 0
 	var is_hit := bool(hit_query.get("hit", false))
-	if grabbing or is_hit:
+	var rail_dist := float(hit_query.get("dist", 999.0)) if is_hit else 999.0
+	if disp_hit_dist > 0.0 and (fs_open or disp_hit_dist < rail_dist):
+		var dlen := clampf(disp_hit_dist, 0.10, DISPLAY_RAY_MAX_DIST)
+		laser.scale = Vector3(1.0, 1.0, dlen)
+		laser.position = Vector3(0.0, 0.0, -dlen * 0.5)
+		mat.albedo_color = Color(0.45, 0.88, 1.0)
+	elif grabbing or is_hit:
 		var hit_len := clampf(float(hit_query.get("dist", 2.0)), 0.15, 4.0) if is_hit else 2.6
 		laser.scale = Vector3(1.0, 1.0, hit_len)
 		laser.position = Vector3(0.0, 0.0, -hit_len * 0.5)
@@ -1182,68 +1543,148 @@ func _bounce_velocity(normal: Vector3, is_anchored: bool) -> void:
 		velocity = (velocity - normal * (2.0 * vn)) * FREE_BOUNCE_RETAIN
 
 
+func _resolve_box_collider(head: Vector3, col: Dictionary, pad: float) -> Dictionary:
+	var xf: Transform3D = col["transform"]
+	var he: Vector3 = col["half_extents"]
+	var local_p := xf.affine_inverse() * head
+	var clamped := Vector3(
+		clampf(local_p.x, -he.x, he.x),
+		clampf(local_p.y, -he.y, he.y),
+		clampf(local_p.z, -he.z, he.z)
+	)
+	var diff := local_p - clamped
+	var dist_sq := diff.length_squared()
+	var r := PLAYER_FIXTURE_RADIUS
+	if dist_sq >= r * r:
+		return {"hit": false}
+
+	var local_n := Vector3.ZERO
+	var push_len := 0.0
+	if dist_sq > 0.000001:
+		var dist := sqrt(dist_sq)
+		local_n = diff / dist
+		push_len = (r - dist) + pad
+	else:
+		# Inside box: push out along minimum-penetration axis so player never ends up trapped inside.
+		var pen_x := he.x - absf(local_p.x)
+		var pen_y := he.y - absf(local_p.y)
+		var pen_z := he.z - absf(local_p.z)
+		if pen_x <= pen_y and pen_x <= pen_z:
+			local_n = Vector3(-1.0 if local_p.x < 0.0 else 1.0, 0.0, 0.0)
+			push_len = pen_x + r + pad
+		elif pen_y <= pen_z:
+			local_n = Vector3(0.0, -1.0 if local_p.y < 0.0 else 1.0, 0.0)
+			push_len = pen_y + r + pad
+		else:
+			local_n = Vector3(0.0, 0.0, -1.0 if local_p.z < 0.0 else 1.0)
+			push_len = pen_z + r + pad
+
+	var world_n := (xf.basis * local_n).normalized()
+	return {"hit": true, "normal": world_n, "push": world_n * push_len}
+
+
+func _resolve_cyl_collider(head: Vector3, col: Dictionary, pad: float) -> Dictionary:
+	var c: Vector3 = col["center"]
+	var min_y: float = float(col.get("min_y", 0.0))
+	var max_y: float = float(col.get("max_y", 4.2))
+	var r_tot: float = float(col.get("radius", 0.03)) + PLAYER_FIXTURE_RADIUS
+	if head.y < min_y - PLAYER_FIXTURE_RADIUS or head.y > max_y + PLAYER_FIXTURE_RADIUS:
+		return {"hit": false}
+	var dx := head.x - c.x
+	var dz := head.z - c.z
+	var d_sq := dx * dx + dz * dz
+	if d_sq >= r_tot * r_tot:
+		return {"hit": false}
+	var d := sqrt(d_sq)
+	var world_n := Vector3(dx / d, 0.0, dz / d) if d > 0.0001 else Vector3(1.0, 0.0, 0.0)
+	var push_len := (r_tot - d) + pad
+	return {"hit": true, "normal": world_n, "push": world_n * push_len}
+
+
+func _log_bounce(hit_label: String, normal: Vector3, v_in: Vector3, post_head: Vector3) -> void:
+	var last_t: float = float(_last_hit_log_times.get(hit_label, -10.0))
+	if (_clock - last_t) < 0.35:
+		return
+	_last_hit_log_times[hit_label] = _clock
+	var retain := velocity.length() / maxf(v_in.length(), 0.0001)
+	print("[FLOAT] MIRROR_BOUNCE hit=%s n=(%.3f,%.3f,%.3f) v_in=(%.3f,%.3f,%.3f) v_out=(%.3f,%.3f,%.3f) retain=%.2f head=(%.2f,%.2f,%.2f)" % [
+		hit_label, normal.x, normal.y, normal.z,
+		v_in.x, v_in.y, v_in.z,
+		velocity.x, velocity.y, velocity.z, retain,
+		post_head.x, post_head.y, post_head.z,
+	])
+
+
 func _enforce_cabin_bounds(is_anchored: bool = false) -> void:
-	var head := camera.global_position
 	var max_r := (registry.cabin_radius if registry else HandrailRegistry.DEFAULT_CABIN_RADIUS) - WALL_CLEARANCE
 	var max_y := (registry.cabin_height if registry else HandrailRegistry.DEFAULT_CABIN_HEIGHT) - CEIL_HEAD_MARGIN
-	var correction := Vector3.ZERO
-	var hit_label := ""
-	var v_in_before := velocity
-	var bounce_normal := Vector3.ZERO
 	var pad := 0.0 if is_anchored else 0.005
 
-	var hvec := Vector2(head.x, head.z)
-	var r := hvec.length()
-	if r > max_r:
-		var n2 := hvec / r
-		var push_r := (r - max_r) + pad
-		correction.x -= n2.x * push_r
-		correction.z -= n2.y * push_r
-		var inward := Vector3(-n2.x, 0.0, -n2.y)
-		_bounce_velocity(inward, is_anchored)
-		bounce_normal = inward
-		hit_label = "wall"
+	for _pass in range(2):
+		var head := camera.global_position
+		var any_hit := false
 
-	if head.y < FLOOR_HEAD_MIN:
-		correction.y += (FLOOR_HEAD_MIN - head.y) + pad
-		_bounce_velocity(Vector3.UP, is_anchored)
-		bounce_normal = Vector3.UP
-		hit_label = "floor"
-	elif head.y > max_y:
-		correction.y -= (head.y - max_y) + pad
-		_bounce_velocity(Vector3.DOWN, is_anchored)
-		bounce_normal = Vector3.DOWN
-		hit_label = "ceiling"
+		# 1. Solid interior fixtures first (displays, seats, lockers, poles)
+		for col in fixture_colliders:
+			var shape := str(col.get("shape", "box"))
+			var res: Dictionary = (
+				_resolve_cyl_collider(head, col, pad) if shape == "cylinder"
+				else _resolve_box_collider(head, col, pad)
+			)
+			if bool(res.get("hit", false)):
+				any_hit = true
+				var n: Vector3 = res["normal"]
+				var push: Vector3 = res["push"]
+				var v_in := velocity
+				origin.position += push
+				head = camera.global_position
+				if is_anchored:
+					velocity = Vector3.ZERO
+				elif v_in.dot(n) < 0.0:
+					_bounce_velocity(n, false)
+					if v_in.length() >= 0.02:
+						_log_bounce(str(col.get("id", "fixture")), n, v_in, head)
 
-	var test_head := head + correction
-	for ko in seat_keepouts:
-		var sc: Vector3 = ko["center"]
-		var sr: float = float(ko["radius"])
-		var sy: float = float(ko["max_y"])
-		if test_head.y < sy:
-			var dx := test_head.x - sc.x
-			var dz := test_head.z - sc.z
-			var d := sqrt(dx * dx + dz * dz)
-			if d < sr and d > 0.001:
-				var nx := dx / d
-				var nz := dz / d
-				var push_s := (sr - d) + pad
-				correction.x += nx * push_s
-				correction.z += nz * push_s
-				var sn := Vector3(nx, 0.0, nz)
-				_bounce_velocity(sn, is_anchored)
-				bounce_normal = sn
-				hit_label = "seat"
+		# 2. Cabin shell (cylindrical wall, deck floor, ceiling)
+		var hvec := Vector2(head.x, head.z)
+		var r := hvec.length()
+		if r > max_r:
+			any_hit = true
+			var n2 := hvec / r
+			var push_r := (r - max_r) + pad
+			var inward := Vector3(-n2.x, 0.0, -n2.y)
+			var v_in_w := velocity
+			origin.position += Vector3(-n2.x * push_r, 0.0, -n2.y * push_r)
+			head = camera.global_position
+			if is_anchored:
+				velocity = Vector3.ZERO
+			elif v_in_w.dot(inward) < 0.0:
+				_bounce_velocity(inward, false)
+				if v_in_w.length() >= 0.02:
+					_log_bounce("wall", inward, v_in_w, head)
 
-	if correction.length_squared() > 0.0:
-		origin.position += correction
-		if not is_anchored and v_in_before.length() >= 0.02 and bounce_normal.length_squared() > 0.0 and _wall_hit_log_cooldown <= 0.0:
-			_wall_hit_log_cooldown = 0.5
-			var post_head := camera.global_position
-			var retain := velocity.length() / maxf(v_in_before.length(), 0.0001)
-			print("[FLOAT] MIRROR_BOUNCE hit=%s n=(%.3f,%.3f,%.3f) v_in=(%.3f,%.3f,%.3f) v_out=(%.3f,%.3f,%.3f) retain=%.2f head=(%.2f,%.2f,%.2f)" % [
-				hit_label, bounce_normal.x, bounce_normal.y, bounce_normal.z,
-				v_in_before.x, v_in_before.y, v_in_before.z,
-				velocity.x, velocity.y, velocity.z, retain,
-				post_head.x, post_head.y, post_head.z,
-			])
+		if head.y < FLOOR_HEAD_MIN:
+			any_hit = true
+			var v_in_f := velocity
+			origin.position.y += (FLOOR_HEAD_MIN - head.y) + pad
+			head = camera.global_position
+			if is_anchored:
+				velocity = Vector3.ZERO
+			elif v_in_f.dot(Vector3.UP) < 0.0:
+				_bounce_velocity(Vector3.UP, false)
+				if v_in_f.length() >= 0.02:
+					_log_bounce("floor", Vector3.UP, v_in_f, head)
+		elif head.y > max_y:
+			any_hit = true
+			var v_in_c := velocity
+			origin.position.y -= (head.y - max_y) + pad
+			head = camera.global_position
+			if is_anchored:
+				velocity = Vector3.ZERO
+			elif v_in_c.dot(Vector3.DOWN) < 0.0:
+				_bounce_velocity(Vector3.DOWN, false)
+				if v_in_c.length() >= 0.02:
+					_log_bounce("ceiling", Vector3.DOWN, v_in_c, head)
+
+		if not any_hit:
+			break

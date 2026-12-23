@@ -53,10 +53,15 @@ func _ready() -> void:
 
 	_build_displays()
 
+	var all_colliders: Array[Dictionary] = cabin.fixture_colliders.duplicate()
+	for d in displays:
+		all_colliders.append(d.get_wall_collider_dict())
+
 	rig = ZeroGRig.new()
 	rig.name = "ZeroGRig"
 	add_child(rig)
-	rig.build(handrail_registry, cabin.seat_keepouts)
+	rig.build(handrail_registry, all_colliders)
+	rig.set_displays(displays)
 	rig.rail_grabbed.connect(_on_rail_grabbed)
 	rig.player_input_activity.connect(_on_player_activity)
 

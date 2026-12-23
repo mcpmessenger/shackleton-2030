@@ -1,6 +1,7 @@
-# Diegetic HLS crew display in the SpaceX UI anchor language:
+# Diegetic interactive HLS crew display in the SpaceX UI anchor language:
 # Near-black panels (#06090f), thin white/gray lines, ONE muted blue accent (#4e89c4),
 # zero third-party logos or markings. Driven by a SubViewport (UPDATE_ONCE on refresh).
+# Wave 1 Batch 2: touchscreen tabs/controls + tap-to-fullscreen (no ShipState mutation).
 class_name CrewDisplay
 extends Node3D
 
@@ -9,6 +10,7 @@ const VP_H := 600
 
 var display_id: String = "disp_0"
 var role_title: String = "TELEMETRY"
+var screen_size: Vector2 = Vector2(1.06, 0.66)
 
 var _viewport: SubViewport
 var _canvas: _CrewDisplayCanvas
@@ -24,6 +26,12 @@ class _CrewDisplayCanvas extends Control:
 	const TEXT_MAIN := Color(0.90, 0.94, 0.98)
 	const ACCENT := Color(0.306, 0.537, 0.769)      # Single muted blue accent
 	const ACCENT_BG := Color(0.06, 0.11, 0.17)
+	const ACCENT_FLASH := Color(0.18, 0.34, 0.52)
+
+	const RCS_MODES := ["FINE", "NOMINAL", "HOLD"]
+	const LIGHT_MODES := ["NOMINAL", "LOW", "NIGHT"]
+	const NAV_VECTORS := ["POLAR LLO", "DESCENT", "EARTH LINK"]
+	const TAB_NAMES := ["OVERVIEW", "PROPULSION", "ECLSS / CABIN", "GUIDANCE"]
 
 	var role_title := "TELEMETRY"
 	var telemetry := {}
@@ -34,6 +42,24 @@ class _CrewDisplayCanvas extends Control:
 	var controls_hint := ""
 	var font: Font
 
+	# Interactive touchscreen state (local to display; does not mutate ShipState)
+	var is_fullscreen := false
+	var active_tab: int = 0
+	var hover_px := Vector2(-1.0, -1.0)
+	var hovered_ctrl_id := ""
+	var last_pressed_id := ""
+	var last_press_ms: int = 0
+
+	var prop_units_imperial := false
+	var rcs_mode_idx: int = 0
+	var cryo_vent_auto := true
+	var cabin_lights_idx: int = 0
+	var o2_scrubber_primary := true
+	var hatch_check_note := "NOT RUN"
+	var nav_vector_idx: int = 0
+	var show_coords_overlay := false
+	var diag_note := "STANDBY"
+
 	func _init() -> void:
 		font = ThemeDB.fallback_font
 		size = Vector2(VP_W, VP_H)
@@ -42,10 +68,121 @@ class _CrewDisplayCanvas extends Control:
 	func _text(pos: Vector2, txt: String, px: int, col: Color, align := HORIZONTAL_ALIGNMENT_LEFT, width := -1.0) -> void:
 		draw_string(font, pos, txt, align, width, px, col)
 
-	# Subtle text contrast boost: slightly larger telemetry labels
-	func _bar(rect: Rect2, pct: float, label: String, val_txt: String) -> void:
-		_text(Vector2(rect.position.x, rect.position.y - 6), label, 15, TEXT_DIM)
-		_text(Vector2(rect.position.x, rect.position.y - 6), val_txt, 15, TEXT_MAIN, HORIZONTAL_ALIGNMENT_RIGHT, rect.size.x)
+	func _get_hit_rects() -> Array[Dictionary]:
+		var list: Array[Dictionary] = [
+			{"id": "fullscreen_toggle", "rect": Rect2(VP_W - 134, 14, 114, 38)},
+			{"id": "tab_0", "rect": Rect2(20, 66, 224, 32)},
+			{"id": "tab_1", "rect": Rect2(252, 66, 224, 32)},
+			{"id": "tab_2", "rect": Rect2(484, 66, 224, 32)},
+			{"id": "tab_3", "rect": Rect2(716, 66, 224, 32)},
+		]
+		if active_tab == 0:
+			list.append({"id": "btn_units", "rect": Rect2(322, 396, 152, 34)})
+			list.append({"id": "btn_diag", "rect": Rect2(486, 396, 156, 34)})
+		elif active_tab == 1:
+			list.append({"id": "btn_rcs_mode", "rect": Rect2(510, 152, 416, 52)})
+			list.append({"id": "btn_cryo_vent", "rect": Rect2(510, 224, 416, 52)})
+			list.append({"id": "btn_units", "rect": Rect2(510, 296, 416, 52)})
+		elif active_tab == 2:
+			list.append({"id": "btn_lights", "rect": Rect2(510, 152, 416, 52)})
+			list.append({"id": "btn_scrubber", "rect": Rect2(510, 224, 416, 52)})
+			list.append({"id": "btn_hatch_check", "rect": Rect2(510, 296, 416, 52)})
+		elif active_tab == 3:
+			list.append({"id": "btn_nav_vec", "rect": Rect2(510, 152, 416, 52)})
+			list.append({"id": "btn_coords", "rect": Rect2(510, 224, 416, 52)})
+			list.append({"id": "btn_diag", "rect": Rect2(510, 296, 416, 52)})
+		return list
+
+	func find_control_at(px: Vector2) -> String:
+		for item in _get_hit_rects():
+			var r: Rect2 = item["rect"]
+			if r.has_point(px):
+				return str(item["id"])
+		return ""
+
+	func handle_tap(uv: Vector2, is_fs: bool) -> Dictionary:
+		var px := Vector2(clampf(uv.x, 0.0, 1.0) * VP_W, clampf(uv.y, 0.0, 1.0) * VP_H)
+		var ctrl := find_control_at(px)
+		hover_px = px
+		hovered_ctrl_id = ctrl
+		if ctrl.is_empty():
+			return {"action": "open" if not is_fs else "noop", "ctrl": "", "state": ""}
+
+		last_pressed_id = ctrl
+		last_press_ms = Time.get_ticks_msec()
+
+		if ctrl == "fullscreen_toggle":
+			return {"action": "close" if is_fs else "open", "ctrl": ctrl, "state": "CLOSE" if is_fs else "OPEN"}
+		elif ctrl.begins_with("tab_"):
+			var idx := int(ctrl.trim_prefix("tab_"))
+			active_tab = clampi(idx, 0, TAB_NAMES.size() - 1)
+			return {"action": "control", "ctrl": ctrl, "state": TAB_NAMES[active_tab]}
+		elif ctrl == "btn_units":
+			prop_units_imperial = not prop_units_imperial
+			return {"action": "control", "ctrl": ctrl, "state": "PSI/K" if prop_units_imperial else "KPA/C"}
+		elif ctrl == "btn_rcs_mode":
+			rcs_mode_idx = (rcs_mode_idx + 1) % RCS_MODES.size()
+			return {"action": "control", "ctrl": ctrl, "state": RCS_MODES[rcs_mode_idx]}
+		elif ctrl == "btn_cryo_vent":
+			cryo_vent_auto = not cryo_vent_auto
+			return {"action": "control", "ctrl": ctrl, "state": "AUTO" if cryo_vent_auto else "STANDBY"}
+		elif ctrl == "btn_lights":
+			cabin_lights_idx = (cabin_lights_idx + 1) % LIGHT_MODES.size()
+			return {"action": "control", "ctrl": ctrl, "state": LIGHT_MODES[cabin_lights_idx]}
+		elif ctrl == "btn_scrubber":
+			o2_scrubber_primary = not o2_scrubber_primary
+			return {"action": "control", "ctrl": ctrl, "state": "PRIMARY" if o2_scrubber_primary else "BACKUP"}
+		elif ctrl == "btn_hatch_check":
+			var kp := str(telemetry.get("cabin_pressure_kpa", "101.2"))
+			var met := str(telemetry.get("met", "T+02:14:38"))
+			hatch_check_note = "VERIFIED · %s KPA @ %s" % [kp, met]
+			return {"action": "control", "ctrl": ctrl, "state": hatch_check_note}
+		elif ctrl == "btn_nav_vec":
+			nav_vector_idx = (nav_vector_idx + 1) % NAV_VECTORS.size()
+			return {"action": "control", "ctrl": ctrl, "state": NAV_VECTORS[nav_vector_idx]}
+		elif ctrl == "btn_coords":
+			show_coords_overlay = not show_coords_overlay
+			return {"action": "control", "ctrl": ctrl, "state": "POLE COORDS" if show_coords_overlay else "TELEMETRY"}
+		elif ctrl == "btn_diag":
+			var met_d := str(telemetry.get("met", "T+02:14:38"))
+			diag_note = "NOMINAL @ %s" % met_d
+			return {"action": "control", "ctrl": ctrl, "state": diag_note}
+
+		return {"action": "open" if not is_fs else "noop", "ctrl": ctrl, "state": ""}
+
+	func _format_press_val() -> String:
+		var kpa := float(telemetry.get("prop_press_kpa", 6120.0))
+		if prop_units_imperial:
+			return "%.0f PSI" % (kpa * 0.145038)
+		return "%.0f KPA" % kpa
+
+	func _format_temp_val() -> String:
+		var tc := float(telemetry.get("prop_temp_c", -162.0))
+		if prop_units_imperial:
+			return "%.1f K" % (tc + 273.15)
+		return "%.1f °C" % tc
+
+	func _draw_button(rect: Rect2, label: String, value_txt: String, ctrl_id: String, active_tint: bool = false, compact: bool = false) -> void:
+		var hovered := hovered_ctrl_id == ctrl_id
+		var flashed := (last_pressed_id == ctrl_id) and (Time.get_ticks_msec() - last_press_ms < 260)
+		var fill := ACCENT_FLASH if flashed else (ACCENT_BG if (active_tint or hovered) else Color(0.04, 0.055, 0.088))
+		var border := ACCENT if (hovered or active_tint or flashed) else LINE_DIM
+		var bw := 2.0 if (hovered or active_tint or flashed) else 1.0
+		draw_rect(rect, fill, true)
+		draw_rect(rect, border, false, bw)
+		if compact:
+			var disp_txt := label if value_txt.is_empty() else ("%s: %s" % [label, value_txt])
+			_text(Vector2(rect.position.x, rect.position.y + rect.size.y * 0.5 + 5.0), disp_txt, 12, TEXT_MAIN if (hovered or active_tint) else TEXT_DIM, HORIZONTAL_ALIGNMENT_CENTER, rect.size.x)
+		else:
+			if value_txt.is_empty():
+				_text(Vector2(rect.position.x, rect.position.y + rect.size.y * 0.5 + 6.0), label, 16, TEXT_MAIN if (hovered or active_tint) else LINE_BRIGHT, HORIZONTAL_ALIGNMENT_CENTER, rect.size.x)
+			else:
+				_text(Vector2(rect.position.x + 18, rect.position.y + rect.size.y * 0.5 + 6.0), label, 15, TEXT_DIM)
+				_text(Vector2(rect.position.x, rect.position.y + rect.size.y * 0.5 + 6.0), value_txt, 16, ACCENT if active_tint else TEXT_MAIN, HORIZONTAL_ALIGNMENT_RIGHT, rect.size.x - 18)
+
+	func _bar(rect: Rect2, pct: float, label: String, val_txt: String, label_px: int = 14) -> void:
+		_text(Vector2(rect.position.x, rect.position.y - 6), label, label_px, TEXT_DIM)
+		_text(Vector2(rect.position.x, rect.position.y - 6), val_txt, label_px, TEXT_MAIN, HORIZONTAL_ALIGNMENT_RIGHT, rect.size.x)
 		draw_rect(rect, Color(0.09, 0.12, 0.16), true)
 		var fill_w := rect.size.x * clampf(pct / 100.0, 0.0, 1.0)
 		draw_rect(Rect2(rect.position, Vector2(fill_w, rect.size.y)), ACCENT, true)
@@ -56,141 +193,253 @@ class _CrewDisplayCanvas extends Control:
 		var frac := clampf((deg_val + 10.0) / 20.0, 0.0, 1.0)
 		var end_ang := lerpf(-PI * 1.15, PI * 0.15, frac)
 		draw_arc(center, radius, -PI * 0.5, end_ang, 20, ACCENT, 3.0, true)
-		_text(Vector2(center.x - radius, center.y - radius - 10), label, 12, TEXT_DIM, HORIZONTAL_ALIGNMENT_CENTER, radius * 2.0)
-		_text(Vector2(center.x - radius, center.y + 8), deg_str + "°", 18, TEXT_MAIN, HORIZONTAL_ALIGNMENT_CENTER, radius * 2.0)
+		_text(Vector2(center.x - radius, center.y - radius - 9), label, 11, TEXT_DIM, HORIZONTAL_ALIGNMENT_CENTER, radius * 2.0)
+		_text(Vector2(center.x - radius, center.y + 7), deg_str + "°", 16, TEXT_MAIN, HORIZONTAL_ALIGNMENT_CENTER, radius * 2.0)
 
 	func _draw_hls_wireframe(cx: float, cy: float) -> void:
-		# Clean minimalist thin-line HLS cabin/lander cross-section (unmarked)
-		var top_y := cy - 118.0
-		var bot_y := cy + 106.0
-		var hw := 42.0
-		# Nose ogive outline
+		var top_y := cy - 108.0
+		var bot_y := cy + 94.0
+		var hw := 39.0
 		var pts_l := PackedVector2Array([
 			Vector2(cx, top_y),
-			Vector2(cx - 18, top_y + 18),
-			Vector2(cx - 32, top_y + 44),
-			Vector2(cx - hw, top_y + 78),
-			Vector2(cx - hw, bot_y - 20),
-			Vector2(cx - 34, bot_y),
-			Vector2(cx + 34, bot_y),
-			Vector2(cx + hw, bot_y - 20),
-			Vector2(cx + hw, top_y + 78),
-			Vector2(cx + 32, top_y + 44),
-			Vector2(cx + 18, top_y + 18),
+			Vector2(cx - 17, top_y + 16),
+			Vector2(cx - 30, top_y + 40),
+			Vector2(cx - hw, top_y + 72),
+			Vector2(cx - hw, bot_y - 18),
+			Vector2(cx - 32, bot_y),
+			Vector2(cx + 32, bot_y),
+			Vector2(cx + hw, bot_y - 18),
+			Vector2(cx + hw, top_y + 72),
+			Vector2(cx + 30, top_y + 40),
+			Vector2(cx + 17, top_y + 16),
 			Vector2(cx, top_y),
 		])
 		draw_polyline(pts_l, LINE_BRIGHT, 1.5, true)
-		# Cabin deck horizontal highlight (active blue cue)
-		draw_rect(Rect2(cx - 38, top_y + 56, 76, 30), Color(ACCENT.r, ACCENT.g, ACCENT.b, 0.22), true)
-		draw_rect(Rect2(cx - 38, top_y + 56, 76, 30), ACCENT, false, 1.5)
-		# Internal bulkheads + tank dividers
-		draw_line(Vector2(cx - hw, top_y + 114), Vector2(cx + hw, top_y + 114), LINE_DIM, 1.0)
-		draw_line(Vector2(cx - hw, top_y + 158), Vector2(cx + hw, top_y + 158), LINE_DIM, 1.0)
-		draw_line(Vector2(cx - hw, top_y + 188), Vector2(cx + hw, top_y + 188), LINE_DIM, 1.0)
-		# Landing legs silhouette (thin lines)
-		draw_line(Vector2(cx - hw, bot_y - 16), Vector2(cx - 64, bot_y + 18), LINE_DIM, 1.5)
-		draw_line(Vector2(cx + hw, bot_y - 16), Vector2(cx + 64, bot_y + 18), LINE_DIM, 1.5)
-		draw_line(Vector2(cx - 70, bot_y + 18), Vector2(cx - 56, bot_y + 18), LINE_BRIGHT, 2.0)
-		draw_line(Vector2(cx + 56, bot_y + 18), Vector2(cx + 70, bot_y + 18), LINE_BRIGHT, 2.0)
-		# Callout ticks (clean technical style)
-		draw_line(Vector2(cx + 38, top_y + 71), Vector2(cx + 88, top_y + 58), LINE_DIM, 1.0)
-		_text(Vector2(cx + 94, top_y + 62), "CREW CABIN", 12, ACCENT)
-		draw_line(Vector2(cx + hw, top_y + 136), Vector2(cx + 88, top_y + 136), LINE_DIM, 1.0)
-		_text(Vector2(cx + 94, top_y + 140), "LOX TANK", 12, TEXT_DIM)
-		draw_line(Vector2(cx + hw, top_y + 172), Vector2(cx + 88, top_y + 172), LINE_DIM, 1.0)
-		_text(Vector2(cx + 94, top_y + 176), "CH4 TANK", 12, TEXT_DIM)
-		draw_line(Vector2(cx - hw, top_y + 114), Vector2(cx - 88, top_y + 104), LINE_DIM, 1.0)
-		_text(Vector2(cx - 196, top_y + 108), "THRUSTER RING", 12, TEXT_DIM, HORIZONTAL_ALIGNMENT_RIGHT, 102.0)
-		draw_line(Vector2(cx, top_y), Vector2(cx - 54, top_y - 16), LINE_DIM, 1.0)
-		_text(Vector2(cx - 154, top_y - 12), "DOCKING", 12, TEXT_DIM, HORIZONTAL_ALIGNMENT_RIGHT, 94.0)
+		draw_rect(Rect2(cx - 35, top_y + 52, 70, 28), Color(ACCENT.r, ACCENT.g, ACCENT.b, 0.22), true)
+		draw_rect(Rect2(cx - 35, top_y + 52, 70, 28), ACCENT, false, 1.5)
+		draw_line(Vector2(cx - hw, top_y + 104), Vector2(cx + hw, top_y + 104), LINE_DIM, 1.0)
+		draw_line(Vector2(cx - hw, top_y + 144), Vector2(cx + hw, top_y + 144), LINE_DIM, 1.0)
+		draw_line(Vector2(cx - hw, top_y + 172), Vector2(cx + hw, top_y + 172), LINE_DIM, 1.0)
+		draw_line(Vector2(cx - hw, bot_y - 14), Vector2(cx - 60, bot_y + 16), LINE_DIM, 1.5)
+		draw_line(Vector2(cx + hw, bot_y - 14), Vector2(cx + 60, bot_y + 16), LINE_DIM, 1.5)
+		draw_line(Vector2(cx - 66, bot_y + 16), Vector2(cx - 52, bot_y + 16), LINE_BRIGHT, 2.0)
+		draw_line(Vector2(cx + 52, bot_y + 16), Vector2(cx + 66, bot_y + 16), LINE_BRIGHT, 2.0)
+		draw_line(Vector2(cx + 35, top_y + 66), Vector2(cx + 84, top_y + 54), LINE_DIM, 1.0)
+		_text(Vector2(cx + 90, top_y + 58), "CREW CABIN", 11, ACCENT)
+		draw_line(Vector2(cx + hw, top_y + 124), Vector2(cx + 84, top_y + 124), LINE_DIM, 1.0)
+		_text(Vector2(cx + 90, top_y + 128), "LOX TANK", 11, TEXT_DIM)
+		draw_line(Vector2(cx + hw, top_y + 158), Vector2(cx + 84, top_y + 158), LINE_DIM, 1.0)
+		_text(Vector2(cx + 90, top_y + 162), "CH4 TANK", 11, TEXT_DIM)
+		draw_line(Vector2(cx - hw, top_y + 104), Vector2(cx - 84, top_y + 94), LINE_DIM, 1.0)
+		_text(Vector2(cx - 186, top_y + 98), "THRUSTER RING", 11, TEXT_DIM, HORIZONTAL_ALIGNMENT_RIGHT, 96.0)
+		draw_line(Vector2(cx, top_y), Vector2(cx - 50, top_y - 12), LINE_DIM, 1.0)
+		_text(Vector2(cx - 144, top_y - 8), "DOCKING", 11, TEXT_DIM, HORIZONTAL_ALIGNMENT_RIGHT, 88.0)
 
-	func _draw() -> void:
-		draw_rect(Rect2(0, 0, VP_W, VP_H), BG, true)
-		draw_rect(Rect2(2, 2, VP_W - 4, VP_H - 4), LINE_DIM, false, 1.5)
-
-		# Header bar
-		draw_line(Vector2(20, 62), Vector2(VP_W - 20, 62), LINE_DIM, 1.0)
-		draw_rect(Rect2(20, 22, 4, 28), ACCENT, true)
-		_text(Vector2(36, 41), "SHACKLETON 2030", 24, TEXT_MAIN)
-		_text(Vector2(36, 56), "HLS CREW DISPLAY  ·  %s" % role_title, 11, TEXT_DIM)
-
-		var met := str(telemetry.get("met", "T+02:14:38"))
-		_text(Vector2(360, 41), met, 22, TEXT_MAIN, HORIZONTAL_ALIGNMENT_CENTER, 240.0)
-		_text(Vector2(360, 56), "MISSION ELAPSED", 11, TEXT_DIM, HORIZONTAL_ALIGNMENT_CENTER, 240.0)
-
-		draw_circle(Vector2(VP_W - 148, 36), 5.0, ACCENT)
-		_text(Vector2(VP_W - 134, 41), "%s MODE" % str(telemetry.get("computer_mode", "LOCAL")), 15, TEXT_MAIN)
-		_text(Vector2(VP_W - 134, 56), "LLO %s KM" % str(telemetry.get("altitude_km", "100.0")), 11, TEXT_DIM)
-
-		# Left column: Propellant, Power, Cabin ECLSS
-		draw_line(Vector2(300, 82), Vector2(300, 422), LINE_DIM, 1.0)
-		_text(Vector2(28, 96), "PROPELLANT", 13, ACCENT)
+	func _draw_overview_tab() -> void:
+		draw_line(Vector2(300, 108), Vector2(300, 434), LINE_DIM, 1.0)
+		_text(Vector2(28, 126), "PROPELLANT", 12, ACCENT)
 		var lox_str := str(telemetry.get("lox_pct", "78.4"))
 		var ch4_str := str(telemetry.get("ch4_pct", "82.1"))
-		_bar(Rect2(28, 128, 246, 12), float(lox_str), "LOX", lox_str + "%")
-		_bar(Rect2(28, 170, 246, 12), float(ch4_str), "CH4", ch4_str + "%")
-		_text(Vector2(28, 206), "PRESS", 13, TEXT_DIM)
-		_text(Vector2(140, 206), "%s KPA" % str(telemetry.get("prop_press_kpa", "6120")), 14, TEXT_MAIN, HORIZONTAL_ALIGNMENT_RIGHT, 134.0)
-		_text(Vector2(28, 228), "TEMP", 13, TEXT_DIM)
-		_text(Vector2(140, 228), "%s °C" % str(telemetry.get("prop_temp_c", "-162.0")), 14, TEXT_MAIN, HORIZONTAL_ALIGNMENT_RIGHT, 134.0)
+		_bar(Rect2(28, 154, 246, 11), float(lox_str), "LOX", lox_str + "%", 13)
+		_bar(Rect2(28, 192, 246, 11), float(ch4_str), "CH4", ch4_str + "%", 13)
+		_text(Vector2(28, 224), "PRESS", 12, TEXT_DIM)
+		_text(Vector2(130, 224), _format_press_val(), 13, TEXT_MAIN, HORIZONTAL_ALIGNMENT_RIGHT, 144.0)
+		_text(Vector2(28, 244), "TEMP", 12, TEXT_DIM)
+		_text(Vector2(130, 244), _format_temp_val(), 13, TEXT_MAIN, HORIZONTAL_ALIGNMENT_RIGHT, 144.0)
 
-		draw_line(Vector2(28, 246), Vector2(274, 246), LINE_DIM, 1.0)
-		_text(Vector2(28, 270), "POWER", 13, ACCENT)
+		draw_line(Vector2(28, 260), Vector2(274, 260), LINE_DIM, 1.0)
+		_text(Vector2(28, 280), "POWER", 12, ACCENT)
 		var b1 := str(telemetry.get("batt1_pct", "98.2"))
 		var b2 := str(telemetry.get("batt2_pct", "97.6"))
-		_bar(Rect2(28, 300, 246, 10), float(b1), "BATT 1", b1 + "%")
-		_bar(Rect2(28, 338, 246, 10), float(b2), "BATT 2", b2 + "%")
+		_bar(Rect2(28, 306, 246, 9), float(b1), "BATT 1", b1 + "%", 13)
+		_bar(Rect2(28, 342, 246, 9), float(b2), "BATT 2", b2 + "%", 13)
 
-		draw_line(Vector2(28, 362), Vector2(274, 362), LINE_DIM, 1.0)
+		draw_line(Vector2(28, 364), Vector2(274, 364), LINE_DIM, 1.0)
 		_text(Vector2(28, 386), "CABIN  %s KPA  ·  O2 %s%%  ·  %s °C" % [
 			str(telemetry.get("cabin_pressure_kpa", "101.2")),
 			str(telemetry.get("cabin_o2_pct", "21.4")),
 			str(telemetry.get("cabin_temp_c", "21.4")),
-		], 13, TEXT_MAIN)
-		_text(Vector2(28, 410), "HATCH  %s   ·   SITE  %s" % [
+		], 12, TEXT_MAIN)
+		_text(Vector2(28, 408), "HATCH  %s   ·   %s" % [
 			str(telemetry.get("hatch_status", "SEALED")),
 			str(telemetry.get("target_site", "SHACKLETON RIM")),
-		], 12, TEXT_DIM)
+		], 11, TEXT_DIM)
+		_text(Vector2(28, 428), "DIAG: %s" % diag_note, 11, ACCENT if diag_note != "STANDBY" else TEXT_DIM)
 
-		# Center column: Wireframe vehicle schematic
-		_draw_hls_wireframe(476.0, 250.0)
-		draw_line(Vector2(660, 82), Vector2(660, 422), LINE_DIM, 1.0)
+		_draw_hls_wireframe(478.0, 244.0)
+		_draw_button(Rect2(322, 396, 152, 34), "UNITS", "PSI/K" if prop_units_imperial else "KPA/C", "btn_units", prop_units_imperial, true)
+		_draw_button(Rect2(486, 396, 156, 34), "SYS CHECK", "", "btn_diag", diag_note != "STANDBY", true)
 
-		# Right column: Attitude dials + Float / Performance readout
-		_text(Vector2(684, 96), "ATTITUDE", 13, ACCENT)
+		draw_line(Vector2(660, 108), Vector2(660, 434), LINE_DIM, 1.0)
+		_text(Vector2(684, 126), "ATTITUDE", 12, ACCENT)
 		var p_str := str(telemetry.get("pitch_deg", "-2.4"))
 		var r_str := str(telemetry.get("roll_deg", "+1.1"))
 		var y_str := str(telemetry.get("yaw_deg", "-0.6"))
-		_att_dial(Vector2(724, 158), 34.0, "PITCH", p_str, float(p_str))
-		_att_dial(Vector2(812, 158), 34.0, "ROLL", r_str, float(r_str))
-		_att_dial(Vector2(900, 158), 34.0, "YAW", y_str, float(y_str))
+		_att_dial(Vector2(724, 180), 31.0, "PITCH", p_str, float(p_str))
+		_att_dial(Vector2(812, 180), 31.0, "ROLL", r_str, float(r_str))
+		_att_dial(Vector2(900, 180), 31.0, "YAW", y_str, float(y_str))
 
-		draw_line(Vector2(684, 212), Vector2(932, 212), LINE_DIM, 1.0)
-		_text(Vector2(684, 236), "ORBIT / NAVIGATION", 13, ACCENT)
-		_text(Vector2(684, 260), "ALT", 13, TEXT_DIM)
-		_text(Vector2(760, 260), "%s KM" % str(telemetry.get("altitude_km", "100.0")), 15, TEXT_MAIN, HORIZONTAL_ALIGNMENT_RIGHT, 172.0)
-		_text(Vector2(684, 282), "ORB VEL", 13, TEXT_DIM)
-		_text(Vector2(760, 282), "%s M/S" % str(telemetry.get("orbital_vel_ms", "1633")), 15, TEXT_MAIN, HORIZONTAL_ALIGNMENT_RIGHT, 172.0)
-		_text(Vector2(684, 304), "INCL", 13, TEXT_DIM)
-		_text(Vector2(760, 304), "%s°" % str(telemetry.get("inclination_deg", "89.9")), 15, TEXT_MAIN, HORIZONTAL_ALIGNMENT_RIGHT, 172.0)
+		draw_line(Vector2(684, 228), Vector2(932, 228), LINE_DIM, 1.0)
+		_text(Vector2(684, 248), "ORBIT / NAVIGATION", 12, ACCENT)
+		_text(Vector2(684, 270), "ALT", 12, TEXT_DIM)
+		_text(Vector2(760, 270), "%s KM" % str(telemetry.get("altitude_km", "100.0")), 14, TEXT_MAIN, HORIZONTAL_ALIGNMENT_RIGHT, 172.0)
+		_text(Vector2(684, 291), "ORB VEL", 12, TEXT_DIM)
+		_text(Vector2(760, 291), "%s M/S" % str(telemetry.get("orbital_vel_ms", "1633")), 14, TEXT_MAIN, HORIZONTAL_ALIGNMENT_RIGHT, 172.0)
+		_text(Vector2(684, 312), "INCL", 12, TEXT_DIM)
+		_text(Vector2(760, 312), "%s°" % str(telemetry.get("inclination_deg", "89.9")), 14, TEXT_MAIN, HORIZONTAL_ALIGNMENT_RIGHT, 172.0)
 
-		draw_line(Vector2(684, 324), Vector2(932, 324), LINE_DIM, 1.0)
-		_text(Vector2(684, 348), "CREW MOBILITY", 13, ACCENT)
-		_text(Vector2(684, 372), "STATE", 13, TEXT_DIM)
-		_text(Vector2(760, 372), str(rig_status.get("mode", "STATIONARY")), 15, TEXT_MAIN, HORIZONTAL_ALIGNMENT_RIGHT, 172.0)
-		_text(Vector2(684, 394), "DRIFT", 13, TEXT_DIM)
-		_text(Vector2(760, 394), "%.2f M/S" % float(rig_status.get("speed", 0.0)), 15, TEXT_MAIN, HORIZONTAL_ALIGNMENT_RIGHT, 172.0)
-		_text(Vector2(684, 416), "PERF", 13, TEXT_DIM)
-		_text(Vector2(760, 416), "%d FPS  ·  %s" % [
+		draw_line(Vector2(684, 332), Vector2(932, 332), LINE_DIM, 1.0)
+		_text(Vector2(684, 352), "CREW MOBILITY", 12, ACCENT)
+		_text(Vector2(684, 374), "STATE", 12, TEXT_DIM)
+		_text(Vector2(760, 374), str(rig_status.get("mode", "STATIONARY")), 14, TEXT_MAIN, HORIZONTAL_ALIGNMENT_RIGHT, 172.0)
+		_text(Vector2(684, 396), "DRIFT", 12, TEXT_DIM)
+		_text(Vector2(760, 396), "%.2f M/S" % float(rig_status.get("speed", 0.0)), 14, TEXT_MAIN, HORIZONTAL_ALIGNMENT_RIGHT, 172.0)
+		_text(Vector2(684, 418), "PERF", 12, TEXT_DIM)
+		_text(Vector2(760, 418), "%d FPS  ·  %s" % [
 			int(rig_status.get("fps", 0)),
 			str(rig_status.get("rail", "NO RAIL")),
-		], 13, TEXT_MAIN, HORIZONTAL_ALIGNMENT_RIGHT, 172.0)
+		], 12, TEXT_MAIN, HORIZONTAL_ALIGNMENT_RIGHT, 172.0)
+
+	func _draw_propulsion_tab() -> void:
+		draw_line(Vector2(482, 114), Vector2(482, 430), LINE_DIM, 1.0)
+		_text(Vector2(30, 134), "CRYO PROPELLANT TELEMETRY", 15, ACCENT)
+		var lox_str := str(telemetry.get("lox_pct", "78.4"))
+		var ch4_str := str(telemetry.get("ch4_pct", "82.1"))
+		_bar(Rect2(30, 174, 420, 22), float(lox_str), "LOX TANK LEVEL", lox_str + "%", 16)
+		_bar(Rect2(30, 232, 420, 22), float(ch4_str), "CH4 TANK LEVEL", ch4_str + "%", 16)
+
+		draw_line(Vector2(30, 282), Vector2(450, 282), LINE_DIM, 1.0)
+		_text(Vector2(30, 314), "MANIFOLD PRESSURE", 14, TEXT_DIM)
+		_text(Vector2(240, 314), _format_press_val(), 20, TEXT_MAIN, HORIZONTAL_ALIGNMENT_RIGHT, 210.0)
+		_text(Vector2(30, 352), "BULK TANK TEMP", 14, TEXT_DIM)
+		_text(Vector2(240, 352), _format_temp_val(), 20, TEXT_MAIN, HORIZONTAL_ALIGNMENT_RIGHT, 210.0)
+		_text(Vector2(30, 388), "BOIL-OFF RATE", 14, TEXT_DIM)
+		_text(Vector2(240, 388), "0.00018 %/S (LOX)", 14, TEXT_MAIN, HORIZONTAL_ALIGNMENT_RIGHT, 210.0)
+		_text(Vector2(30, 418), "UNIT DISPLAY", 14, TEXT_DIM)
+		_text(Vector2(240, 418), "IMPERIAL (PSI / K)" if prop_units_imperial else "METRIC (KPA / °C)", 14, ACCENT, HORIZONTAL_ALIGNMENT_RIGHT, 210.0)
+
+		_text(Vector2(510, 134), "TOUCH CONTROLS (LOCAL DISPLAY)", 14, ACCENT)
+		_draw_button(Rect2(510, 152, 416, 52), "RCS MODE", RCS_MODES[rcs_mode_idx], "btn_rcs_mode", rcs_mode_idx != 0)
+		_draw_button(Rect2(510, 224, 416, 52), "CRYO VENT", "AUTO" if cryo_vent_auto else "STANDBY", "btn_cryo_vent", not cryo_vent_auto)
+		_draw_button(Rect2(510, 296, 416, 52), "UNITS", "ALT (PSI/K)" if prop_units_imperial else "METRIC (KPA/°C)", "btn_units", prop_units_imperial)
+
+		draw_rect(Rect2(510, 368, 416, 58), Color(0.036, 0.05, 0.078), true)
+		draw_rect(Rect2(510, 368, 416, 58), LINE_DIM, false, 1.0)
+		_text(Vector2(526, 392), "ACTIVE PROFILE:  RCS %s  ·  VENT %s" % [RCS_MODES[rcs_mode_idx], "AUTO" if cryo_vent_auto else "STANDBY"], 13, TEXT_MAIN)
+		_text(Vector2(526, 414), "SHIPSTATE READ-ONLY (LIVE TELEMETRY STREAM)", 11, TEXT_DIM)
+
+	func _draw_eclss_tab() -> void:
+		draw_line(Vector2(482, 114), Vector2(482, 430), LINE_DIM, 1.0)
+		_text(Vector2(30, 134), "CABIN ECLSS & POWER", 15, ACCENT)
+		_text(Vector2(30, 170), "CABIN PRESSURE", 14, TEXT_DIM)
+		_text(Vector2(240, 170), "%s KPA" % str(telemetry.get("cabin_pressure_kpa", "101.2")), 18, TEXT_MAIN, HORIZONTAL_ALIGNMENT_RIGHT, 210.0)
+		_text(Vector2(30, 200), "O2 / CO2 MIX", 14, TEXT_DIM)
+		_text(Vector2(240, 200), "%s%%  /  %s%%" % [str(telemetry.get("cabin_o2_pct", "21.4")), str(telemetry.get("cabin_co2_pct", "0.32"))], 17, TEXT_MAIN, HORIZONTAL_ALIGNMENT_RIGHT, 210.0)
+		_text(Vector2(30, 230), "CABIN TEMP", 14, TEXT_DIM)
+		_text(Vector2(240, 230), "%s °C" % str(telemetry.get("cabin_temp_c", "21.4")), 18, TEXT_MAIN, HORIZONTAL_ALIGNMENT_RIGHT, 210.0)
+		_text(Vector2(30, 260), "BUS VOLTAGE / LOAD", 14, TEXT_DIM)
+		_text(Vector2(240, 260), "%s V  ·  %s KW" % [str(telemetry.get("bus_voltage_v", "28.4")), str(telemetry.get("bus_load_kw", "1.24"))], 16, TEXT_MAIN, HORIZONTAL_ALIGNMENT_RIGHT, 210.0)
+
+		var b1 := str(telemetry.get("batt1_pct", "98.2"))
+		var b2 := str(telemetry.get("batt2_pct", "97.6"))
+		_bar(Rect2(30, 298, 420, 16), float(b1), "BATTERY 1", b1 + "%", 14)
+		_bar(Rect2(30, 344, 420, 16), float(b2), "BATTERY 2", b2 + "%", 14)
+
+		_text(Vector2(30, 392), "HATCH STATUS:  %s" % str(telemetry.get("hatch_status", "SEALED")), 14, TEXT_MAIN)
+		_text(Vector2(30, 418), "SEAL CHECK:  %s" % hatch_check_note, 13, ACCENT if hatch_check_note != "NOT RUN" else TEXT_DIM)
+
+		_text(Vector2(510, 134), "CABIN CONTROLS (LOCAL DISPLAY)", 14, ACCENT)
+		_draw_button(Rect2(510, 152, 416, 52), "CABIN LIGHTS", LIGHT_MODES[cabin_lights_idx], "btn_lights", cabin_lights_idx != 0)
+		_draw_button(Rect2(510, 224, 416, 52), "O2 SCRUBBER", "PRIMARY" if o2_scrubber_primary else "BACKUP", "btn_scrubber", not o2_scrubber_primary)
+		_draw_button(Rect2(510, 296, 416, 52), "RUN HATCH SEAL CHECK", "", "btn_hatch_check", hatch_check_note != "NOT RUN")
+
+		draw_rect(Rect2(510, 368, 416, 58), Color(0.036, 0.05, 0.078), true)
+		draw_rect(Rect2(510, 368, 416, 58), LINE_DIM, false, 1.0)
+		_text(Vector2(526, 392), "LIGHTS: %s  ·  SCRUBBER: %s" % [LIGHT_MODES[cabin_lights_idx], "PRIMARY" if o2_scrubber_primary else "BACKUP"], 13, TEXT_MAIN)
+		_text(Vector2(526, 414), "DOCKING RING PRESSURE VERIFIED NOMINAL", 11, TEXT_DIM)
+
+	func _draw_guidance_tab() -> void:
+		draw_line(Vector2(482, 114), Vector2(482, 430), LINE_DIM, 1.0)
+		_text(Vector2(30, 134), "ATTITUDE & POLAR ORBIT", 15, ACCENT)
+		var p_str := str(telemetry.get("pitch_deg", "-2.4"))
+		var r_str := str(telemetry.get("roll_deg", "+1.1"))
+		var y_str := str(telemetry.get("yaw_deg", "-0.6"))
+		_att_dial(Vector2(102, 200), 40.0, "PITCH", p_str, float(p_str))
+		_att_dial(Vector2(240, 200), 40.0, "ROLL", r_str, float(r_str))
+		_att_dial(Vector2(378, 200), 40.0, "YAW", y_str, float(y_str))
+
+		draw_line(Vector2(30, 260), Vector2(450, 260), LINE_DIM, 1.0)
+		_text(Vector2(30, 290), "ORBIT ALT / VEL", 14, TEXT_DIM)
+		_text(Vector2(220, 290), "%s KM  ·  %s M/S" % [str(telemetry.get("altitude_km", "100.0")), str(telemetry.get("orbital_vel_ms", "1633"))], 16, TEXT_MAIN, HORIZONTAL_ALIGNMENT_RIGHT, 230.0)
+		_text(Vector2(30, 320), "INCLINATION", 14, TEXT_DIM)
+		_text(Vector2(220, 320), "%s°" % str(telemetry.get("inclination_deg", "89.9")), 16, TEXT_MAIN, HORIZONTAL_ALIGNMENT_RIGHT, 230.0)
+		_text(Vector2(30, 350), "CREW MOBILITY", 14, TEXT_DIM)
+		_text(Vector2(220, 350), "%s · %.2f M/S" % [str(rig_status.get("mode", "STATIONARY")), float(rig_status.get("speed", 0.0))], 15, TEXT_MAIN, HORIZONTAL_ALIGNMENT_RIGHT, 230.0)
+		_text(Vector2(30, 380), "PERF / RAIL", 14, TEXT_DIM)
+		_text(Vector2(200, 380), "%d FPS · %s" % [int(rig_status.get("fps", 0)), str(rig_status.get("rail", "NO RAIL"))], 13, TEXT_MAIN, HORIZONTAL_ALIGNMENT_RIGHT, 250.0)
+		if show_coords_overlay:
+			_text(Vector2(30, 416), "SITE: 89.9°S 0.0°E · LOLA 5m DEM · MOON_ME", 13, ACCENT)
+		else:
+			_text(Vector2(30, 416), "TARGET: %s" % str(telemetry.get("target_site", "SHACKLETON RIM")), 13, TEXT_DIM)
+
+		_text(Vector2(510, 134), "GUIDANCE CONTROLS (LOCAL DISPLAY)", 14, ACCENT)
+		_draw_button(Rect2(510, 152, 416, 52), "NAV VECTOR", NAV_VECTORS[nav_vector_idx], "btn_nav_vec", nav_vector_idx != 0)
+		_draw_button(Rect2(510, 224, 416, 52), "SITE DATA", "POLE COORDS" if show_coords_overlay else "TELEMETRY", "btn_coords", show_coords_overlay)
+		_draw_button(Rect2(510, 296, 416, 52), "RUN GUIDANCE CHECK", "", "btn_diag", diag_note != "STANDBY")
+
+		draw_rect(Rect2(510, 368, 416, 58), Color(0.036, 0.05, 0.078), true)
+		draw_rect(Rect2(510, 368, 416, 58), LINE_DIM, false, 1.0)
+		_text(Vector2(526, 392), "VECTOR: %s  ·  DIAG: %s" % [NAV_VECTORS[nav_vector_idx], diag_note], 13, TEXT_MAIN)
+		_text(Vector2(526, 414), "SOUTH POLE TERMINATOR VIEW: NASA GIBS (RECENT)", 11, TEXT_DIM)
+
+	func _draw() -> void:
+		draw_rect(Rect2(0, 0, VP_W, VP_H), BG, true)
+		draw_rect(Rect2(2, 2, VP_W - 4, VP_H - 4), ACCENT if is_fullscreen else LINE_DIM, false, 2.0 if is_fullscreen else 1.5)
+
+		# Header bar
+		draw_line(Vector2(20, 60), Vector2(VP_W - 20, 60), LINE_DIM, 1.0)
+		draw_rect(Rect2(20, 18, 4, 28), ACCENT, true)
+		_text(Vector2(36, 37), "SHACKLETON 2030", 23, TEXT_MAIN)
+		_text(Vector2(36, 53), "HLS CREW DISPLAY  ·  %s" % role_title, 11, TEXT_DIM)
+
+		var met := str(telemetry.get("met", "T+02:14:38"))
+		_text(Vector2(350, 37), met, 21, TEXT_MAIN, HORIZONTAL_ALIGNMENT_CENTER, 220.0)
+		_text(Vector2(350, 53), "MISSION ELAPSED", 10, TEXT_DIM, HORIZONTAL_ALIGNMENT_CENTER, 220.0)
+
+		draw_circle(Vector2(VP_W - 294, 32), 4.5, ACCENT)
+		_text(Vector2(VP_W - 282, 37), "%s MODE" % str(telemetry.get("computer_mode", "LOCAL")), 13, TEXT_MAIN)
+		_text(Vector2(VP_W - 282, 52), "LLO %s KM" % str(telemetry.get("altitude_km", "100.0")), 10, TEXT_DIM)
+
+		_draw_button(
+			Rect2(VP_W - 134, 14, 114, 38),
+			"[ X CLOSE ]" if is_fullscreen else "[ EXPAND ]",
+			"",
+			"fullscreen_toggle",
+			is_fullscreen,
+			true
+		)
+
+		# Interactive tab strip
+		var tab_xs := [20.0, 252.0, 484.0, 716.0]
+		for i in range(TAB_NAMES.size()):
+			var tid := "tab_%d" % i
+			_draw_button(Rect2(tab_xs[i], 66, 224, 32), TAB_NAMES[i], "", tid, active_tab == i, true)
+
+		# Active page body (y = 106..436)
+		if active_tab == 0:
+			_draw_overview_tab()
+		elif active_tab == 1:
+			_draw_propulsion_tab()
+		elif active_tab == 2:
+			_draw_eclss_tab()
+		else:
+			_draw_guidance_tab()
 
 		# Bottom full-width Ship's Computer caption band
-		var cap_rect := Rect2(20, 444, VP_W - 40, 134)
+		var cap_rect := Rect2(20, 446, VP_W - 40, 130)
 		draw_rect(cap_rect, ACCENT_BG if caption_active else Color(0.036, 0.05, 0.078), true)
 		draw_rect(cap_rect, ACCENT if caption_active else LINE_DIM, false, 2.0 if caption_active else 1.0)
-		draw_rect(Rect2(20, 444, 6, 134), ACCENT if caption_active else LINE_DIM, true)
+		draw_rect(Rect2(20, 446, 6, 130), ACCENT if caption_active else LINE_DIM, true)
 
 		var hdr_lbl := "SHIP COMPUTER  ·  ACTIVE" if caption_active else "SHIP COMPUTER  ·  STANDBY"
 		_text(Vector2(42, 474), hdr_lbl, 15, ACCENT if caption_active else TEXT_DIM)
@@ -199,14 +448,19 @@ class _CrewDisplayCanvas extends Control:
 
 		var shown := caption_text if not caption_text.is_empty() else "LOCAL MODE · AWAITING CREW INPUT"
 		var txt_col := TEXT_MAIN if caption_active else TEXT_DIM
-		_draw_wrapped_caption(shown, Vector2(42, 506), VP_W - 86, 26 if controls_hint.is_empty() else 23, 31 if controls_hint.is_empty() else 28, txt_col)
+		_draw_wrapped_caption(shown, Vector2(42, 504), VP_W - 86, 25 if controls_hint.is_empty() else 22, 30 if controls_hint.is_empty() else 27, txt_col)
 
 		if not controls_hint.is_empty():
-			draw_line(Vector2(42, 544), Vector2(VP_W - 42, 544), LINE_DIM, 1.0)
-			_text(Vector2(42, 567), controls_hint, 16, ACCENT)
+			draw_line(Vector2(42, 542), Vector2(VP_W - 42, 542), LINE_DIM, 1.0)
+			_text(Vector2(42, 565), controls_hint, 16, ACCENT)
 
 		# Subtle real-data credit line ("recent", never "today's" per PRD §A4)
 		_text(Vector2(24, 593), "EARTH IMAGERY: NASA GIBS (RECENT)   ·   LUNAR TERRAIN: NASA GSFC PGDA / LRO LOLA", 10, TEXT_DIM)
+
+		# Hover reticle ring + dot when aimed
+		if hover_px.x >= 0.0 and hover_px.y >= 0.0:
+			draw_arc(hover_px, 8.0, 0.0, TAU, 16, ACCENT, 1.8, true)
+			draw_circle(hover_px, 2.2, TEXT_MAIN)
 
 	func _draw_wrapped_caption(text: String, origin: Vector2, max_w: float, px: int, line_h: float, col: Color) -> void:
 		var words := text.split(" ")
@@ -222,17 +476,17 @@ class _CrewDisplayCanvas extends Control:
 				cur = w
 		if not cur.is_empty():
 			lines.append(cur)
-		# Fit up to 3 lines cleanly inside the 134 px caption band.
-		var use_px := px if lines.size() <= 2 else 21
-		var use_lh := line_h if lines.size() <= 2 else 27.0
+		var use_px := px if lines.size() <= 2 else 20
+		var use_lh := line_h if lines.size() <= 2 else 26.0
 		var y0 := origin.y if lines.size() <= 2 else origin.y - 6.0
 		for i in range(mini(lines.size(), 3)):
 			_text(Vector2(origin.x, y0 + float(i) * use_lh), lines[i], use_px, col)
 
 
-func build(id: String, role: String, screen_size: Vector2 = Vector2(1.06, 0.66)) -> void:
+func build(id: String, role: String, p_screen_size: Vector2 = Vector2(1.06, 0.66)) -> void:
 	display_id = id
 	role_title = role
+	screen_size = p_screen_size
 	name = id
 
 	# Add SubViewport to tree BEFORE binding its texture so GLES3 allocates cleanly.
@@ -288,6 +542,66 @@ func build(id: String, role: String, screen_size: Vector2 = Vector2(1.06, 0.66))
 	_screen_mesh.material_override = scr_mat
 	_screen_mesh.position = Vector3(0.0, 0.0, 0.002)
 	add_child(_screen_mesh)
+
+
+func get_viewport_texture() -> ViewportTexture:
+	return _viewport.get_texture()
+
+
+func get_wall_collider_dict() -> Dictionary:
+	var box_center := global_transform * Vector3(0.0, 0.0, -0.025)
+	return {
+		"id": display_id,
+		"shape": "box",
+		"transform": Transform3D(global_transform.basis.orthonormalized(), box_center),
+		"half_extents": Vector3(screen_size.x * 0.5 + 0.03, screen_size.y * 0.5 + 0.03, 0.095),
+	}
+
+
+func set_fullscreen(enabled: bool) -> void:
+	if not _canvas:
+		return
+	if _canvas.is_fullscreen == enabled:
+		return
+	_canvas.is_fullscreen = enabled
+	_canvas.queue_redraw()
+	_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
+
+
+func set_hover_uv(uv: Vector2) -> void:
+	if not _canvas:
+		return
+	var next_px := Vector2(clampf(uv.x, 0.0, 1.0) * VP_W, clampf(uv.y, 0.0, 1.0) * VP_H)
+	var next_id := _canvas.find_control_at(next_px)
+	var moved := _canvas.hover_px.x < 0.0 or next_px.distance_to(_canvas.hover_px) >= 6.0
+	if next_id != _canvas.hovered_ctrl_id or moved:
+		_canvas.hover_px = next_px
+		_canvas.hovered_ctrl_id = next_id
+		_canvas.queue_redraw()
+		_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
+
+
+func clear_hover() -> void:
+	if not _canvas:
+		return
+	if _canvas.hover_px.x >= 0.0 or not _canvas.hovered_ctrl_id.is_empty():
+		_canvas.hover_px = Vector2(-1.0, -1.0)
+		_canvas.hovered_ctrl_id = ""
+		_canvas.queue_redraw()
+		_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
+
+
+func handle_tap(uv: Vector2, is_fs: bool) -> Dictionary:
+	if not _canvas:
+		return {"action": "noop", "ctrl": "", "state": ""}
+	var res := _canvas.handle_tap(uv, is_fs)
+	if str(res.get("action", "")) == "control":
+		print("[DISPLAY] TAP id=%s ctrl=%s state=%s fs=%s" % [
+			display_id, str(res.get("ctrl", "")), str(res.get("state", "")), str(is_fs)
+		])
+	_canvas.queue_redraw()
+	_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
+	return res
 
 
 func _process(_delta: float) -> void:

@@ -1,0 +1,32 @@
+{
+  "description": "AC 4 grab-stop 5s hold regression using key_f nearest-rail grab (avoids disp_win_stbd raycast overlap)",
+  "segments": [
+    {
+      "t0": 0.50, "t1": 2.50,
+      "mark": "THRUST_INITIAL",
+      "stick": [0.6, 0.4]
+    },
+    {
+      "t0": 2.50, "t1": 3.30,
+      "mark": "GRAB_HOLD_STOP",
+      "key_f": true
+    },
+    {
+      "t0": 3.50, "t1": 8.30,
+      "mark": "AFTER_RELEASE"
+    },
+    {
+      "t0": 8.30, "t1": 8.60,
+      "mark": "STILL_5S_LATER"
+    },
+    {
+      "t0": 8.60, "t1": 10.00,
+      "mark": "THRUST_NEW_DIR",
+      "stick": [-0.8, 0.0]
+    },
+    {
+      "t0": 10.50, "t1": 11.50,
+      "mark": "NEW_DIRECTION_COAST"
+    }
+  ]
+}

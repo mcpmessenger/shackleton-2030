@@ -1,0 +1,31 @@
+{
+  "description": "AC 1: Slow float tuning — full-throttle thrust caps at 0.90 m/s, max-effort flick release caps at 0.80 m/s, unobstructed crossing >= 8s, mirror bounce retain 0.70",
+  "segments": [
+    {
+      "t0": 0.50, "t1": 3.00,
+      "mark": "FULL_THROTTLE_THRUST",
+      "stick": [0.0, 1.0]
+    },
+    {
+      "t0": 3.00, "t1": 3.50,
+      "mark": "GRAB_FOR_FLICK",
+      "teleport_head_world": [0.0, 1.80, 3.40],
+      "set_vel": [0.0, 0.0, 0.0],
+      "look_at_world": [0.0, 1.80, -3.5],
+      "right_hand_world": [0.98, 1.80, 3.22],
+      "right_aim_yaw_deg": 0.0,
+      "xr_trigger_right": true
+    },
+    {
+      "t0": 3.50, "t1": 3.60,
+      "mark": "MAX_FLICK_PULL",
+      "right_hand_local_vel": [0.0, 0.0, 3.0],
+      "right_aim_yaw_deg": 0.0,
+      "xr_trigger_right": true
+    },
+    {
+      "t0": 3.60, "t1": 15.00,
+      "mark": "COAST_CROSSING"
+    }
+  ]
+}
