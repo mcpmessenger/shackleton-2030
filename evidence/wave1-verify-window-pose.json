@@ -1,0 +1,16 @@
+{
+  "description": "Hero window-framing capture: gentle forward thumbstick drift straight to center panoramic window",
+  "segments": [
+    {
+      "t0": 0.4, "t1": 2.9,
+      "mark": "float_to_center_window",
+      "stick": [0.0, 0.90]
+    },
+    {
+      "t0": 2.9, "t1": 7.5,
+      "mark": "hold_at_window_sill",
+      "right_hand_world": [0.18, 1.05, -3.72],
+      "right_grip": true
+    }
+  ]
+}

@@ -1,0 +1,623 @@
+# Procedural one-deck HLS crew cabin placeholder (Wave 1, ANCHORS.md visual language).
+# White matte-satin structural surfaces, hard clean lighting, zero logos or markings.
+# True scale: 1 unit = 1 metre. Radius 3.90 m (7.8 m usable diameter inside 9 m hull),
+# ceiling height 4.20 m — deliberately vast after the 9 m^3 Orion capsule.
+class_name CabinBuilder
+extends Node3D
+
+const CABIN_RADIUS := 3.90
+const CABIN_HEIGHT := 4.20
+const SEGMENTS := 24
+const WINDOW_Y_LOW := 1.15
+const WINDOW_Y_HIGH := 2.85
+const WINDOW_HALF_DEG := 45.0   # 6 forward bays spanning -45..+45 deg around -Z
+const WALL_THICKNESS := 0.24
+
+var registry: HandrailRegistry
+var seat_keepouts: Array[Dictionary] = []
+var window_center_world := Vector3(0.0, 2.00, -CABIN_RADIUS)
+
+# Shared materials (placeholder PBR tuned for GL Compatibility / ANGLE)
+var _mat_white: StandardMaterial3D
+var _mat_white_soft: StandardMaterial3D
+var _mat_seam: StandardMaterial3D
+var _mat_dark_trim: StandardMaterial3D
+var _mat_deck: StandardMaterial3D
+var _mat_seat_pad: StandardMaterial3D
+var _mat_rail: StandardMaterial3D
+var _mat_rail_hover: StandardMaterial3D
+var _mat_accent: StandardMaterial3D
+var _mat_light_strip: StandardMaterial3D
+var _mat_metal: StandardMaterial3D
+
+
+func build(handrail_registry: HandrailRegistry) -> void:
+	registry = handrail_registry
+	registry.cabin_radius = CABIN_RADIUS
+	registry.cabin_height = CABIN_HEIGHT
+	registry.hatch_z_surface = 3.55
+
+	_init_materials()
+	_build_hull_and_window()
+	_build_deck_and_ceiling()
+	_build_handrails()
+	_build_stowage_lockers()
+	_build_crew_seats()
+	_build_orion_hatch()
+	_build_lighting()
+	_disable_shadows_recursive(self)
+
+
+func _disable_shadows_recursive(node: Node) -> void:
+	for child in node.get_children():
+		if child is MeshInstance3D:
+			var mi := child as MeshInstance3D
+			if node.name != "PanoramicWindowBay" and node.name != "HullShell":
+				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_disable_shadows_recursive(child)
+
+
+func _init_materials() -> void:
+	_mat_white = StandardMaterial3D.new()
+	_mat_white.albedo_color = Color(0.92, 0.935, 0.955)
+	_mat_white.roughness = 0.56
+	_mat_white.metallic = 0.04
+
+	_mat_white_soft = StandardMaterial3D.new()
+	_mat_white_soft.albedo_color = Color(0.85, 0.87, 0.90)
+	_mat_white_soft.roughness = 0.62
+	_mat_white_soft.metallic = 0.06
+
+	_mat_seam = StandardMaterial3D.new()
+	_mat_seam.albedo_color = Color(0.66, 0.70, 0.75)
+	_mat_seam.roughness = 0.52
+	_mat_seam.metallic = 0.25
+
+	_mat_dark_trim = StandardMaterial3D.new()
+	_mat_dark_trim.albedo_color = Color(0.11, 0.13, 0.16)
+	_mat_dark_trim.roughness = 0.58
+	_mat_dark_trim.metallic = 0.32
+
+	_mat_deck = StandardMaterial3D.new()
+	_mat_deck.albedo_color = Color(0.79, 0.82, 0.86)
+	_mat_deck.roughness = 0.66
+	_mat_deck.metallic = 0.08
+
+	_mat_seat_pad = StandardMaterial3D.new()
+	_mat_seat_pad.albedo_color = Color(0.16, 0.18, 0.22)
+	_mat_seat_pad.roughness = 0.86
+	_mat_seat_pad.metallic = 0.0
+
+	_mat_rail = StandardMaterial3D.new()
+	_mat_rail.albedo_color = Color(0.78, 0.82, 0.87)
+	_mat_rail.roughness = 0.30
+	_mat_rail.metallic = 0.75
+
+	_mat_rail_hover = StandardMaterial3D.new()
+	_mat_rail_hover.albedo_color = Color(0.66, 0.82, 0.96)
+	_mat_rail_hover.roughness = 0.25
+	_mat_rail_hover.metallic = 0.60
+	_mat_rail_hover.emission_enabled = true
+	_mat_rail_hover.emission = Color(0.30, 0.56, 0.84)
+	_mat_rail_hover.emission_energy_multiplier = 0.95
+
+	_mat_accent = StandardMaterial3D.new()
+	_mat_accent.albedo_color = Color(0.29, 0.52, 0.75)
+	_mat_accent.roughness = 0.40
+	_mat_accent.metallic = 0.35
+
+	_mat_light_strip = StandardMaterial3D.new()
+	_mat_light_strip.albedo_color = Color(0.97, 0.985, 1.0)
+	_mat_light_strip.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+
+	_mat_metal = StandardMaterial3D.new()
+	_mat_metal.albedo_color = Color(0.56, 0.60, 0.66)
+	_mat_metal.roughness = 0.34
+	_mat_metal.metallic = 0.82
+
+
+func _add_box(
+	parent: Node3D,
+	size: Vector3,
+	pos: Vector3,
+	mat: Material,
+	rot_deg: Vector3 = Vector3.ZERO,
+	node_name: String = ""
+) -> MeshInstance3D:
+	var bm := BoxMesh.new()
+	bm.size = size
+	var mi := MeshInstance3D.new()
+	mi.mesh = bm
+	mi.material_override = mat
+	mi.position = pos
+	mi.rotation_degrees = rot_deg
+	if not node_name.is_empty():
+		mi.name = node_name
+	parent.add_child(mi)
+	return mi
+
+
+func _add_cyl(
+	parent: Node3D,
+	radius: float,
+	height: float,
+	pos: Vector3,
+	mat: Material,
+	radial_segments: int = 20,
+	rot_deg: Vector3 = Vector3.ZERO,
+	node_name: String = ""
+) -> MeshInstance3D:
+	var cm := CylinderMesh.new()
+	cm.top_radius = radius
+	cm.bottom_radius = radius
+	cm.height = height
+	cm.radial_segments = radial_segments
+	var mi := MeshInstance3D.new()
+	mi.mesh = cm
+	mi.material_override = mat
+	mi.position = pos
+	mi.rotation_degrees = rot_deg
+	if not node_name.is_empty():
+		mi.name = node_name
+	parent.add_child(mi)
+	return mi
+
+
+func _build_hull_and_window() -> void:
+	var hull := Node3D.new()
+	hull.name = "HullShell"
+	add_child(hull)
+
+	var win_bay := Node3D.new()
+	win_bay.name = "PanoramicWindowBay"
+	add_child(win_bay)
+
+	var step_rad := TAU / float(SEGMENTS)
+	var half_span := step_rad * 0.5
+	var panel_w := 2.0 * (CABIN_RADIUS + WALL_THICKNESS * 0.5) * tan(half_span) + 0.04
+	var mid_r := CABIN_RADIUS + WALL_THICKNESS * 0.5
+
+	for i in range(SEGMENTS):
+		# Angle 0 points along -Z; positive angle sweeps toward +X.
+		var ang := (float(i) + 0.5) * step_rad - PI
+		var ang_deg := rad_to_deg(ang)
+		var is_window := absf(ang_deg) < WINDOW_HALF_DEG - 0.1
+		var nx := sin(ang)
+		var nz := -cos(ang)
+		var rot := Vector3(0.0, -ang_deg, 0.0)
+
+		if is_window:
+			# Lower wall skirt (below panoramic sill)
+			var low_h := WINDOW_Y_LOW
+			_add_box(
+				hull,
+				Vector3(panel_w, low_h, WALL_THICKNESS),
+				Vector3(nx * mid_r, low_h * 0.5, nz * mid_r),
+				_mat_white, rot
+			)
+			# Upper wall header (above panoramic window)
+			var high_h := CABIN_HEIGHT - WINDOW_Y_HIGH
+			_add_box(
+				hull,
+				Vector3(panel_w, high_h, WALL_THICKNESS),
+				Vector3(nx * mid_r, WINDOW_Y_HIGH + high_h * 0.5, nz * mid_r),
+				_mat_white, rot
+			)
+			# Deep pressure-vessel bevel sills/headers around opening
+			var frame_r := CABIN_RADIUS + 0.16
+			_add_box(
+				win_bay,
+				Vector3(panel_w + 0.02, 0.11, 0.38),
+				Vector3(nx * frame_r, WINDOW_Y_LOW + 0.045, nz * frame_r),
+				_mat_white_soft, rot
+			)
+			_add_box(
+				win_bay,
+				Vector3(panel_w + 0.02, 0.11, 0.38),
+				Vector3(nx * frame_r, WINDOW_Y_HIGH - 0.045, nz * frame_r),
+				_mat_white_soft, rot
+			)
+			# Crisp dark inner gasket strips framing clear glass (no haze!)
+			var g_r := CABIN_RADIUS + 0.10
+			_add_box(
+				win_bay,
+				Vector3(panel_w + 0.01, 0.035, 0.06),
+				Vector3(nx * g_r, WINDOW_Y_LOW + 0.105, nz * g_r),
+				_mat_dark_trim, rot
+			)
+			_add_box(
+				win_bay,
+				Vector3(panel_w + 0.01, 0.035, 0.06),
+				Vector3(nx * g_r, WINDOW_Y_HIGH - 0.105, nz * g_r),
+				_mat_dark_trim, rot
+			)
+		else:
+			# Full-height solid curved hull wall panel
+			_add_box(
+				hull,
+				Vector3(panel_w, CABIN_HEIGHT, WALL_THICKNESS),
+				Vector3(nx * mid_r, CABIN_HEIGHT * 0.5, nz * mid_r),
+				_mat_white, rot
+			)
+			# Vertical structural seam rib on interior edge
+			var rib_ang := ang - half_span
+			var rx := sin(rib_ang) * (CABIN_RADIUS - 0.015)
+			var rz := -cos(rib_ang) * (CABIN_RADIUS - 0.015)
+			_add_box(
+				hull,
+				Vector3(0.055, CABIN_HEIGHT, 0.04),
+				Vector3(rx, CABIN_HEIGHT * 0.5, rz),
+				_mat_seam,
+				Vector3(0.0, -rad_to_deg(rib_ang), 0.0)
+			)
+
+		# Subtle Starship 1.83 m stacked-ring seam cues (skipped across open glass)
+		for ring_y in [0.06, 1.83, 3.66, CABIN_HEIGHT - 0.06]:
+			if is_window and ring_y > WINDOW_Y_LOW and ring_y < WINDOW_Y_HIGH:
+				continue
+			var band_h := 0.10 if (ring_y < 0.2 or ring_y > 4.0) else 0.045
+			var band_mat := _mat_dark_trim if (ring_y < 0.2) else _mat_seam
+			var br := CABIN_RADIUS - 0.012
+			_add_box(
+				hull,
+				Vector3(panel_w, band_h, 0.035),
+				Vector3(nx * br, ring_y, nz * br),
+				band_mat, rot
+			)
+
+	# Structural window side jambs (-45°, +45°) and 2 slim panoramic mullions (-15°, +15°)
+	for m_deg in [-45.0, -15.0, 15.0, 45.0]:
+		var m_rad := deg_to_rad(m_deg)
+		var is_jamb := absf(m_deg) > 40.0
+		var mw := 0.22 if is_jamb else 0.085
+		var md := 0.42 if is_jamb else 0.30
+		var mr := CABIN_RADIUS + 0.16
+		_add_box(
+			win_bay,
+			Vector3(mw, WINDOW_Y_HIGH - WINDOW_Y_LOW + 0.14, md),
+			Vector3(sin(m_rad) * mr, (WINDOW_Y_LOW + WINDOW_Y_HIGH) * 0.5, -cos(m_rad) * mr),
+			_mat_white_soft if is_jamb else _mat_dark_trim,
+			Vector3(0.0, -m_deg, 0.0),
+			"WindowMullion_%+d" % int(m_deg)
+		)
+
+	# Outer rim cap ring around hull top & bottom to eliminate any light leaks
+	var outer_cap_top := _add_cyl(hull, CABIN_RADIUS + 0.32, 0.18, Vector3(0.0, CABIN_HEIGHT + 0.09, 0.0), _mat_white_soft, SEGMENTS)
+	outer_cap_top.name = "RoofCap"
+	var outer_cap_bot := _add_cyl(hull, CABIN_RADIUS + 0.32, 0.18, Vector3(0.0, -0.09, 0.0), _mat_deck, SEGMENTS)
+	outer_cap_bot.name = "DeckSlab"
+
+
+func _build_deck_and_ceiling() -> void:
+	var dc := Node3D.new()
+	dc.name = "DeckAndCeiling"
+	add_child(dc)
+
+	# Subtle concentric dark inlay rings on the deck for spatial scale readout
+	for rad: float in [1.1, 2.35, 3.55]:
+		var segs := 24
+		var step := TAU / float(segs)
+		var len_s: float = 2.0 * rad * tan(step * 0.5) + 0.01
+		for i in range(segs):
+			var a := (float(i) + 0.5) * step
+			_add_box(
+				dc,
+				Vector3(len_s, 0.008, 0.032),
+				Vector3(sin(a) * rad, 0.004, -cos(a) * rad),
+				_mat_seam,
+				Vector3(0.0, -rad_to_deg(a), 0.0)
+			)
+
+	# Four radial floor seam inlays framing the central float corridor
+	for deg in [0.0, 45.0, 90.0, 135.0]:
+		_add_box(dc, Vector3(0.025, 0.008, 7.6), Vector3(0.0, 0.004, 0.0), _mat_seam, Vector3(0.0, deg, 0.0))
+
+	# Zero-g foot restraint toe bars on deck (aft launch/hatch + forward window station)
+	for pos in [
+		Vector3(-0.48, 0.045, 2.35),
+		Vector3(0.48, 0.045, 2.35),
+		Vector3(-0.55, 0.045, -2.55),
+		Vector3(0.55, 0.045, -2.55),
+	]:
+		_add_box(dc, Vector3(0.36, 0.022, 0.032), pos, _mat_metal)
+		_add_box(dc, Vector3(0.026, 0.05, 0.032), pos + Vector3(-0.16, -0.022, 0.0), _mat_dark_trim)
+		_add_box(dc, Vector3(0.026, 0.05, 0.032), pos + Vector3(0.16, -0.022, 0.0), _mat_dark_trim)
+
+	# Ceiling hub + 8 radial structural ribs + 4 clean linear LED light bars
+	_add_cyl(dc, 0.72, 0.08, Vector3(0.0, CABIN_HEIGHT - 0.04, 0.0), _mat_white_soft, 24)
+	_add_cyl(dc, 0.50, 0.095, Vector3(0.0, CABIN_HEIGHT - 0.048, 0.0), _mat_dark_trim, 24)
+	for i in range(8):
+		var deg := float(i) * 45.0
+		var rad := deg_to_rad(deg)
+		var rib_len := CABIN_RADIUS - 0.65
+		var mid := 0.65 + rib_len * 0.5
+		_add_box(
+			dc,
+			Vector3(0.11, 0.14, rib_len),
+			Vector3(sin(rad) * mid, CABIN_HEIGHT - 0.07, -cos(rad) * mid),
+			_mat_white_soft,
+			Vector3(0.0, -deg, 0.0)
+		)
+
+	# Four linear recessed ceiling light fixtures (matching cabin anchor mood)
+	for x_off in [-1.65, 1.65]:
+		_add_box(dc, Vector3(0.22, 0.035, 3.8), Vector3(x_off, CABIN_HEIGHT - 0.02, 0.0), _mat_dark_trim)
+		_add_box(dc, Vector3(0.11, 0.02, 3.65), Vector3(x_off, CABIN_HEIGHT - 0.04, 0.0), _mat_light_strip)
+	for z_off in [-2.25, 2.25]:
+		_add_box(dc, Vector3(2.2, 0.035, 0.18), Vector3(0.0, CABIN_HEIGHT - 0.02, z_off), _mat_dark_trim)
+		_add_box(dc, Vector3(2.05, 0.02, 0.09), Vector3(0.0, CABIN_HEIGHT - 0.04, z_off), _mat_light_strip)
+
+
+func _create_handrail(parent: Node3D, id: String, label: String, a: Vector3, b: Vector3, radius: float = 0.024) -> void:
+	var ab := b - a
+	var length := ab.length()
+	if length < 0.05:
+		return
+	var mid := (a + b) * 0.5
+	var dir := ab / length
+
+	var cm := CylinderMesh.new()
+	cm.top_radius = radius
+	cm.bottom_radius = radius
+	cm.height = length
+	cm.radial_segments = 12
+
+	var mi := MeshInstance3D.new()
+	mi.name = id
+	mi.mesh = cm
+	mi.material_override = _mat_rail
+
+	# Align cylinder local +Y with segment direction `dir`
+	var up_ref := Vector3.UP if absf(dir.dot(Vector3.UP)) < 0.95 else Vector3.RIGHT
+	var x_axis := up_ref.cross(dir).normalized()
+	var z_axis := x_axis.cross(dir).normalized()
+	mi.transform = Transform3D(Basis(x_axis, dir, z_axis), mid)
+	parent.add_child(mi)
+
+	# Muted-blue anodized end collar rings (visual grab cue, no text)
+	for end_pt in [a, b]:
+		var cap := MeshInstance3D.new()
+		var cap_mesh := SphereMesh.new()
+		cap_mesh.radius = radius * 1.48
+		cap_mesh.height = radius * 2.96
+		cap_mesh.radial_segments = 10
+		cap_mesh.rings = 6
+		cap.mesh = cap_mesh
+		cap.material_override = _mat_accent
+		cap.position = end_pt
+		parent.add_child(cap)
+
+	registry.register_rail(id, label, a, b, mi, _mat_rail, _mat_rail_hover)
+
+
+func _add_rail_standoff(parent: Node3D, p_rail: Vector3, p_wall: Vector3) -> void:
+	var ab := p_wall - p_rail
+	var length := ab.length()
+	if length < 0.02:
+		return
+	var dir := ab / length
+	var cm := CylinderMesh.new()
+	cm.top_radius = 0.014
+	cm.bottom_radius = 0.018
+	cm.height = length
+	cm.radial_segments = 8
+	var mi := MeshInstance3D.new()
+	mi.mesh = cm
+	mi.material_override = _mat_dark_trim
+	var up_ref := Vector3.UP if absf(dir.dot(Vector3.UP)) < 0.95 else Vector3.RIGHT
+	var x_axis := up_ref.cross(dir).normalized()
+	var z_axis := x_axis.cross(dir).normalized()
+	mi.transform = Transform3D(Basis(x_axis, dir, z_axis), (p_rail + p_wall) * 0.5)
+	parent.add_child(mi)
+
+
+func _build_handrails() -> void:
+	var rails := Node3D.new()
+	rails.name = "Handrails"
+	add_child(rails)
+
+	# 1. Flanking Orion docking hatch (immediately behind/beside spawn)
+	_create_handrail(rails, "rail_hatch_left", "Hatch Left Rail", Vector3(-0.98, 1.00, 3.22), Vector3(-0.98, 2.75, 3.22))
+	_create_handrail(rails, "rail_hatch_right", "Hatch Right Rail", Vector3(0.98, 1.00, 3.22), Vector3(0.98, 2.75, 3.22))
+	_add_rail_standoff(rails, Vector3(-0.98, 1.15, 3.22), Vector3(-0.98, 1.15, 3.60))
+	_add_rail_standoff(rails, Vector3(-0.98, 2.60, 3.22), Vector3(-0.98, 2.60, 3.60))
+	_add_rail_standoff(rails, Vector3(0.98, 1.15, 3.22), Vector3(0.98, 1.15, 3.60))
+	_add_rail_standoff(rails, Vector3(0.98, 2.60, 3.22), Vector3(0.98, 2.60, 3.60))
+
+	# 2. Central corridor vertical grab stanchions (easy mid-cabin transfer/braking, wide clear view lane)
+	for side: float in [-1.0, 1.0]:
+		var sx: float = side * 1.95
+		var id := "rail_corridor_port" if side < 0.0 else "rail_corridor_stbd"
+		var label := "Port Corridor Stanchion" if side < 0.0 else "Starboard Corridor Stanchion"
+		_create_handrail(rails, id, label, Vector3(sx, 0.85, 0.15), Vector3(sx, 3.05, 0.15), 0.026)
+		_add_rail_standoff(rails, Vector3(sx, 0.85, 0.15), Vector3(sx, 0.0, 0.15))
+		_add_rail_standoff(rails, Vector3(sx, 3.05, 0.15), Vector3(sx, CABIN_HEIGHT, 0.15))
+
+	# 3. Forward panoramic window sill & brow handrails (3 segmented spans across ±42°)
+	var rail_r := CABIN_RADIUS - 0.18
+	var spans := [[-42.0, -16.0, "port"], [-14.0, 14.0, "center"], [16.0, 42.0, "stbd"]]
+	for sp in spans:
+		var a_rad := deg_to_rad(sp[0])
+		var b_rad := deg_to_rad(sp[1])
+		var suffix: String = sp[2]
+		var s_a := Vector3(sin(a_rad) * rail_r, 1.05, -cos(a_rad) * rail_r)
+		var s_b := Vector3(sin(b_rad) * rail_r, 1.05, -cos(b_rad) * rail_r)
+		_create_handrail(rails, "rail_window_sill_" + suffix, "Window Sill Rail (%s)" % suffix, s_a, s_b)
+		_add_rail_standoff(rails, s_a, Vector3(sin(a_rad) * CABIN_RADIUS, 1.05, -cos(a_rad) * CABIN_RADIUS))
+		_add_rail_standoff(rails, s_b, Vector3(sin(b_rad) * CABIN_RADIUS, 1.05, -cos(b_rad) * CABIN_RADIUS))
+
+		var b_a := Vector3(sin(a_rad) * rail_r, 2.98, -cos(a_rad) * rail_r)
+		var b_b := Vector3(sin(b_rad) * rail_r, 2.98, -cos(b_rad) * rail_r)
+		_create_handrail(rails, "rail_window_brow_" + suffix, "Window Brow Rail (%s)" % suffix, b_a, b_b)
+		_add_rail_standoff(rails, b_a, Vector3(sin(a_rad) * CABIN_RADIUS, 2.98, -cos(a_rad) * CABIN_RADIUS))
+		_add_rail_standoff(rails, b_b, Vector3(sin(b_rad) * CABIN_RADIUS, 2.98, -cos(b_rad) * CABIN_RADIUS))
+
+	# 4. Port & starboard curved wall rails (mid 1.55 m and upper 2.75 m)
+	for side in [-1.0, 1.0]:
+		var side_name := "port" if side < 0.0 else "stbd"
+		var side_label := "Port" if side < 0.0 else "Starboard"
+		var degs := [62.0, 90.0, 118.0]
+		for y_level in [1.55, 2.75]:
+			var lvl_name := "mid" if y_level < 2.0 else "upper"
+			for k in range(degs.size() - 1):
+				var a1 := deg_to_rad(side * degs[k])
+				var a2 := deg_to_rad(side * degs[k + 1])
+				var p1 := Vector3(sin(a1) * (CABIN_RADIUS - 0.22), y_level, -cos(a1) * (CABIN_RADIUS - 0.22))
+				var p2 := Vector3(sin(a2) * (CABIN_RADIUS - 0.22), y_level, -cos(a2) * (CABIN_RADIUS - 0.22))
+				_create_handrail(
+					rails,
+					"rail_%s_%s_%d" % [side_name, lvl_name, k],
+					"%s %s Wall Rail" % [side_label, lvl_name.capitalize()],
+					p1, p2
+				)
+				_add_rail_standoff(rails, p1, Vector3(sin(a1) * CABIN_RADIUS, y_level, -cos(a1) * CABIN_RADIUS))
+				_add_rail_standoff(rails, p2, Vector3(sin(a2) * CABIN_RADIUS, y_level, -cos(a2) * CABIN_RADIUS))
+
+	# 5. Overhead spine handrails running aft-to-forward
+	for side: float in [-1.0, 1.0]:
+		var ox: float = side * 1.10
+		var id := "rail_ceiling_port" if side < 0.0 else "rail_ceiling_stbd"
+		var label := "Port Overhead Rail" if side < 0.0 else "Starboard Overhead Rail"
+		_create_handrail(rails, id, label, Vector3(ox, 3.68, 2.35), Vector3(ox, 3.68, -2.35))
+		for zs in [-2.1, 0.0, 2.1]:
+			_add_rail_standoff(rails, Vector3(ox, 3.68, zs), Vector3(ox, CABIN_HEIGHT, zs))
+
+
+func _build_stowage_lockers() -> void:
+	var lockers := Node3D.new()
+	lockers.name = "StowageLockers"
+	add_child(lockers)
+
+	# 3 columns x 2 tiers on both port and starboard curved bulkheads
+	var locker_degs: Array[float] = [76.0, 96.0, 116.0]
+	for side: float in [-1.0, 1.0]:
+		for deg_abs: float in locker_degs:
+			var ang_deg: float = side * deg_abs
+			var rad := deg_to_rad(ang_deg)
+			var r_box := CABIN_RADIUS - 0.30
+			var rot := Vector3(0.0, -ang_deg, 0.0)
+			for tier_y in [0.76, 1.98]:
+				var center := Vector3(sin(rad) * r_box, tier_y, -cos(rad) * r_box)
+				# Main white stowage cabinet body
+				_add_box(lockers, Vector3(1.06, 0.96, 0.42), center, _mat_white_soft, rot)
+				# Inner front recessed door panel
+				var inward := Vector3(-sin(rad), 0.0, cos(rad))
+				_add_box(lockers, Vector3(0.98, 0.88, 0.03), center + inward * 0.215, _mat_white, rot)
+				# Dark seam gasket frame
+				_add_box(lockers, Vector3(1.00, 0.025, 0.04), center + inward * 0.218 + Vector3(0.0, 0.44, 0.0), _mat_dark_trim, rot)
+				_add_box(lockers, Vector3(1.00, 0.025, 0.04), center + inward * 0.218 + Vector3(0.0, -0.44, 0.0), _mat_dark_trim, rot)
+				# Slim horizontal latch handle (unmarked)
+				_add_box(lockers, Vector3(0.24, 0.032, 0.05), center + inward * 0.245 + Vector3(0.0, 0.08, 0.0), _mat_metal, rot)
+				# Zero-g elastic retention cord line
+				_add_box(lockers, Vector3(0.90, 0.014, 0.02), center + inward * 0.238 + Vector3(0.0, -0.22, 0.0), _mat_accent, rot)
+
+
+func _build_crew_seats() -> void:
+	var seats := Node3D.new()
+	seats.name = "CrewSeats"
+	add_child(seats)
+
+	# Two crew seats positioned wide enough to preserve a 2.2+ m unobstructed central float lane
+	var positions := [
+		{"pos": Vector3(-1.82, 0.0, 1.05), "yaw": -10.0, "name": "CrewSeatPort"},
+		{"pos": Vector3(1.82, 0.0, 1.05), "yaw": 10.0, "name": "CrewSeatStbd"},
+	]
+	for cfg in positions:
+		var s := Node3D.new()
+		s.name = cfg["name"]
+		s.position = cfg["pos"]
+		s.rotation_degrees = Vector3(0.0, cfg["yaw"], 0.0)
+		seats.add_child(s)
+
+		# Pedestal mount anchored to deck
+		_add_cyl(s, 0.26, 0.05, Vector3(0.0, 0.025, 0.0), _mat_dark_trim, 16)
+		_add_cyl(s, 0.09, 0.42, Vector3(0.0, 0.23, 0.0), _mat_metal, 12)
+		# White contoured outer shell + charcoal seat cushion
+		_add_box(s, Vector3(0.58, 0.09, 0.56), Vector3(0.0, 0.46, 0.0), _mat_white)
+		_add_box(s, Vector3(0.50, 0.07, 0.48), Vector3(0.0, 0.525, -0.02), _mat_seat_pad)
+		# Backrest shell + pad (reclined ~10° aft for launch/descent comfort)
+		_add_box(s, Vector3(0.56, 0.72, 0.09), Vector3(0.0, 0.86, 0.26), _mat_white, Vector3(-10.0, 0.0, 0.0))
+		_add_box(s, Vector3(0.48, 0.64, 0.06), Vector3(0.0, 0.86, 0.205), _mat_seat_pad, Vector3(-10.0, 0.0, 0.0))
+		# Headrest
+		_add_box(s, Vector3(0.32, 0.22, 0.08), Vector3(0.0, 1.32, 0.34), _mat_white, Vector3(-8.0, 0.0, 0.0))
+		_add_box(s, Vector3(0.26, 0.16, 0.05), Vector3(0.0, 1.32, 0.295), _mat_seat_pad, Vector3(-8.0, 0.0, 0.0))
+		# Side restraint arms + slim muted-blue accent strips
+		for ax in [-0.30, 0.30]:
+			_add_box(s, Vector3(0.055, 0.055, 0.46), Vector3(ax, 0.69, 0.04), _mat_dark_trim)
+			_add_box(s, Vector3(0.045, 0.22, 0.06), Vector3(ax, 0.57, 0.20), _mat_metal)
+			_add_box(s, Vector3(0.015, 0.02, 0.28), Vector3(ax + signf(ax) * 0.024, 0.69, 0.02), _mat_accent)
+		# Footrest bar
+		_add_box(s, Vector3(0.44, 0.035, 0.05), Vector3(0.0, 0.24, -0.34), _mat_metal)
+		_add_box(s, Vector3(0.035, 0.24, 0.035), Vector3(-0.18, 0.12, -0.34), _mat_dark_trim)
+		_add_box(s, Vector3(0.035, 0.24, 0.035), Vector3(0.18, 0.12, -0.34), _mat_dark_trim)
+
+		seat_keepouts.append({
+			"center": cfg["pos"],
+			"radius": 0.56,
+			"max_y": 1.52,
+		})
+
+
+func _build_orion_hatch() -> void:
+	# Aft docking tunnel connection (+Z wall) reading unmistakably as the Orion androgynous docking hatch.
+	var hatch := Node3D.new()
+	hatch.name = "OrionDockingHatch"
+	hatch.position = Vector3(0.0, 1.95, 3.68)
+	add_child(hatch)
+
+	# Heavy rectangular pressure bulkhead mounting frame into curved wall
+	_add_box(hatch, Vector3(2.15, 2.35, 0.34), Vector3(0.0, 0.0, 0.16), _mat_white_soft)
+	# Recessed docking tunnel collar (cylinder aligned along Z)
+	_add_cyl(hatch, 0.88, 0.36, Vector3(0.0, 0.0, -0.02), _mat_white, 32, Vector3(90.0, 0.0, 0.0))
+	_add_cyl(hatch, 0.72, 0.40, Vector3(0.0, 0.0, -0.01), _mat_dark_trim, 32, Vector3(90.0, 0.0, 0.0))
+	# Recessed pressure hatch door face
+	_add_cyl(hatch, 0.64, 0.08, Vector3(0.0, 0.0, 0.06), _mat_white, 28, Vector3(90.0, 0.0, 0.0))
+	# Subtle muted-blue seal verification status ring (no logos/text)
+	_add_cyl(hatch, 0.66, 0.02, Vector3(0.0, 0.0, -0.175), _mat_accent, 32, Vector3(90.0, 0.0, 0.0))
+	_add_cyl(hatch, 0.625, 0.025, Vector3(0.0, 0.0, -0.176), _mat_dark_trim, 32, Vector3(90.0, 0.0, 0.0))
+	_add_cyl(hatch, 0.59, 0.026, Vector3(0.0, 0.0, -0.177), _mat_white, 28, Vector3(90.0, 0.0, 0.0))
+	# 12 radial androgynous docking capture lugs around the ring
+	for i in range(12):
+		var a := float(i) * (TAU / 12.0)
+		var lx := cos(a) * 0.79
+		var ly := sin(a) * 0.79
+		_add_box(hatch, Vector3(0.08, 0.06, 0.14), Vector3(lx, ly, -0.15), _mat_metal, Vector3(0.0, 0.0, rad_to_deg(a)))
+	# Center recessed hatch viewport bezel + latch operating bar
+	_add_cyl(hatch, 0.14, 0.05, Vector3(0.0, 0.18, 0.005), _mat_dark_trim, 20, Vector3(90.0, 0.0, 0.0))
+	_add_cyl(hatch, 0.095, 0.055, Vector3(0.0, 0.18, 0.003), _mat_metal, 20, Vector3(90.0, 0.0, 0.0))
+	_add_box(hatch, Vector3(0.46, 0.04, 0.055), Vector3(0.0, -0.14, -0.02), _mat_metal)
+	_add_box(hatch, Vector3(0.05, 0.05, 0.10), Vector3(-0.19, -0.14, 0.02), _mat_dark_trim)
+	_add_box(hatch, Vector3(0.05, 0.05, 0.10), Vector3(0.19, -0.14, 0.02), _mat_dark_trim)
+
+
+func _build_lighting() -> void:
+	# Budget-friendly interior illumination: 2 non-shadow OmniLight3Ds (no 6-pass cubemap shadows).
+	var main_fill := OmniLight3D.new()
+	main_fill.name = "CabinOverheadFill"
+	main_fill.position = Vector3(0.0, 3.35, 0.45)
+	main_fill.omni_range = 12.5
+	main_fill.omni_attenuation = 1.0
+	main_fill.light_color = Color(0.95, 0.97, 1.0)
+	main_fill.light_energy = 1.25
+	main_fill.shadow_enabled = false
+	add_child(main_fill)
+
+	var fwd_fill := OmniLight3D.new()
+	fwd_fill.name = "CabinForwardFill"
+	fwd_fill.position = Vector3(0.0, 2.35, -2.05)
+	fwd_fill.omni_range = 9.5
+	fwd_fill.omni_attenuation = 1.1
+	fwd_fill.light_color = Color(0.91, 0.95, 1.0)
+	fwd_fill.light_energy = 0.80
+	fwd_fill.shadow_enabled = false
+	add_child(fwd_fill)
+
+	var aft_fill := OmniLight3D.new()
+	aft_fill.name = "CabinHatchFill"
+	aft_fill.position = Vector3(0.0, 2.25, 2.65)
+	aft_fill.omni_range = 6.5
+	aft_fill.omni_attenuation = 1.15
+	aft_fill.light_color = Color(0.96, 0.97, 1.0)
+	aft_fill.light_energy = 0.55
+	aft_fill.shadow_enabled = false
+	add_child(aft_fill)

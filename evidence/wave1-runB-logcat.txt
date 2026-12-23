@@ -1,0 +1,45 @@
+﻿--------- beginning of main
+12-23 01:58:58.891  6070  6070 E godot   : WARNING: Property not found: 'xr/openxr/extensions/hand_tracking'.
+12-23 01:58:58.892  6070  6070 E godot   :    at: get_setting_with_override (core/config/project_settings.cpp:439)
+12-23 01:58:59.372  6070  6110 I godot   : Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+12-23 01:58:59.901  6070  6110 I godot   : OpenXR: Created instance for OpenXR 1.1.63
+12-23 01:58:59.901  6070  6110 I godot   : OpenXR: Running on OpenXR runtime:  Pico XRRuntime()   31350.0.65537
+12-23 01:59:00.044  6070  6110 I godot   : OpenGL API OpenGL ES 3.2.0 V@0772.0 (ANGLE 2.1.24130 git hash: 3254f9e8f440) - Compatibility - Using Device: Google Inc. (Qualcomm) - ANGLE Adreno (TM) 740 (Qualcomm, Vulkan 1.3.0 (AMD Radeon(TM) Graphics (0x00001638)), Qualcomm-2.0.279)
+12-23 01:59:00.072  6070  6110 I godot   : 
+12-23 01:59:02.185  6070  6110 I godot   : [VERIFY] Loaded 5 synthetic OpenXR input segments from user://verify_input.json
+12-23 01:59:02.194  6070  6110 I godot   : [COMPUTER] Loaded 4 callouts from res://data/callouts_wave1.json (mode=local_scripted)
+12-23 01:59:02.205  6070  6110 I godot   : [W1] OpenXR initialised; viewport.use_xr = true (stereo)
+12-23 01:59:02.206  6070  6110 I godot   : [W1] Shackleton 2030 ready | rails=20 displays=3 xr=yes
+12-23 01:59:02.214  6070  6110 I godot   : [W1] OpenXR session begun
+12-23 01:59:03.445  6070  6110 I godot   : [VERIFY] MARK=thumbstick_drift_start t=0.42 pos=(0.00,1.80,1.85) vel=(0.00,0.00,0.00) speed=0.00 drift=false
+12-23 01:59:03.925  6070  6110 I godot   : [W1] t=1.0 fps=16.0 eng_fps=9 ft=62.6ms draws=232 prims=18236 pos=(-0.19,1.80,1.60) vel=1.02 drift=false idle=0.0s xr=stereo
+12-23 01:59:04.176  6070  6110 I godot   : [COMPUTER] FIRE id=w1_spawn trigger=on_first_spawn display=disp_mid_port dist=2.11m (disp_mid_port=2.11m, disp_win_stbd=4.82m, disp_aft_hatch=3.31m) caption="WELCOME ABOARD. GRAB A RAIL AND PUSH OFF — I'VE GOT THE SHIP." line="Welcome aboard. Grab a rail and push off — I've got the ship."
+12-23 01:59:04.499  6070  6110 I godot   : [COMPUTER] VOICE wav=res://audio/placeholders/w1_spawn.wav
+12-23 01:59:04.994  6070  6110 I godot   : [W1] t=2.0 fps=29.8 eng_fps=22 ft=33.6ms draws=166 prims=15480 pos=(-1.27,1.80,0.14) vel=2.25 drift=false idle=0.0s xr=stereo
+12-23 01:59:05.314  6070  6110 I godot   : [VERIFY] MARK=grab_rail_1_corridor_port t=2.32 pos=(-1.67,1.80,-0.40) vel=(-1.34,0.00,-1.81) speed=2.25 drift=false
+12-23 01:59:05.535  6070  6110 I godot   : [FLOAT] GRAB hand=right kind=rail id=rail_corridor_port
+12-23 01:59:05.999  6070  6110 I godot   : [VERIFY] MARK=push_off_rail_1 t=2.92 pos=(-1.67,1.80,-0.40) vel=(0.00,0.00,0.00) speed=0.00 drift=false
+12-23 01:59:06.103  6070  6110 I godot   : [W1] t=3.0 fps=44.3 eng_fps=39 ft=22.6ms draws=138 prims=13932 pos=(-1.54,1.80,-0.49) vel=0.00 drift=false idle=0.0s xr=stereo
+12-23 01:59:06.718  6070  6110 I godot   : [VERIFY] MARK=frictionless_drift_crossing t=3.62 pos=(-0.87,1.80,-0.91) vel=(0.00,0.00,0.00) speed=0.00 drift=false
+12-23 01:59:06.718  6070  6110 I godot   : [FLOAT] RELEASE id=rail_corridor_port push_speed=1.56 drift=true
+12-23 01:59:07.121  6070  6110 I godot   : [W1] t=4.0 fps=56.2 eng_fps=54 ft=17.8ms draws=98 prims=12270 pos=(-0.30,1.80,-1.26) vel=1.56 drift=true idle=0.0s xr=stereo
+12-23 01:59:08.121  6070  6110 I godot   : [W1] t=5.0 fps=56.9 eng_fps=57 ft=17.6ms draws=76 prims=11486 pos=(1.03,1.80,-2.09) vel=1.56 drift=true idle=0.0s xr=stereo
+12-23 01:59:08.846  6070  6110 I godot   : [FLOAT] SOFT_BOUND hit=wall head=(1.99,1.80,-2.69) r=3.35 max_r=3.35
+12-23 01:59:09.123  6070  6110 I godot   : [W1] t=6.0 fps=58.0 eng_fps=57 ft=17.3ms draws=46 prims=10258 pos=(2.08,1.80,-2.55) vel=0.62 drift=true idle=0.0s xr=stereo
+12-23 01:59:09.698  6070  6110 I godot   : [VERIFY] MARK=grab_rail_2_window_sill_stbd t=6.62 pos=(2.26,1.80,-2.25) vel=(0.32,0.00,0.53) speed=0.62 drift=true
+12-23 01:59:09.700  6070  6110 I godot   : [FLOAT] GRAB hand=right kind=rail id=rail_window_sill_stbd
+12-23 01:59:09.852  6070  6110 I godot   : [COMPUTER] FIRE id=w1_first_grab trigger=on_first_grab display=disp_win_stbd dist=0.51m (disp_mid_port=3.79m, disp_win_stbd=0.51m, disp_aft_hatch=5.12m) caption="GOOD. MOMENTUM IS YOURS UP HERE; THE RAILS ARE YOUR BRAKES." line="Good. Momentum is yours up here; the rails are your brakes."
+12-23 01:59:10.100  6070  6110 I godot   : [COMPUTER] VOICE wav=res://audio/placeholders/w1_first_grab.wav
+12-23 01:59:10.117  6070  6110 I godot   : [W1] t=7.0 fps=40.9 eng_fps=56 ft=24.5ms draws=59 prims=11082 pos=(2.26,1.80,-2.25) vel=0.00 drift=false idle=0.0s xr=stereo
+12-23 01:59:11.135  6070  6110 I godot   : [W1] t=8.1 fps=55.3 eng_fps=43 ft=18.1ms draws=59 prims=11082 pos=(2.26,1.80,-2.25) vel=0.00 drift=false idle=0.0s xr=stereo
+12-23 01:59:12.131  6070  6110 I godot   : [W1] t=9.1 fps=53.9 eng_fps=54 ft=18.6ms draws=59 prims=11082 pos=(2.26,1.80,-2.25) vel=0.00 drift=false idle=0.0s xr=stereo
+12-23 01:59:13.135  6070  6110 I godot   : [W1] t=10.1 fps=56.0 eng_fps=57 ft=17.9ms draws=59 prims=11082 pos=(2.26,1.80,-2.25) vel=0.00 drift=false idle=0.0s xr=stereo
+12-23 01:59:14.151  6070  6110 I godot   : [W1] t=11.1 fps=55.0 eng_fps=54 ft=18.2ms draws=59 prims=11082 pos=(2.26,1.80,-2.25) vel=0.00 drift=false idle=0.0s xr=stereo
+12-23 01:59:14.886  6070  6110 I godot   : [FLOAT] RELEASE id=rail_window_sill_stbd push_speed=0.00 drift=false
+12-23 01:59:15.169  6070  6110 I godot   : [W1] t=12.1 fps=55.1 eng_fps=56 ft=18.1ms draws=59 prims=11082 pos=(2.26,1.80,-2.25) vel=0.00 drift=false idle=0.3s xr=stereo
+12-23 01:59:15.349  6070  6110 I godot   : [COMPUTER] FIRE id=w1_window_approach trigger=on_first_window_approach display=disp_win_stbd dist=0.51m (disp_mid_port=3.79m, disp_win_stbd=0.51m, disp_aft_hatch=5.12m) caption="THAT'S SHACKLETON BELOW US. WE LAND ON THE RIM." line="That's Shackleton below us. We land on the rim."
+12-23 01:59:15.591  6070  6110 I godot   : [COMPUTER] VOICE wav=res://audio/placeholders/w1_window_approach.wav
+12-23 01:59:16.242  6070  6110 I godot   : [W1] t=13.1 fps=48.9 eng_fps=53 ft=20.5ms draws=59 prims=11082 pos=(2.26,1.80,-2.25) vel=0.00 drift=false idle=1.3s xr=stereo
+12-23 01:59:17.179  6070  6110 I godot   : [W1] t=14.1 fps=47.9 eng_fps=42 ft=20.9ms draws=59 prims=11082 pos=(2.26,1.80,-2.25) vel=0.00 drift=false idle=2.3s xr=stereo
+12-23 01:59:18.174  6070  6110 I godot   : [W1] t=15.1 fps=52.8 eng_fps=56 ft=18.9ms draws=59 prims=11082 pos=(2.26,1.80,-2.25) vel=0.00 drift=false idle=3.3s xr=stereo
+12-23 01:59:19.178  6070  6110 I godot   : [W1] t=16.1 fps=55.9 eng_fps=53 ft=17.9ms draws=59 prims=11082 pos=(2.26,1.80,-2.25) vel=0.00 drift=false idle=4.3s xr=stereo

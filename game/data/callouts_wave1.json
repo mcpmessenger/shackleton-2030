@@ -1,0 +1,43 @@
+{
+  "schema_version": "1.0",
+  "mode": "local_scripted",
+  "note": "Wave 1 offline scripted callout bank for ShipComputer (§A6B). Runtime telemetry tokens ({lox_pct}, {ch4_pct}, {pitch_deg}, {roll_deg}, {yaw_deg}) are resolved from live ShipState at fire time; no hardcoded telemetry values live in this file.",
+  "callouts": [
+    {
+      "id": "w1_spawn",
+      "order": 1,
+      "trigger": "on_first_spawn",
+      "line": "Welcome aboard. Grab a rail and push off — I've got the ship.",
+      "caption": "WELCOME ABOARD. GRAB A RAIL AND PUSH OFF — I'VE GOT THE SHIP.",
+      "audio": "res://audio/placeholders/w1_spawn.wav",
+      "duration_sec": 5.5
+    },
+    {
+      "id": "w1_first_grab",
+      "order": 2,
+      "trigger": "on_first_grab",
+      "line": "Good. Momentum is yours up here; the rails are your brakes.",
+      "caption": "GOOD. MOMENTUM IS YOURS UP HERE; THE RAILS ARE YOUR BRAKES.",
+      "audio": "res://audio/placeholders/w1_first_grab.wav",
+      "duration_sec": 5.5
+    },
+    {
+      "id": "w1_window_approach",
+      "order": 3,
+      "trigger": "on_first_window_approach",
+      "line": "That's Shackleton below us. We land on the rim.",
+      "caption": "THAT'S SHACKLETON BELOW US. WE LAND ON THE RIM.",
+      "audio": "res://audio/placeholders/w1_window_approach.wav",
+      "duration_sec": 5.0
+    },
+    {
+      "id": "w1_idle_systems",
+      "order": 4,
+      "trigger": "on_idle_60s",
+      "line": "All systems nominal. LOX {lox_pct} percent, methane {ch4_pct} percent. Attitude pitch {pitch_deg}, roll {roll_deg}, yaw {yaw_deg} degrees.",
+      "caption": "SYS NOMINAL · LOX {lox_pct}% · CH4 {ch4_pct}% · ATT P {pitch_deg}° R {roll_deg}° Y {yaw_deg}°",
+      "audio": "res://audio/placeholders/w1_idle_systems_fallback.wav",
+      "duration_sec": 7.5
+    }
+  ]
+}

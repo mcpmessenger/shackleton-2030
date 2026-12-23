@@ -1,0 +1,32 @@
+{
+  "description": "Wave 1 physics verification: thumbstick drift -> Rail #1 grab-push (rail_corridor_port) -> frictionless cabin crossing (push_speed > 1.0, drift=true, r <= 3.35m) -> Rail #2 grab (rail_window_sill_stbd) + w1_window_approach on disp_win_stbd",
+  "segments": [
+    {
+      "t0": 0.4, "t1": 2.3,
+      "mark": "thumbstick_drift_start",
+      "stick": [-0.58, 0.78]
+    },
+    {
+      "t0": 2.3, "t1": 2.9,
+      "mark": "grab_rail_1_corridor_port",
+      "right_hand_world": [-1.95, 1.85, 0.15],
+      "right_grip": true
+    },
+    {
+      "t0": 2.9, "t1": 3.6,
+      "mark": "push_off_rail_1",
+      "right_grip": true,
+      "right_hand_local_vel": [-1.15, 0.0, 0.72]
+    },
+    {
+      "t0": 3.6, "t1": 6.6,
+      "mark": "frictionless_drift_crossing"
+    },
+    {
+      "t0": 6.6, "t1": 11.8,
+      "mark": "grab_rail_2_window_sill_stbd",
+      "right_hand_world": [1.45, 1.05, -3.42],
+      "right_grip": true
+    }
+  ]
+}

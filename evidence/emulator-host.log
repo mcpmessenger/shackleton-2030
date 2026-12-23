@@ -1,0 +1,638 @@
+Emulator arguments: [D:\PICO\swan_rls_spaceos_oversea_K_pico_emulator_win64_20261130\emulator.exe] [-avd] [Pico] [-gpu] [angle_indirect] [-allow-host-audio] [-writable-system] [-feature] [GuestAngle,GuestUsesAngle,VulkanNativeSwapchain]
+ANDROID_HOME=<unset>
+ANDROID_AVD_HOME=<unset>
+ANDROID_SDK_ROOT=<unset>
+ANDROID_SDK_HOME=<unset>
+USER_HOME=<unset>
+00:59:38.452 INFO         | Get AccelToolPath: D:\PICO\swan_rls_spaceos_oversea_K_pico_emulator_win64_20261130\hwAccelTool\hwAccelSetup.exe, Run AccelTool.
+
+00:59:38.452 INFO         | hyperv is enable ,nothing todo
+
+00:59:38.453 INFO         | checkStatusAndRunAccel return 1
+
+00:59:38.453 INFO         | Android emulator version 6.3.0.0 (build_id 2611210207) (CL:N/A)
+00:59:38.453 INFO         | getUserDirectory: userDir use current relative directory ====== return D:\PICO\swan_rls_spaceos_oversea_K_pico_emulator_win64_20261130\picoAvdConfig
+
+00:59:38.453 INFO         | getUserDirectory: finaly userDir  ====== return D:\PICO\swan_rls_spaceos_oversea_K_pico_emulator_win64_20261130\picoAvdConfig
+
+00:59:38.453 INFO         | getAvdRootDirectory: use user directory:D:\PICO\swan_rls_spaceos_oversea_K_pico_emulator_win64_20261130\picoAvdConfig\avd
+00:59:38.453 INFO         | getAvdRootDirectory: finaly return :D:\PICO\swan_rls_spaceos_oversea_K_pico_emulator_win64_20261130\picoAvdConfig\avd
+main-emulator.cpp avd folder is D:\PICO\swan_rls_spaceos_oversea_K_pico_emulator_win64_20261130\picoAvdConfig\avd\..\avd\Pico_avd
+00:59:38.454 INFO         | 	getSdkRootDirectoryByEnv: checking ANDROID_SDK_ROOT for valid sdk root.
+00:59:38.454 WARNING      | 	getSdkRootDirectoryByEnv: ANDROID_SDK_ROOT is missing.
+00:59:38.454 INFO         | 	getSdkRootDirectoryByEnv: return empty
+00:59:38.454 WARNING      | getSdkRootDirectory: Cannot find valid sdk root from environment variable ANDROID_HOME nor ANDROID_SDK_ROOT,Try to infer from emulator's path
+
+00:59:38.454 INFO         | 	getSdkRootDirectoryByPath: guessed sdk root is D:\PICO\swan_rls_spaceos_oversea_K_pico_emulator_win64_20261130
+00:59:38.454 INFO         | 	getSdkRootDirectoryByPath: use current relative directory return D:\PICO\swan_rls_spaceos_oversea_K_pico_emulator_win64_20261130
+
+00:59:38.454 INFO         | getSdkRootDirectory: end use getSdkRootDirectoryByPath finaly === return:D:\PICO\swan_rls_spaceos_oversea_K_pico_emulator_win64_20261130
+00:59:38.454 INFO         | Found systemPath D:\PICO\swan_rls_spaceos_oversea_K_pico_emulator_win64_20261130\system-images\system-images
+log__save config init
+LogSaveConfig======   initialize currentLogFile  C:\Users\senti\AppData\Local\Temp\\AndroidEmulator\qemu-log\emu-20261223-005946.log
+00:59:46.480 INFO         | QEMU2 arguments:
+00:59:46.480 INFO         | 	argv[00] = "D:\PICO\swan_rls_spaceos_oversea_K_pico_emulator_win64_20261130\qemu\windows-x86_64\qemu-system-x86_64.exe"
+00:59:46.480 INFO         | 	argv[01] = "-avd"
+00:59:46.480 INFO         | 	argv[02] = "Pico"
+00:59:46.480 INFO         | 	argv[03] = "-gpu"
+00:59:46.480 INFO         | 	argv[04] = "angle_indirect"
+00:59:46.480 INFO         | 	argv[05] = "-allow-host-audio"
+00:59:46.480 INFO         | 	argv[06] = "-writable-system"
+00:59:46.480 INFO         | 	argv[07] = "-feature"
+00:59:46.480 INFO         | 	argv[08] = "GuestAngle,GuestUsesAngle,VulkanNativeSwapchain"
+00:59:46.498 INFO         | BOOT_MILESTONE | phase=ANDROID_SESSION_PHASE_PARSEOPTIONS | detail=QEMU2 glue started parsing launcher and Android options
+00:59:46.500 INFO         | 	getSdkRootDirectoryByEnv: checking ANDROID_SDK_ROOT for valid sdk root.
+00:59:46.500 WARNING      | 	getSdkRootDirectoryByEnv: ANDROID_SDK_ROOT is missing.
+00:59:46.500 INFO         | 	getSdkRootDirectoryByEnv: return empty
+00:59:46.500 WARNING      | getSdkRootDirectory: Cannot find valid sdk root from environment variable ANDROID_HOME nor ANDROID_SDK_ROOT,Try to infer from emulator's path
+
+00:59:46.500 INFO         | 	getSdkRootDirectoryByPath: guessed sdk root is D:\PICO\swan_rls_spaceos_oversea_K_pico_emulator_win64_20261130
+00:59:46.500 INFO         | 	getSdkRootDirectoryByPath: use current relative directory return D:\PICO\swan_rls_spaceos_oversea_K_pico_emulator_win64_20261130
+
+00:59:46.500 INFO         | getSdkRootDirectory: end use getSdkRootDirectoryByPath finaly === return:D:\PICO\swan_rls_spaceos_oversea_K_pico_emulator_win64_20261130
+00:59:46.500 INFO         | getUserDirectory: userDir use current relative directory ====== return D:\PICO\swan_rls_spaceos_oversea_K_pico_emulator_win64_20261130\picoAvdConfig
+
+00:59:46.500 INFO         | getUserDirectory: finaly userDir  ====== return D:\PICO\swan_rls_spaceos_oversea_K_pico_emulator_win64_20261130\picoAvdConfig
+
+00:59:46.500 INFO         | getAvdRootDirectory: use user directory:D:\PICO\swan_rls_spaceos_oversea_K_pico_emulator_win64_20261130\picoAvdConfig\avd
+00:59:46.500 INFO         | getAvdRootDirectory: finaly return :D:\PICO\swan_rls_spaceos_oversea_K_pico_emulator_win64_20261130\picoAvdConfig\avd
+_avdInfo_getSearchPaths; sdk root path is:D:\PICO\swan_rls_spaceos_oversea_K_pico_emulator_win64_20261130
+00:59:46.501 INFO         | info.c:_avdInfo_getSearchPaths; found a total of 2 search paths for this AVD
+00:59:46.501 INFO         | info.c:_avdInfo_getSearchPaths; search path: D:\PICO\swan_rls_spaceos_oversea_K_pico_emulator_win64_20261130\system-images\system-images
+00:59:46.501 INFO         | info.c:_avdInfo_getSearchPaths; search path: D:\PICO\swan_rls_spaceos_oversea_K_pico_emulator_win64_20261130\system-images\android\google_apis\x86_64\
+00:59:46.554 INFO         | getBuildPropValue:ro.system.build.version.sdk =  36
+00:59:46.554 INFO         | release patch, versionSdk: 36
+
+00:59:47.279 WARNING      | System image is writable
+00:59:47.280 INFO         | IPv4 server found: 192.168.12.1
+00:59:47.286 INFO         | Ignore IPv6 address: 70fa:4dce:2302:0:70fa:4dce:2302:0
+00:59:47.286 INFO         | Ignore IPv6 address: 70fa:4dce:2302:0:70fa:4dce:2302:0
+00:59:47.286 INFO         | Ignore IPv6 address: 70fa:4dce:2302:0:70fa:4dce:2302:0
+00:59:47.286 INFO         | Ignore IPv6 address: 6000:4ece:2302:0:70fa:4dce:2302:0
+00:59:47.286 INFO         | Ignore IPv6 address: 6000:4ece:2302:0:70fa:4dce:2302:0
+00:59:47.286 INFO         | Ignore IPv6 address: 6000:4ece:2302:0:70fa:4dce:2302:0
+00:59:47.286 INFO         | Ignore IPv6 address: a:4ece:2302:0:70fa:4dce:2302:0
+00:59:47.286 INFO         | Ignore IPv6 address: a:4ece:2302:0:70fa:4dce:2302:0
+00:59:47.286 INFO         | Ignore IPv6 address: a:4ece:2302:0:70fa:4dce:2302:0
+00:59:47.286 INFO         | Ignore IPv6 address: 1810:4ece:2302:0:70fa:4dce:I1223 01:00:16.255888   23992 emulator-container.cpp:189] EmulatorContainer: init get Max fps: 60
+2302:0
+00:59:47.286 INFO         | Ignore IPv6 address: 1810:4ece:2302:0:70fa:4dce:2302:0
+00:59:47.286 INFO         | Ignore IPv6 address: 1810:4ece:2302:0:70fa:4dce:2302:0
+00:59:47.286 INFO         | Ignore IPv6 address: 3016:4ece:2302:0:70fa:4dce:2302:0
+00:59:47.286 INFO         | Ignore IPv6 address: 3016:4ece:2302:0:70fa:4dce:2302:0
+00:59:47.286 INFO         | Ignore IPv6 address: 26:4ece:2302:0:70fa:4dce:2302:0
+00:59:47.286 INFO         | Ignore IPv6 address: 26:4ece:2302:0:70fa:4dce:2302:0
+00:59:47.286 INFO         | Ignore IPv6 address: 26:4ece:2302:0:70fa:4dce:2302:0
+00:59:47.286 INFO         | Ignore IPv6 address: 202c:4ece:2302:0:70fa:4dce:2302:0
+00:59:47.286 INFO         | Ignore IPv6 address: 202c:4ece:2302:0:70fa:4dce:2302:0
+00:59:47.286 INFO         | Ignore IPv6 address: 202c:4ece:2302:0:70fa:4dce:2302:0
+00:59:47.286 INFO         | Ignore IPv6 address: 3832:4ece:2302:0:70fa:4dce:2302:0
+00:59:47.286 INFO         | Ignore IPv6 address: 3832:4ece:2302:0:70fa:4dce:2302:0
+00:59:47.286 INFO         | Ignore IPv6 address: 3832:4ece:2302:0:70fa:4dce:2302:0
+00:59:47.286 INFO         | Ignore IPv6 address: d039:4ece:2302:0:70fa:4dce:2302:0
+00:59:47.286 INFO         | Ignore IPv6 address: d039:4ece:2302:0:70fa:4dce:2302:0
+00:59:47.286 INFO         | Ignore IPv6 address: d039:4ece:2302:0:70fa:4dce:2302:0
+00:59:47.286 INFO         | getBuildPropValue:houdini.time =  20270501
+00:59:47.295 INFO         | getBuildPropValue:persist.pvr.isoversea =  1
+00:59:47.425 INFO         | Windows unhandled exception filter registered!
+00:59:47.425 INFO         | Storing crashdata in: C:\Users\senti\AppData\Local\Temp\\AndroidEmulator\emu-crash-6.3.0.db, detection is enabled for process: 4348
+00:59:47.425 INFO         | Checking system compatibility:
+00:59:47.425 INFO         |   Checking: hasCompatibleHypervisor
+00:59:47.429 INFO         |      Ok: Hypervisor compatibility to run avd: `Pico` are met
+00:59:47.429 INFO         |   Checking: hasSufficientSystem
+00:59:47.429 INFO         |      Ok: System requirements to run avd: `Pico` are met
+00:59:47.429 INFO         |   Checking: hasSufficientHwGpu
+00:59:47.429 INFO         |      Ok: Hardware GPU compatibility checks are not required
+00:59:47.429 INFO         |   Checking: hasSufficientDiskSpace
+00:59:47.429 INFO         |      Ok: Disk space requirements to run avd: `Pico` are met
+00:59:47.455 INFO         | BOOT_MILESTONE | phase=ANDROID_SESSION_PHASE_INITGENERAL | detail=Preparing persistent state and storage-backed runtime resources
+01:00:15.579 INFO         | BOOT_MILESTONE | phase=ANDROID_SESSION_PHASE_INITACCEL | detail=Initializing CPU acceleration and cache prerequisites
+01:00:15.616 INFO         | BOOT_MILESTONE | phase=ANDROID_SESSION_PHASE_INITGPU | detail=Finalizing GPU mode, renderer selection, and display integration
+01:00:15.616 INFO         | getBuildPropValue:ro.build.flavor =  picosdk_spaceos_oversea_x86_64-user
+01:00:15.616 INFO         | TrackingEventClient::TrackingEventClient
+01:00:15.616 INFO         | TrackingEventClient workFunction
+01:00:15.616 INFO         | TrackingEventClient workFunction port 61453
+01:00:15.617 INFO         | TrackingEventClient start Client launcherDirectory D:\PICO\swan_rls_spaceos_oversea_K_pico_emulator_win64_20261130
+01:00:15.966 INFO         | TrackingEventClient onHostServerConnection
+01:00:15.990 INFO         | TrackingEventClient received device_id=16395526615050323291
+01:00:16.267 INFO         | getBuildPropValue:ro.product.name =  swan_oversea
+01:00:16.269 INFO         | setCameraResetCallback: callback=set
+01:00:16.270 INFO         | 	getSdkRootDirectoryByEnv: checking ANDROID_SDK_ROOT for valid sdk root.
+01:00:16.270 WARNING      | 	getSdkRootDirectoryByEnv: ANDROID_SDK_ROOT is missing.
+01:00:16.270 INFO         | 	getSdkRootDirectoryByEnv: return empty
+01:00:16.270 WARNING      | AdbInterface platformPath no root specified: 
+01:00:16.270 INFO         | 	getSdkRootDirectoryByPath: guessed sdk root is D:\PICO\swan_rls_spaceos_oversea_K_pico_emulator_win64_20261130
+01:00:16.270 INFO         | 	getSdkRootDirectoryByPath: use I1223 01:00:16.270302   23992 AdbInterface.cpp:500] AdbInterface 1 platformPath D:\PICO\swan_rls_spaceos_oversea_K_pico_emulator_win64_20261130\system-images\platform-tools\adb.exe can exec
+I1223 01:00:16.673525   23992 opengles.cpp:315] android_startOpenglesRenderer: gpu info
+I1223 01:00:16.673566   23992 opengles.cpp:316] GPU #1
+  Make: 1002
+  Model: AMD Radeon(TM) Graphics
+  Device ID: 1638
+
+current relative directory return D:\PICO\swan_rls_spaceos_oversea_K_pico_emulator_win64_20261130
+
+01:00:16.270 WARNING      | AdbInterface platformPath D:\PICO\swan_rls_spaceos_oversea_K_pico_emulator_win64_20261130\platform-tools\adb.exe cant not exec
+01:00:16.314 INFO         | Found: 1 adb executables
+01:00:16.314 INFO         | Adb: D:\PICO\swan_rls_spaceos_oversea_K_pico_emulator_win64_20261130\system-images\platform-tools\adb.exe
+01:00:16.561 INFO         | setAdbInterface: adb=0x223d0c27b90
+01:00:16.561 INFO         | setCustomSceneStorageDirectory: directory=D:\PICO\swan_rls_spaceos_oversea_K_pico_emulator_win64_20261130\picoAvdConfig\avd\..\avd\Pico_avd
+01:00:16.561 INFO         | setCustomSceneStorageDirectory: custom scene basePath=D:/PICO/swan_rls_spaceos_oversea_K_pico_emulator_win64_20261130/picoAvdConfig/avd/../avd/Pico_avd/skybox
+01:00:16.561 INFO         | setCustomSceneStorageDirectory: scan custom scene path=D:/PICO/swan_rls_spaceos_oversea_K_pico_emulator_win64_20261130/picoAvdConfig/avd/../avd/Pico_avd/skybox.png exists=0
+01:00:16.562 INFO         | setCustomSceneStorageDirectory: scan custom scene path=D:/PICO/swan_rls_spaceos_oversea_K_pico_emulator_win64_20261130/picoAvdConfig/avd/../avd/Pico_avd/skybox.jpg exists=0
+01:00:16.562 INFO         | setCustomSceneStorageDirectory: scan custom scene path=D:/PICO/swan_rls_spaceos_oversea_K_pico_emulator_win64_20261130/picoAvdConfig/avd/../avd/Pico_avd/skybox.jpeg exists=0
+01:00:16.562 INFO         | setCustomSceneStorageDirectory: scan custom scene path=D:/PICO/swan_rls_spaceos_oversea_K_pico_emulator_win64_20261130/picoAvdConfig/avd/../avd/Pico_avd/skybox.hdr exists=0
+01:00:16.562 INFO         | setCustomSceneStorageDirectory: no custom scene image found basePath=D:/PICO/swan_rls_spaceos_oversea_K_pico_emulator_win64_20261130/picoAvdConfig/avd/../avd/Pico_avd/skybox
+01:00:16.620 INFO         | read pico.displayMode=0, set PicoMonocularType.
+library_mode angle_indirect gpu mode angle_indirect
+01:00:16.627 INFO         | Initializing hardware OpenGLES emulation support
+01:00:16.675 INFO         | HealthMonitor disabled.
+01:00:16.676 INFO         | SharedLibrary::open for [vulkan-1.dll]
+
+01:00:16.676 INFO         | SharedLibrary::open for [vulkan-1.dll]: not found in map, open for the first time
+
+01:00:16.676 INFO         | SharedLibrary::open for [vulkan-1.dll] (win32): call LoadLibraryA
+
+01:00:16.678 INFO         | SharedLibrary::open succeeded for [vulkan-1.dll]. File name: [C:\WINDOWS\SYSTEM32\vulkan-1.dll]
+
+01:00:16.678 INFO         | Added library: vulkan-1.dll
+01:00:17.178 WARNING      | VulkanRobustness was requested but the VK_EXT_robustness2 extension is not supported.
+01:00:17.178 WARNING      | VulkanRobustness was requested but the VK_EXT_robustness2 extension is not supported.
+01:00:17.179 INFO         | create: This physical device DO NOT support VK_FORMAT_X8_D24_UNORM_PACK32 format.
+01:00:17.179 INFO         | create: Use VK_FORMAT_D32_SFLOAT_S8_UINT as replacement for VK_FORMAT_X8_D24_UNORM_PACK32.
+01:00:17.180 INFO         | Selecting Vulkan device: AMD Radeon(TM) Graphics, Version: 1.3.260
+01:00:17.180 INFO         | Enabling VK_EXT_robustness2 (1 1 1).
+01:00:17.287 INFO         | Initializing VkEmulation features:
+01:00:17.287 INFO         |     glInteropSupported: true
+01:00:17.287 INFO         |     useDeferredCommands: true
+01:00:17.287 INFO         |     createResourceWithRequirements: true
+01:00:17.287 INFO         |     useVulkanComposition: true
+01:00:17.287 INFO         |     useVulkanNativeSwapchain: true
+01:00:17.287 INFO         |     enable guestRenderDoc: false
+01:00:17.287 INFO         |     ASTC LDR emulation mode: Gpu
+01:00:17.287 INFO         |     ASTC HDR emulation mode: Gpu
+01:00:17.287 INFO         |     enable ETC2 emulation: true
+01:00:17.287 INFO         |     enable Ycbcr emulation: false
+01:00:17.287 INFO         |     guestVulkanOnly: true
+01:00:17.287 INFO         |     useDedicatedAllocations: true
+01:00:17.349 INFO         | Graphics Adapter Vendor AMD proprietary driver (Vendor 0x1002)
+01:00:17.349 INFO   I1223 01:00:17.350810   23992 opengles.cpp:490] android_startOpenglesRenderer: renderer=00000223CE4A9960 egl=0000000000000000 gles2=0000000000000000
+I1223 01:00:17.355679   23992 userspace-boot-properties.cpp:839] Userspace boot properties:
+I1223 01:00:17.355708   23992 userspace-boot-properties.cpp:843]   androidboot.boot_devices=pci0000:00/0000:00:03.0 pci0000:00/0000:00:06.0
+I1223 01:00:17.355716   23992 userspace-boot-properties.cpp:843]   androidboot.dalvik.vm.heapsize=576m
+I1223 01:00:17.355721   23992 userspace-boot-properties.cpp:843]   androidboot.debug.hwui.renderer=skiavk
+I1223 01:00:17.355726   23992 userspace-boot-properties.cpp:843]   androidboot.debug.renderengine.backend=skiavkthreaded
+I1223 01:00:17.355731   23992 userspace-boot-properties.cpp:843]   androidboot.hardware=ranchu
+I1223 01:00:17.355737   23992 userspace-boot-properties.cpp:843]   androidboot.hardware.aemu_feature_overrides_disabled=textureCompressionAstcLdrKHR:sampleShadingOES:sampleVariablesOES:shaderMultisampleInterpolationOES:copyImageEXT:drawBuffersIndexedEXT:geometryShaderEXT:gpuShader5EXT:primitiveBoundingBoxEXT:shaderIoBlocksEXT:textureBorderClampEXT:textureBufferEXT:textureCubeMapArrayEXT:drawElementsBaseVertexOES:colorBufferFloatEXT:robustnessKHR:tessellationShaderEXT:tessellationShaderOES:geometryShaderEXT:geometryShaderOES
+I1223 01:00:17.355784   23992 userspace-boot-properties.cpp:843]   androidboot.hardware.angle_feature_overrides_disabled=
+I1223 01:00:17.355793   23992 userspace-boot-properties.cpp:843]   androidboot.hardware.angle_feature_overrides_enabled=
+I1223 01:00:17.355797   23992 userspace-boot-properties.cpp:843]   androidboot.hardware.gltransport=pipe
+I1223 01:00:17.355803   23992 userspace-boot-properties.cpp:843]   androidboot.hardware.vulkan=ranchu
+I1223 01:00:17.355807   23992 userspace-boot-properties.cpp:843]   androidboot.hardwareegl=guest_angle
+I1223 01:00:17.355811   23992 userspace-boot-properties.cpp:843]   androidboot.logcat=*:V
+I1223 01:00:17.355815   23992 userspace-boot-properties.cpp:843]   androidboot.opengles.version=131072
+I1223 01:00:17.355820   23992 userspace-boot-properties.cpp:843]   androidboot.qemu=1
+I1223 01:00:17.355825   23992 userspace-boot-properties.cpp:843]   androidboot.qemu.adb.pubkey=QAAAAFnf9xEXhytol0egT8LLqL/UVoWABp0v1Afn+cV6GqY9TNDb0Em22Fe1sRtbSe6Vj/rLFwd8kPnBsWZzx3M5NflSOxSrTH8B0M2jqE6wOM3pFPGHN7ZJfOlfmq5rhWXa8sNZ0vxuY2HGS6eSL04vm1Apcg+5kTvlA9ElJVHUzOQeGNPO7k7xfbdo3glG2Ex/yU8elxWx4/3Jnat+IuaPuQWszlQhVoB9zbxla7Z7to2CsHhTsyKkK+QQEXEJzlqJEcLjyliSiaUIS/2YURexHzBc8AD0CAqzX2QLf45AaLNh7vh0LZFJKL+w1LpaAo80hf2zc/sXTOlMUBQ7CSC7mZ8oqA7LHzQQnBeKsZOeQ9XIyGREtQtcfYd4AQGmB6EhVhq+2hNfoNqqhss5jS+Vqyibw036A892Rzm+a8sVbqprhErNoJ+aqxmKKY6CndcBigwHPuCGwnr7fHMPK4q+C4HkAkI8xH1BNatPqJ+uQ7ISX2zUCEhqbt1CTA4jdvl+uJWO+ppMl4SFZbNzLemK4WdyTUdiA1Q7PbKfkwhKwzwtARATVNTLFjT/AIKbXSu7RDr9NbHlHgh8eD/agzgwOyCL5ShAA+9rjIMbLscbEPSWI/WUOyPj/Xxe1Ojp9eouK9RRRHtbag/2FzPy1I4qcFxDbrbJu6jliCgHG+MW5jwCpqOfMQEAAQA= @unknown
+I1223 01:00:17.355831   23992 userspace-boot-properties.cpp:843]   androidboot.qemu.avd_name=Pico
+I1223 01:00:17.355835   23992 userspace-boot-properties.cpp:843]   androidboot.qemu.bluetooth=0
+I1223 01:00:17.355839   23992 userspace-boot-properties.cpp:843]   androidboot.qemu.camera_hq_edge_processing=0
+I1223 01:00:17.355844   23992 userspace-boot-properties.cpp:843]   androidboot.qemu.camera_protocol_ver=1
+I1223 01:00:17.355849   23992 userspace-boot-properties.cpp:843]   androidboot.qemu.cpuvulkan.version=4202496
+I1223 01:00:17.355854   23992 userspace-boot-properties.cpp:843]   androidboot.qemu.gltransport.drawFlushInterval=800
+I1223 01:00:17.355860   23992 userspace-boot-properties.cpp:843]   androidboot.qemu.gltransport.name=pipe
+I1223 01:00:17.355865   23992 userspace-boot-properties.cpp:843]   androidboot.qemu.hwcodec.avcdec=2
+I1223 01:00:17.355869   23992 userspace-boot-properties.cpp:843]   androidboot.qemu.hwcodec.hevcdec=2
+I1223 01:00:17.355873   23992 userspace-boot-properties.cpp:843]   androidboot.qemu.hwcodec.vpxdec=2
+I1223 01:00:17.355877   23992 userspace-boot-properties.cpp:843]   androidboot.qemu.pipe.block.mode=0
+I1223 01:00:17.355881   23992 userspace-boot-properties.cpp:843]   androidboot.qemu.settings.system.screen_off_timeout=2147483647
+I1223 01:00:17.355885   23992 userspace-boot-properties.cpp:843]   androidboot.qemu.virtiowifi=1
+I1223 01:00:17.355891   23992 userspace-boot-properties.cpp:843]   androidboot.qemu.vsync=60
+I1223 01:00:17.355895   23992 userspace-boot-properties.cpp:843]   androidboot.serialno=EMULATOR6X3X0X0
+I1223 01:00:17.355899   23992 userspace-boot-properties.cpp:843]   androidboot.vbmeta.digest=1ca49aeb89eb6c7e179a5ed0e3b39a219ab1b723bcb25cdb3bdd4ab2ca44e0d5
+I1223 01:00:17.355903   23992 userspace-boot-properties.cpp:843]   androidboot.vbmeta.hash_alg=sha256
+I1223 01:00:17.355907   23992 userspace-boot-properties.cpp:843]   androidboot.vbmeta.size=7104
+I1223 01:00:17.355911   23992 userspace-boot-properties.cpp:843]   androidboot.verifiedbootstate=orange
+I1223 01:00:17.355918   23992 userspace-boot-properties.cpp:843]   androidboot.veritymode=enforcing
+      | Graphics Adapter AMD Radeon(TM) Graphics
+01:00:17.349 INFO         | Graphics API Version Vulkan 1.1.0 AMD proprietary driver (Vendor 0x1002) AMD Radeon(TM) Graphics
+01:00:17.349 INFO         | Graphics API Extensions VK_KHR_device_group_creation VK_KHR_get_physical_device_properties2 VK_KHR_get_surface_capabilities2 VK_KHR_surface VK_KHR_win32_surface VK_EXT_debug_report VK_EXT_debug_utils VK_KHR_external_fence_capabilities VK_KHR_external_memory_capabilities VK_KHR_external_semaphore_capabilities VK_EXT_swapchain_colorspace VK_KHR_portability_enumeration VK_LUNARG_direct_driver_loading
+01:00:17.349 INFO         | Graphics Device Extensions VK_KHR_16bit_storage VK_KHR_8bit_storage VK_KHR_bind_memory2 VK_KHR_buffer_device_address VK_KHR_copy_commands2 VK_KHR_create_renderpass2 VK_KHR_dedicated_allocation VK_KHR_depth_stencil_resolve VK_KHR_descriptor_update_template VK_KHR_device_group VK_KHR_draw_indirect_count VK_KHR_driver_properties VK_KHR_dynamic_rendering VK_KHR_external_fence VK_KHR_external_fence_win32 VK_KHR_external_memory VK_KHR_external_memory_win32 VK_KHR_external_semaphore VK_KHR_external_semaphore_win32 VK_KHR_format_feature_flags2 VK_KHR_fragment_shader_barycentric VK_KHR_get_memory_requirements2 VK_KHR_global_priority VK_KHR_imageless_framebuffer VK_KHR_image_format_list VK_KHR_maintenance1 VK_KHR_maintenance2 VK_KHR_maintenance3 VK_KHR_maintenance4 VK_KHR_map_memory2 VK_KHR_multiview VK_KHR_pipeline_executable_properties VK_KHR_pipeline_library VK_KHR_push_descriptor VK_KHR_relaxed_block_layout VK_KHR_sampler_mirror_clamp_to_edge VK_KHR_sampler_ycbcr_conversion VK_KHR_separate_depth_stencil_layouts VK_KHR_shader_atomic_int64 VK_KHR_shader_clock VK_KHR_shader_draw_parameters VK_KHR_shader_float16_int8 VK_KHR_shader_float_controls VK_KHR_shader_integer_dot_product VK_KHR_shader_non_semantic_info VK_KHR_shader_subgroup_extended_types VK_KHR_shader_subgroup_uniform_control_flow VK_KHR_shader_terminate_invocation VK_KHR_spirv_1_4 VK_KHR_storage_buffer_storage_class VK_KHR_swapchain VK_KHR_swapchain_mutable_format VK_KHR_synchronization2 VK_KHR_timeline_semaphore VK_KHR_uniform_buffer_standard_layout VK_KHR_variable_pointers VK_KHR_vulkan_memory_model VK_KHR_win32_keyed_mutex VK_KHR_workgroup_memory_explicit_layout VK_KHR_zero_initialize_workgroup_memory VK_EXT_4444_formats VK_EXT_attachment_feedback_loop_layout VK_EXT_calibrated_timestamps VK_EXT_color_write_enable VK_EXT_conditional_rendering VK_EXT_conservative_rasterization VK_EXT_custom_border_color VK_EXT_depth_clamp_zero_one VK_EXT_depth_clip_control VK_EXT_depth_clip_enable VK_EXT_depth_range_unrestricted VK_EXT_descriptor_buffer VK_EXT_descriptor_index
+01:00:17.354 INFO         | Sending adb public key [QAAAAFnf9xEXhytol0egT8LLqL/UVoWABp0v1Afn+cV6GqY9TNDb0Em22Fe1sRtbSe6Vj/rLFwd8kPnBsWZzx3M5NflSOxSrTH8B0M2jqE6wOM3pFPGHN7ZJfOlfmq5rhWXa8sNZ0vxuY2HGS6eSL04vm1Apcg+5kTvlA9ElJVHUzOQeGNPO7k7xfbdo3glG2Ex/yU8elxWx4/3Jnat+IuaPuQWszlQhVoB9zbxla7Z7to2CsHhTsyKkK+QQEXEJzlqJEcLjyliSiaUIS/2YURexHzBc8AD0CAqzX2QLf45AaLNh7vh0LZFJKL+w1LpaAo80hf2zc/sXTOlMUBQ7CSC7mZ8oqA7LHzQQnBeKsZOeQ9XIyGREtQtcfYd4AQGmB6EhVhq+2hNfoNqqhss5jS+Vqyibw036A892Rzm+a8sVbqprhErNoJ+aqxmKKY6CndcBigwHPuCGwnr7fHMPK4q+C4HkAkI8xH1BNatPqJ+uQ7ISX2zUCEhqbt1CTA4jdvl+uJWO+ppMl4SFZbNzLemK4WdyTUdiA1Q7PbKfkwhKwzwtARATVNTLFjT/AIKbXSu7RDr9NbHlHgh8eD/agzgwOyCL5ShAA+9rjIMbLscbEPSWI/WUOyPj/Xxe1Ojp9eouK9RRRHtbag/2FzPy1I4qcFxDbrbJu6jliCgHG+MW5jwCpqOfMQEAAQA= @unknown]
+01:00:17.384 INFO         | BOOT_MILESTONE | phase=ANDROID_SESSION_PHASE_INITGENERAL | detail=Generating hardware-qemu.ini and finalizing QEMU launch arguments
+01:00:17.398 INFO         | [SwanEmulator] density is 320
+
+01:00:17.399 INFO         | BOOT_MILESTONE | phase=ANDROID_SESSION_PHASE_PARSEOPTIONS | detail=QEMU main started parsing backend command line arguments
+Warning: Allowing host microphone input.
+01:00:17.400 INFO         | BOOT_MILESTONE | phase=ANDROID_SESSION_PHASE_INITGENERAL | detail=QEMU main entered core machine and device initialization
+01:00:17.426 INFO         | skin_window_create: window_dpr(1.000000), monitor(1360x768), laI1223 01:00:17.541929   23992 emulator-qt-window.cpp:3210] BOOT_MILESTONE | phase=UI_WINDOW_SHOW | detail=Main emulator window first shown
+yout(2160x2158)
+01:00:17.427 INFO         | On primary screen => rect(x:0,y:0, w:2160, h:2158), dpr(1.000000)
+01:00:17.427 INFO         | Emulator read => (x:0,y:0, w:1088, h:614)
+01:00:17.427 INFO         | skin_window_create: last_window(0,0,1088x614), window(1088x614), scale_w(0.503704), scale_h(0.284523)
+01:00:17.430 INFO         | On primary screen => rect(x:0,y:0, w:2160, h:2158), dpr(1.000000)
+01:00:17.430 INFO         | Emulator read => (x:0,y:0, w:1088, h:614)
+01:00:17.556 INFO         | Creating swapchain with size 615x614.
+01:00:17.562 INFO         | early window show request handled
+01:00:17.564 INFO         | Swapchain surface format selected: format=VK_FORMAT_B8G8R8A8_UNORM, colorSpace=VK_COLOR_SPACE_SRGB_NONLINEAR_KHR
+01:00:17.578 INFO         | MediaFoundation camera enumeration found 0 device(s).
+01:00:17.578 INFO         | MediaFoundation camera enumeration exported 0 webcam(s).
+WHPX: setting APIC emulation mode in the hypervisor
+Windows Hypervisor Platform accelerator is operational
+2026-12-23T01:00:17.719180-06 D:\PICO\swan_rls_spaceos_oversea_K_pico_emulator_win64_20261130\qemu\windows-x86_64\qemu-system-x86_64.exe: -drive if=none,index=0,id=system,if=none,file=D:\PICO\swan_rls_spaceos_oversea_K_pico_emulator_win64_20261130\picoAvdConfig\avd\..\avd\Pico_avd\system.img.qcow2,overlap-check=none,cache=unsafe: [block]============= bdrv_get_full_backing_filename: dest=D:\PICO\swan_rls_spaceos_oversea_K_pico_emulator_win64_20261130\system-images\system-images\system.img
+2026-12-23T01:00:17.725645-06 D:\PICO\swan_rls_spaceos_oversea_K_pico_emulator_win64_20261130\qemu\windows-x86_64\qemu-system-x86_64.exe: -drive if=none,index=1,id=cache,if=none,file=D:\PICO\swan_rls_spaceos_oversea_K_pico_emulator_win64_20261130\picoAvdConfig\avd\..\avd\Pico_avd\cache.img.qcow2,overlap-check=none,cache=unsafe,l2-cache-size=1048576: [block]============= bdrv_get_full_backing_filename: dest=D:\PICO\swan_rls_spaceos_oversea_K_pico_emulator_win64_20261130\picoAvdConfig\avd\..\avd\Pico_avd\cache.img
+2026-12-23T01:00:17.727152-06 D:\PICO\swan_rls_spaceos_oversea_K_pico_emulator_win64_20261130\qemu\windows-x86_64\qemu-system-x86_64.exe: -drive if=none,index=2,id=userdata,if=none,file=D:\PICO\swan_rls_spaceos_oversea_K_pico_emulator_win64_20261130\picoAvdConfig\avd\..\avd\Pico_avd\userdata-qemu.img.qcow2,overlap-check=none,cache=unsafe,l2-cache-size=1048576: [block]============= bdrv_get_full_backing_filename: dest=D:\PICO\swan_rls_spaceos_oversea_K_pico_emulator_win64_20261130\picoAvdConfig\avd\..\avd\Pico_avd\userdata-qemu.img
+2026-12-23T01:00:17.730722-06 D:\PICO\swan_rls_spaceos_oversea_K_pico_emulator_win64_20261130\qemu\windows-x86_64\qemu-system-x86_64.exe: -drive if=none,index=3,id=encrypt,if=none,file=D:\PICO\swan_rls_spaceos_oversea_K_pico_emulator_win64_20261130\picoAvdConfig\avd\..\avd\Pico_avd\encryptionkey.img.qcow2,overlap-check=none,cache=unsafe,l2-cache-size=1048576: [block]============= bdrv_get_full_backing_filename: dest=D:\PICO\swan_rls_spaceos_oversea_K_pico_emulator_win64_20261130\picoAvdConfig\avd\..\avd\Pico_avd\encryptionkey.img
+2026-12-23T01:00:17.732200-06 D:\PICO\swan_rls_spaceos_oversea_K_pico_emulator_win64_20261130\qemu\windows-x86_64\qemu-system-x86_64.exe: -drive if=none,index=4,id=vendor,if=none,file=D:\PICO\swan_rls_spaceos_oversea_K_pico_emulator_win64_20261130\picoAvdConfig\avd\..\avd\Pico_avd\vendor.img.qcow2,overlap-check=none,cache=unsafe: [block]============= bdrv_get_full_backing_filename: dest=D:\PICO\swan_rls_spaceos_oversea_K_pico_emulator_win64_20261130\system-images\system-images\vendor.img
+01:00:17.737 WARNING      | saveSnToFile ------sn is null, return
+host doesn't support requested feature: CPUID.07H:EBX.tsc-adjust [bit 1]
+host doesn't support requested feature: CPUID.07H:EBX.tsc-adjust [bit 1]
+host doesn't support requested feature: CPUID.07H:EBX.tsc-adjust [bit 1]
+host doesn't support requested feature: CPUID.07H:EBX.tsc-adjust [bit 1]
+host doesn't support requested feature: CPUID.07H:EBX.tsc-adjust [bit 1]
+host doesn't support requested feature: CPUID.07H:EBX.tsc-adjust [bit 1]
+pc_memory_init: above 4g size: c0000000
+wasapi: event-output mode=shared rate=48000 channels=2 buffer_frames=2400 period_frames=480 common_frames=4800 threshold=2880 credit_limit=2880
+01:00:18.150 INFO         | Monitoring duration of emulator setup.
+01:00:18.151 INFO         | Sending message to ADB server: host:emulator:5555
+01:00:18.190 INFO         | Using security allow list from: D:\PICO\swan_rls_spaceos_oversea_K_pico_emulator_win64_20261130\lib\emulator_access.json
+01:00:18.194 INFO         | The active JSON Web Key Sets can be found here: C:\Users\senti\AppData\Local\Temp\avd\pico_running\4348\jwks\2a3277f5-f045-467d-ae53-542695017a81\active.jwk
+01:00:18.195 INFO         | Scanning C:\Users\senti\AppData\Local\Temp\avd\pico_running\4348\jwks\2a3277f5-f045-467d-ae53-542695017a81 for jwk keys.
+01:00:18.198 INFO         | Started GRPC server at 127.0.0.1:8554, security: Local, auth: +token
+01:00:18.200 INFO         | Advertising in: C:\Users\senti\AppData\Local\Temp\avd\pico_running\pid_4348.ini
+01:00:18.228 INFO         | wf EmulatorWindow: setup get Max fps: 60
+01:00:18.228 INFO         | Setting display: 0 configuration to: 2160x2158, dpi: 320x320 
+01:00:18.229 INFO         | Setting display: 1 configuration to: 2160x2158, dpi: 320x320 
+01:00:18.229 INFO         | Setting display: 2 configuration to: 2160x2158, dpi: 320x320 
+01:00:18.229 INFO         | setDisplayActiveConfig 2
+whpx: injection failed, MSI (0, 0) delivery: 0, dest_mode: 0, trigger mode: 0, vector: 0, lost (c0350005)
+01:00:18.263 INFO         | BOOT_MILESTONE | phase=ANDROID_SESSION_PHASE_RUNNING | detail=Emulator is ready to start VM work
+01:00:18.263 INFO         | BOOT_MILESTONE | phase=SNAPSHOT_LOAD_START | detail=Trying Quick Boot snapshot load
+01:00:18.264 INFO         | BOOT_MILESTONE | phase=SNAPSHOT_LOAD_SUCCESS | detail=Quick Boot snapshot loaded
+01:00:18.264 INFO         | BOOT_MILESTONE | phase=ANDROID_GUEST_VM_START | detail=Starting VM and guest CPU execution
+01:00:18.272 INFO         | Creating swapchain with size 615x614.
+01:00:18.277 INFO         | Swapchain surface format selected: format=VK_FORMAT_B8G8R8A8_UNORM, colorSpace=VK_COLOR_SPACE_SRGB_NONLINEAR_KHR
+01:00:18.288 INFO         | Creating swapchain with size 615x614.
+01:00:18.293 INFO         | Swapchain surface format selected: format=VK_FORMAT_B8G8R8A8_UNORM, colorSpace=VK_COLOR_SPACE_SRGB_NONLINEAR_KHR
+01:00:18.301 INFO         | Creating swapchain with size 615x614.
+01:00:18.306 INFO         | Swapchain surface format selected: format=VK_FORMAT_B8G8R8A8_UNORM, colorSpace=VK_COLOR_SPACE_SRGB_NONLINEAR_KHR
+01:00:18.564 WARNING      | adb command 'D:\PICO\swan_rls_spaceos_oversea_K_pico_emulator_win64_20261130\system-images\platform-tools\adb.exe -s emulator-5554 shell am start-foreground-service -e meter on com.android.emulator.radio.config/.MeterService ' failed: 'adb.exe: device offline'
+01:00:46.956 INFO         | Sending message to ADB server: host:emulator:5555
+01:00:48.040 INFO         | handleGuestToHostCommand: guestCommand.type: 9
+01:00:48.042 INFO         | GetGuestCmd: VSYNC_ADJUST_ENABLED 1
+01:00:48.042 INFO         | setVsyncAdjustEnabled start detect
+01:00:48.042 INFO         | handleGuestToHostCommand: guestCommand.type: 1
+01:00:48.043 INFO         | slot_handleGuestCommand: GET_CURRENT_FOV, ConfigFOV 95.000000
+01:00:48.043 INFO         | handleGuestToHostCommand: guestCommand.type: 9
+01:00:48.043 INFO         | GetGuestCmd: VSYNC_ADJUST_ENABLED 1
+01:00:48.043 INFO         | setVsyncAdjustEnabled to 1, but it is already 1
+01:00:48.156 WARNING      | vkGetInstanceProcAddr failed for vkCreateDebugUtilsMessengerEXT
+01:00:48.157 INFO         | Created VkInstance:000002239B7F3170 for application:surfaceflinger engine:android platform.
+01:00:48.282 INFO         | Created VkDevice:000002239B3A9330 for application:surfaceflinger engine:android platform ASTC LDR emulation:on ASTC HDR emulation:on ASTC CPU decoding:off ETC2 emulation:on.
+01:00:48.327 WARNING      | vkGetInstanceProcAddr failed for vkCreateDebugUtilsMessengerEXT
+01:00:48.327 INFO         | Created VkInstance:000002239BF80B90 for application:surfaceflinger engine:android platform.
+01:00:49.076 INFO         | handleGuestToHostCommand: guestCommand.type: 9
+01:00:49.077 INFO         | GetGuestCmd: VSYNC_ADJUST_ENABLED 0
+01:00:49.077 INFO         | setVsyncAdjustEnabled stop detect
+01:00:51.302 WARNING      | vkGetInstanceProcAddr failed for vkCreateDebugUtilsMessengerEXT
+01:00:51.302 INFO         | Created VkInstance:000002239C245F90 for application:bootanimation engine:ANGLE(3254f9e8f440).
+01:00:51.441 INFO         | Created VkDevice:000002239C2E6C90 for application:bootanimation engine:ANGLE(3254f9e8f440) ASTC LDR emulation:on ASTC HDR emulation:on ASTC CPU decoding:off ETC2 emulation:on.
+I1223 01:00:51.687237   18948 emulator-qt-window.cpp:2447] BOOT_MILESTONE | phase=ANDROID_GUEST_FIRST_FRAME_READY | duration_s=65 | detail=Received first guest frame callback
+01:00:51.690 INFO         | Checking system compatibility:
+01:00:51.690 INFO         |   Checking: hasCompatibleHypervisor
+01:00:51.690 INFO         |      Ok: Hypervisor compatibility to run avd: `Pico` are met
+01:00:51.690 INFO         |   Checking: hasSufficientSystem
+01:00:51.690 INFO         |      Ok: System requirements to run avd: `Pico` are met
+01:00:51.690 INFO         |   Checking: hasSufficientHwGpu
+01:00:51.690 INFO         |      Ok: Hardware GPU compatibility checks are not required
+01:00:51.690 INFO         |   Checking: hasSufficientDiskSpace
+01:00:51.690 INFO         |      Ok: Disk space requirements to run avd: `Pico` are met
+01:00:54.197 INFO         | handleGuestToHostCommand: guestCommand.type: 9
+01:00:54.198 INFO         | GetGuestCmd: VSYNC_ADJUST_ENABLED 0
+01:00:54.198 INFO         | setVsyncAdjustEnabled to 0, but it is already 0
+01:00:58.658 INFO         | handleGuestToHostCommand: guestCommand.type: 0
+01:00:58.658 INFO         | slot_handleGuestCommand: cmd=PICO_SERVICE_STARTED
+01:00:58.658 INFO         | initButtonsStatus
+01:00:58.658 INFO         | switchTrackingMode: mode = 2(0:left controller, 1:right controller, 2:eye gesture)
+01:00:58.659 INFO         | handleGuestToHostCommand: guestCommand.type: 11
+01:00:58.659 INFO         | handleGuestToHostCommand: guestCommand.type: 12
+01:00:58.660 INFO         | handleUICommand: cmd=80, extra=EYE
+01:00:58.661 INFO         | handleUICommand: invoke set tracking mode to EYE_HAND_TRACKING
+01:00:58.661 INFO         | setTrackingMode: mode=1
+01:00:58.661 INFO         | setTrackingMode: mode=1
+01:00:58.724 INFO         | setScene: requested=0 current=0
+01:00:58.724 INFO         | setScene: reset camera sceneCode=0
+01:00:58.724 INFO         | resetCameraPose mTrackingMode=1
+01:00:58.725 INFO         | setScene: sent SWITCH_MR_SCENE sceneCode=0
+01:00:58.725 INFO         | syncGuestHandModelVisibility: SET_HAND_MODEL_VISIBLE=0
+01:00:58.725 INFO         | slot_handleGuestCommand: SCREEN_STATUS_CHANGED=1
+01:00:58.725 INFO         | slot_handleGuestCommand: RENDER_TYPE_CHANGED value=1
+01:00:58.751 INFO         | handleGuestToHostCommand: guestCommand.type: 10
+01:00:58.812 INFO         | initializeStorage: contentPath=D:\PICO\swan_rls_spaceos_oversea_K_pico_emulator_win64_20261130\picoAvdConfig\avd\..\avd\Pico_avd, availableBytes=529299800064, availableGiB=492
+01:00:58.812 INFO         | initializeStorage: configuredDataPartitionBytes=10737418240, configuredStorageGiB=10
+01:00:58.812 INFO         | initializeStorage: recommendedStorageGiB=394, range=[6, 394] GiB, appliedStorageGiB=10, pendingStorageGiB=10
+01:00:58.937 INFO         | currentSnapshotType: avdSettingsFile=D:\PICO\swan_rls_spaceos_oversea_K_pico_emulator_win64_20261130\picoAvdConfig\avd\..\avd\Pico_avd/AVD.conf
+01:00:58.937 INFO         | currentSnapshotType: configIniPath=D:/PICO/swan_rls_spaceos_oversea_K_pico_emulator_win64_20261130/picoAvdConfig/avd/../avd/Pico_avd/config.ini
+01:00:58.937 INFO         | currentSnapshotType: reading config ini from D:/PICO/swan_rls_spaceos_oversea_K_pico_emulator_win64_20261130/picoAvdConfig/avd/../avd/Pico_avd/config.ini
+01:00:58.943 INFO         | currentSnapshotType: forceColdBoot is true, return snapshot type: None
+01:00:59.170 INFO         | slot_handleGuestCommand: SYSTEM_PROP_CONFIG
+01:00:59.170 INFO         | slot_handleGuestCommand: DEBUG_UI_CONFIG_DATA key=0, value=0
+01:00:59.170 INFO         | slot_handleGuestCommand: DEBUG_UI_CONFIG_DATA key=1, value=0
+01:00:59.170 INFO         | slot_handleGuestCommand: DEBUG_UI_CONFIG_DATA key=2, value=0
+01:00:59.170 INFO         | slot_handleGuestCommand: DEBUG_UI_CONFIG_DATA key=3, value=0
+01:00:59.170 INFO         | slot_handleGuestCommand: DEBUG_UI_CONFIG_DATA key=4, value=0
+01:00:59.170 INFO         | slot_handleGuestCommand: DEBUG_UI_CONFIG_DATA key=5, value=0
+01:00:59.170 INFO         | slot_handleGuestCommand: DEBUG_UI_CONFIG_DATA key=6, value=0
+01:00:59.170 INFO         | slot_handleGuestCommand: DEBUG_UI_CONFIG_DATA key=7, value=0
+01:00:59.170 INFO         | slot_handleGuestCommand: DEBUG_UI_CONFIG_DATA key=8, value=0
+01:00:59.170 INFO         | slot_handleGuestCommand: DEBUG_UI_CONFIG_DATA key=9, value=0
+01:00:59.170 INFO         | slot_handleGuestCommand: DEBUG_UI_CONFIG_DATA key=10, value=0
+01:00:59.170 INFO         | slot_handleGuestCommand: DEBUG_UI_CONFIG_DATA key=11, value=0
+01:00:59.170 INFO         | slot_handleGuestCommand: DEBUG_UI_CONFIG_DATA key=12, value=2
+01:00:59.171 INFO         | slot_handleGuestCommand: DEBUG_UI_CONFIG_DATA key=13, value=1
+01:00:59.347 INFO         | handleGuestToHostCommand: guestCommand.type: 9
+01:00:59.347 INFO         | GetGuestCmd: VSYNC_ADJUST_ENABLED 0
+01:00:59.347 INFO         | setVsyncAdjustEnabled to 0, but it is already 0
+01:01:01.142 WARNING      | vkGetInstanceProcAddr failed for vkCreateDebugUtilsMessengerEXT
+01:01:01.142 INFO         | Created VkInstance:000002260180F970 for application:android framework engine:android framework.
+01:01:01.261 INFO         | Created VkDevice:0000022601F472E0 for application:android framework engine:android framework ASTC LDR emulation:on ASTC HDR emulation:on ASTC CPU decoding:off ETC2 emulation:on.
+01:01:02.366 WARNING      | vkGetInstanceProcAddr failed for vkCreateDebugUtilsMessengerEXT
+01:01:02.366 INFO         | Created VkInstance:00000226021597A0 for application:oopc_sec engine:null.
+01:01:02.488 INFO         | Created VkDevice:000002265ED96910 for application:oopc_sec engine:null ASTC LDR emulation:on ASTC HDR emulation:on ASTC CPU decoding:off ETC2 emulation:on.
+01:01:03.227 WARNING      | vkGetInstanceProcAddr failed for vkCreateDebugUtilsMessengerEXT
+01:01:03.227 INFO         | Created VkInstance:000002265EDCD260 for application:com.pico.xr.openxr_runtime engine:ANGLE(3254f9e8f440).
+01:01:03.364 INFO         | Created VkDevice:000002265F731660 for application:com.pico.xr.openxr_runtime engine:ANGLE(3254f9e8f440) ASTC LDR emulation:on ASTC HDR emulation:on ASTC CPU decoding:off ETC2 emulation:on.
+01:01:04.462 INFO         | handleGuestToHostCommand: guestCommand.type: 9
+01:01:04.462 INFO         | GetGuestCmd: VSYNC_ADJUST_ENABLED 0
+01:01:04.462 INFO         | setVsyncAdjustEnabled to 0, but it is already 0
+01:01:07.058 INFO         | Destroyed VkDevice:000002239C2E6C90
+01:01:07.074 INFO         | Destroyed VkInstance:000002239C245F90 for application:bootanimation engine:ANGLE(3254f9e8f440).
+01:01:07.386 INFO         | Boot completed in 80922 ms
+01:01:07.388 INFO         | Increasing screen off timeout, logcat buffer size to 2M.
+01:01:07.590 INFO         | syncGuestHandModelVisibility: SET_HAND_MODEL_VISIBLE=0
+01:01:07.674 INFO         | handleGuestToHostCommand: guestCommand.type: 9
+01:01:07.674 INFO         | GetGuestCmd: VSYNC_ADJUST_ENABLED 0
+01:01:07.674 INFO         | setVsyncAdjustEnabled to 0, but it is already 0
+01:01:07.871 WARNING      | vkGetInstanceProcAddr failed for vkCreateDebugUtilsMessengerEXT
+01:01:07.871 INFO         | Created VkInstance:000002239C3B8080 for application:android framework engine:android framework.
+01:01:07.996 INFO         | Created VkDevice:000002239C212450 for application:android framework engine:android framework ASTC LDR emulation:on ASTC HDR emulation:on ASTC CPU decoding:off ETC2 emulation:on.
+01:01:08.114 INFO         | handleGuestToHostCommand: guestCommand.type: 9
+01:01:08.114 INFO         | GetGuestCmd: VSYNC_ADJUST_ENABLED 0
+01:01:08.114 INFO         | setVsyncAdjustEnabled to 0, but it is already 0
+01:01:09.322 INFO         | handleGuestToHostCommand: guestCommand.type: 9
+01:01:09.322 INFO         | GetGuestCmd: VSYNC_ADJUST_ENABLED 0
+01:01:09.322 INFO         | setVsyncAdjustEnabled to 0, but it is already 0
+01:01:09.613 INFO         | handleGuestToHostCommand: guestCommand.type: 9
+01:01:09.613 INFO         | GetGuestCmd: VSYNC_ADJUST_ENABLED 0
+01:01:09.613 INFO         | setVsyncAdjustEnabled to 0, but it is already 0
+01:01:10.520 INFO         | handleGuestToHostCommand: guestCommand.type: 9
+01:01:10.520 INFO         | GetGuestCmd: VSYNC_ADJUST_ENABLED 0
+01:01:10.520 INFO         | setVsyncAdjustEnabled to 0, but it is already 0
+01:01:11.731 INFO         | handleGuestToHostCommand: guestCommand.type: 9
+01:01:11.732 INFO         | GetGuestCmd: VSYNC_ADJUST_ENABLED 0
+01:01:11.732 INFO         | setVsyncAdjustEnabled to 0, but it is already 0
+01:01:14.898 WARNING      | vkGetInstanceProcAddr failed for vkCreateDebugUtilsMessengerEXT
+01:01:14.898 INFO         | Created VkInstance:000002239A9EFFB0 for application:com.pico.mrservice engine:ANGLE(3254f9e8f440).
+01:01:15.097 WARNING      | vkGetInstanceProcAddr failed for vkCreateDebugUtilsMessengerEXT
+01:01:15.097 INFO         | Created VkInstance:00000226F4AAE980 for application:oopc engine:null.
+01:01:15.115 INFO         | Created VkDevice:0000022752CA9240 for application:com.pico.mrservice engine:ANGLE(3254f9e8f440) ASTC LDR emulation:on ASTC HDR emulation:on ASTC CPU decoding:off ETC2 emulation:on.
+01:01:15.219 INFO         | Destroyed VkDevice:000002239C212450
+01:01:15.242 INFO         | Destroyed VkInstance:000002239C3B8080 for application:android framework engine:android framework.
+01:01:15.407 WARNING      | vkGetInstanceProcAddr failed for vkCreateDebugUtilsMessengerEXT
+01:01:15.407 INFO         | Created VkInstance:000002239C3B8080 for application:android framework engine:android framework.
+01:01:15.526 INFO         | Created VkDevice:000002239CD4F6B0 for application:android framework engine:android framework ASTC LDR emulation:on ASTC HDR emulation:on ASTC CPU decoding:off ETC2 emulation:on.
+01:01:15.798 WARNING      | vkGetInstanceProcAddr failed for vkCreateDebugUtilsMessengerEXT
+01:01:15.798 INFO         | Created VkInstance:0000022752C7D5E0 for application:oopc engine:null.
+01:01:16.027 WARNING      | vkGetInstanceProcAddr failed for vkCreateDebugUtilsMessengerEXT
+01:01:16.027 INFO         | Created VkInstance:00000227532B9C10 for application:spatial engine:spatialEngine.
+01:01:16.211 INFO         | Created VkDevice:00000227C4FD3230 for application:spatial engine:spatialEngine ASTC LDR emulation:on ASTC HDR emulation:on ASTC CPU decoding:off ETC2 emulation:on.
+01:01:21.533 INFO         | Destroyed VkDevice:000002239CD4F6B0
+01:01:21.557 INFO         | Destroyed VkInstance:000002239C3B8080 for application:android framework engine:android framework.
+01:01:21.893 WARNING      | vkGetInstanceProcAddr failed for vkCreateDebugUtilsMessengerEXT
+01:01:21.893 INFO         | Created VkInstance:00000227C5678720 for application:android framework engine:android framework.
+01:01:22.028 INFO         | Created VkDevice:00000226F4A7A5A0 for application:android framework engine:android framework ASTC LDR emulation:on ASTC HDR emulation:on ASTC CPU decoding:off ETC2 emulation:on.
+01:01:27.424 INFO         | Destroyed VkDevice:00000226F4A7A5A0
+01:01:27.451 INFO         | Destroyed VkInstance:00000227C5678720 for application:android framework engine:android framework.
+01:01:27.594 WARNING      | vkGetInstanceProcAddr failed for vkCreateDebugUtilsMessengerEXT
+01:01:27.594 INFO         | Created VkInstance:00000227C5678720 for application:android framework engine:android framework.
+01:01:27.714 INFO         | Created VkDevice:00000227CEDEE9F0 for application:android framework engine:android framework ASTC LDR emulation:on ASTC HDR emulation:on ASTC CPU decoding:off ETC2 emulation:on.
+01:01:33.336 INFO         | Destroyed VkDevice:00000227CEDEE9F0
+01:01:33.360 INFO         | Destroyed VkInstance:00000227C5678720 for application:android framework engine:android framework.
+01:01:33.457 WARNING      | vkGetInstanceProcAddr failed for vkCreateDebugUtilsMessengerEXT
+01:01:33.457 INFO         | Created VkInstance:00000227C5678720 for application:android framework engine:android framework.
+01:01:33.570 INFO         | Created VkDevice:000002239D289820 for application:android framework engine:android framework ASTC LDR emulation:on ASTC HDR emulation:on ASTC CPU decoding:off ETC2 emulation:on.
+01:01:33.942 WARNING      | vkGetInstanceProcAddr failed for vkCreateDebugUtilsMessengerEXT
+01:01:33.942 INFO         | Created VkInstance:00000227C5F13F60 for application:surfaceflinger engine:ANGLE(3254f9e8f440).
+01:01:34.069 INFO         | Created VkDevice:00000227D8BA9780 for application:surfaceflinger engine:ANGLE(3254f9e8f440) ASTC LDR emulation:on ASTC HDR emulation:on ASTC CPU decoding:off ETC2 emulation:on.
+01:01:34.084 INFO         | Destroyed VkDevice:00000227D8BA9780
+01:01:34.106 INFO         | Destroyed VkInstance:00000227C5F13F60 for application:surfaceflinger engine:ANGLE(3254f9e8f440).
+01:01:38.954 INFO         | Destroyed VkDevice:000002239D289820
+01:01:38.977 INFO         | Destroyed VkInstance:00000227C5678720 for application:android framework engine:android framework.
+01:01:39.060 WARNING      | vkGetInstanceProcAddr failed for vkCreateDebugUtilsMessengerEXT
+01:01:39.061 INFO         | Created VkInstance:00000227C5678720 for application:android framework engine:android framework.
+01:01:39.159 INFO         | Created VkDevice:00000227E0C00AC0 for application:android framework engine:android framework ASTC LDR emulation:on ASTC HDR emulation:on ASTC CPU decoding:off ETC2 emulation:on.
+01:01:42.804 INFO         | Created GPU decompression pipeline for format VK_FORMAT_ASTC_4x4_SRGB_BLOCK VK_IMAGE_TYPE_2D. ASTC decoder: NewBc3 ETC2 decoder: Bc3
+01:01:45.169 WARNING      | vkGetInstanceProcAddr failed for vkCreateDebugUtilsMessengerEXT
+01:01:45.169 INFO         | Created VkInstance:000002239B275610 for application:Unity engine:Unity.
+01:01:45.349 INFO         | Destroyed VkInstance:000002239B275610 for application:Unity engine:Unity.
+01:01:45.384 WARNING      | vkGetInstanceProcAddr failed for vkCreateDebugUtilsMessengerEXT
+01:01:45.384 INFO         | Created VkInstance:000002239B275610 for application:Unity engine:Unity.
+01:01:45.555 WARNING      | vkGetInstanceProcAddr failed for vkCreateDebugUtilsMessengerEXT
+01:01:45.555 INFO         | Created VkInstance:00000227D8C91160 for application:android framework engine:android framework.
+01:01:45.690 INFO         | Created VkDevice:000002280E338AD0 for application:Unity engine:Unity ASTC LDR emulation:on ASTC HDR emulation:on ASTC CPU decoding:off ETC2 emulation:on.
+01:01:45.705 INFO         | Created VkDevice:00000227DFC25040 for application:android framework engine:android framework ASTC LDR emulation:on ASTC HDR emulation:on ASTC CPU decoding:off ETC2 emulation:on.
+01:01:46.254 WARNING      | vkGetInstanceProcAddr failed for vkCreateDebugUtilsMessengerEXT
+01:01:46.254 INFO         | Created VkInstance:00000227E88C5850 for application:Spatial engine:WebEngine.
+01:01:46.453 INFO         | Created VkDevice:00000227E8403AA0 for application:Spatial engine:WebEngine ASTC LDR emulation:on ASTC HDR emulation:on ASTC CPU decoding:off ETC2 emulation:on.
+01:01:47.029 WARNING      | vkGetInstanceProcAddr failed for vkCreateDebugUtilsMessengerEXT
+01:01:47.029 INFO         | Created VkInstance:00000227E88C6D60 for application:android framework engine:android framework.
+01:01:47.199 INFO         | Created VkDevice:00000227D8E38FC0 for application:android framework engine:android framework ASTC LDR emulation:on ASTC HDR emulation:on ASTC CPU decoding:off ETC2 emulation:on.
+01:01:49.473 INFO         | Created GPU decompression pipeline for format VK_FORMAT_ASTC_6x6_UNORM_BLOCK VK_IMAGE_TYPE_2D. ASTC decoder: NewBc3 ETC2 decoder: Bc3
+01:04:11.765 INFO         | handleGuestToHostCommand: guestCommand.type: 9
+01:04:11.767 INFO         | GetGuestCmd: VSYNC_ADJUST_ENABLED 1
+01:04:11.767 INFO         | setVsyncAdjustEnabled start detect
+01:04:31.549 INFO         | setDisplayVsync to 24 (from=60 reason=partial_debounce max=60 enabled=1 no_adjust=0 active=1 visible=1 minimized=0)
+01:08:20.632 INFO         | setDisplayVsync to 60 (from=24 reason=uncovered max=60 enabled=1 no_adjust=0 active=1 visible=1 minimized=0)
+01:11:44.879 INFO         | setDisplayVsync to 1 (from=60 reason=full_debounce max=60 enabled=1 no_adjust=0 active=0 visible=1 minimized=0)
+01:13:25.233 INFO         | handleGuestToHostCommand: guestCommand.type: 9
+01:13:25.234 INFO         | GetGuestCmd: VSYNC_ADJUST_ENABLED 0
+01:13:25.234 INFO         | setVsyncAdjustEnabled stop detect
+01:13:25.234 INFO         | setDisplayVsync to 60 (from=1 reason=guest_disable max=60 enabled=0 no_adjust=0 active=0 visible=1 minimized=0)
+01:13:26.689 INFO         | handleGuestToHostCommand: guestCommand.type: 9
+01:13:26.689 INFO         | GetGuestCmd: VSYNC_ADJUST_ENABLED 0
+01:13:26.689 INFO         | setVsyncAdjustEnabled to 0, but it is already 0
+01:13:30.780 INFO         | handleGuestToHostCommand: guestCommand.type: 9
+01:13:30.780 INFO         | GetGuestCmd: VSYNC_ADJUST_ENABLED 0
+01:13:30.780 INFO         | setVsyncAdjustEnabled to 0, but it is already 0
+01:13:33.218 WARNING      | vkGetInstanceProcAddr failed for vkCreateDebugUtilsMessengerEXT
+01:13:33.218 INFO         | Created VkInstance:00000227E79D25F0 for application:android framework engine:android framework.
+01:13:33.443 INFO         | Created VkDevice:00000229BFF2F850 for application:android framework engine:android framework ASTC LDR emulation:on ASTC HDR emulation:on ASTC CPU decoding:off ETC2 emulation:on.
+01:13:35.520 WARNING      | vkGetInstanceProcAddr failed for vkCreateDebugUtilsMessengerEXT
+01:13:35.520 INFO         | Created VkInstance:00000227E8955B40 for application:com.shackleton2028.step0 engine:ANGLE(3254f9e8f440).
+01:13:35.697 INFO         | Created VkDevice:00000229BB6C4C30 for application:com.shackleton2028.step0 engine:ANGLE(3254f9e8f440) ASTC LDR emulation:on ASTC HDR emulation:on ASTC CPU decoding:off ETC2 emulation:on.
+01:13:36.563 INFO         | handleGuestToHostCommand: guestCommand.type: 2
+01:13:36.564 INFO         | slot_handleGuestCommand: SWITCH_TO_CONTROLLER_TRACKING
+01:13:36.564 INFO         | setTrackingMode: mode=0
+01:13:36.564 INFO         | switchTrackingMode: mode = 1(0:left controller, 1:right controller, 2:eye gesture)
+01:13:36.567 INFO         | handleUICommand: cmd=80, extra=RIGHT
+01:13:36.567 INFO         | handleUICommand: invoke set tracking mode to RIGHT_CONTROLLER_TRACKING
+01:13:36.567 INFO         | setTrackingMode: mode=0
+01:13:36.567 INFO         | syncGuestHandModelVisibility: SET_HAND_MODEL_VISIBLE=0
+01:13:36.691 WARNING      | vkGetInstanceProcAddr failed for vkCreateDebugUtilsMessengerEXT
+01:13:36.691 INFO         | Created VkInstance:000002280D159EA0 for application:oopc engine:null.
+01:13:36.916 WARNING      | vkGetInstanceProcAddr failed for vkCreateDebugUtilsMessengerEXT
+01:13:36.916 INFO         | Created VkInstance:00000227E895AF80 for application:Spatial engine:WebEngine.
+01:13:37.073 INFO         | Created VkDevice:00000227D3E352A0 for application:Spatial engine:WebEngine ASTC LDR emulation:on ASTC HDR emulation:on ASTC CPU decoding:off ETC2 emulation:on.
+01:13:42.440 INFO         | Destroyed VkDevice:00000227E8403AA0
+01:13:42.464 INFO         | Destroyed VkInstance:00000227E88C5850 for application:Spatial engine:WebEngine.
+01:13:44.897 INFO         | handleGuestToHostCommand: guestCommand.type: 9
+01:13:44.897 INFO         | GetGuestCmd: VSYNC_ADJUST_ENABLED 0
+01:13:44.898 INFO         | setVsyncAdjustEnabled to 0, but it is already 0
+01:13:45.812 INFO         | handleGuestToHostCommand: guestCommand.type: 9
+01:13:45.812 INFO         | GetGuestCmd: VSYNC_ADJUST_ENABLED 0
+01:13:45.813 INFO         | setVsyncAdjustEnabled to 0, but it is already 0
+01:13:45.880 INFO         | handleGuestToHostCommand: guestCommand.type: 9
+01:13:45.880 INFO         | GetGuestCmd: VSYNC_ADJUST_ENABLED 0
+01:13:45.880 INFO         | setVsyncAdjustEnabled to 0, but it is already 0
+01:16:45.904 INFO         | handleGuestToHostCommand: guestCommand.type: 9
+01:16:45.905 INFO         | GetGuestCmd: VSYNC_ADJUST_ENABLED 1
+01:16:45.905 INFO         | setVsyncAdjustEnabled start detect
+01:17:14.557 INFO         | handleUICommand: cmd=81, extra=
+01:29:19.741 INFO         | setDisplayVsync to 1 (from=60 reason=full_debounce max=60 enabled=1 no_adjust=0 active=0 visible=1 minimized=0)
+01:30:59.188 INFO         | handleGuestToHostCommand: guestCommand.type: 9
+01:30:59.189 INFO         | GetGuestCmd: VSYNC_ADJUST_ENABLED 0
+01:30:59.189 INFO         | setVsyncAdjustEnabled stop detect
+01:30:59.189 INFO         | setDisplayVsync to 60 (from=1 reason=guest_disable max=60 enabled=0 no_adjust=0 active=0 visible=1 minimized=0)
+01:30:59.243 INFO         | handleGuestToHostCommand: guestCommand.type: 9
+01:30:59.243 INFO         | GetGuestCmd: VSYNC_ADJUST_ENABLED 0
+01:30:59.243 INFO         | setVsyncAdjustEnabled to 0, but it is already 0
+01:30:59.294 INFO         | handleGuestToHostCommand: guestCommand.type: 9
+01:30:59.294 INFO         | GetGuestCmd: VSYNC_ADJUST_ENABLED 0
+01:30:59.294 INFO         | setVsyncAdjustEnabled to 0, but it is already 0
+01:31:10.903 INFO         | handleGuestToHostCommand: guestCommand.type: 9
+01:31:10.903 INFO         | GetGuestCmd: VSYNC_ADJUST_ENABLED 0
+01:31:10.903 INFO         | setVsyncAdjustEnabled to 0, but it is already 0
+01:31:11.607 INFO         | handleGuestToHostCommand: guestCommand.type: 9
+01:31:11.607 INFO         | GetGuestCmd: VSYNC_ADJUST_ENABLED 0
+01:31:11.607 INFO         | setVsyncAdjustEnabled to 0, but it is already 0
+01:31:24.487 INFO         | handleGuestToHostCommand: guestCommand.type: 9
+01:31:24.487 INFO         | GetGuestCmd: VSYNC_ADJUST_ENABLED 0
+01:31:24.488 INFO         | setVsyncAdjustEnabled to 0, but it is already 0
+01:31:24.607 INFO         | handleGuestToHostCommand: guestCommand.type: 9
+01:31:24.607 INFO         | GetGuestCmd: VSYNC_ADJUST_ENABLED 0
+01:31:24.607 INFO         | setVsyncAdjustEnabled to 0, but it is already 0
+01:31:24.671 INFO         | handleGuestToHostCommand: guestCommand.type: 9
+01:31:24.671 INFO         | GetGuestCmd: VSYNC_ADJUST_ENABLED 0
+01:31:24.671 INFO         | setVsyncAdjustEnabled to 0, but it is already 0
+01:34:04.206 INFO         | handleGuestToHostCommand: guestCommand.type: 9
+01:34:04.206 INFO         | GetGuestCmd: VSYNC_ADJUST_ENABLED 0
+01:34:04.206 INFO         | setVsyncAdjustEnabled to 0, but it is already 0
+01:34:04.358 INFO         | handleGuestToHostCommand: guestCommand.type: 9
+01:34:04.358 INFO         | GetGuestCmd: VSYNC_ADJUST_ENABLED 0
+01:34:04.358 INFO         | setVsyncAdjustEnabled to 0, but it is already 0
+01:34:04.511 INFO         | handleGuestToHostCommand: guestCommand.type: 9
+01:34:04.511 INFO         | GetGuestCmd: VSYNC_ADJUST_ENABLED 0
+01:34:04.511 INFO         | setVsyncAdjustEnabled to 0, but it is already 0
+01:37:06.021 INFO         | handleGuestToHostCommand: guestCommand.type: 9
+01:37:06.021 INFO         | GetGuestCmd: VSYNC_ADJUST_ENABLED 1
+01:37:06.021 INFO         | setVsyncAdjustEnabled start detect
+01:37:25.785 INFO         | setDisplayVsync to 1 (from=60 reason=full_debounce max=60 enabled=1 no_adjust=0 active=0 visible=1 minimized=0)
+01:37:57.540 INFO         | setDisplayVsync to 60 (from=1 reason=window_activate max=60 enabled=1 no_adjust=0 active=1 visible=1 minimized=0)
+01:38:00.399 INFO         | handleUICommand: cmd=67, extra=On
+01:38:00.565 INFO         | handleUICommand: cmd=67, extra=Off
+01:38:04.005 INFO         | Recreating swapchain...
+01:38:04.023 INFO         | Creating swapchain with size 736x736.
+01:38:04.034 INFO         | Swapchain surface format selected: format=VK_FORMAT_B8G8R8A8_UNORM, colorSpace=VK_COLOR_SPACE_SRGB_NONLINEAR_KHR
+01:38:04.057 INFO         | Recreating swapchain completed.
+01:38:04.411 WARNING      | vkGetInstanceProcAddr failed for vkCreateDebugUtilsMessengerEXT
+01:38:04.412 INFO         | Created VkInstance:00000227E1057820 for application:Spatial engine:WebEngine.
+01:38:04.797 INFO         | Created VkDevice:000002280D374C30 for application:Spatial engine:WebEngine ASTC LDR emulation:on ASTC HDR emulation:on ASTC CPU decoding:off ETC2 emulation:on.
+01:38:07.254 INFO         | Recreating swapchain...
+01:38:07.259 INFO         | Creating swapchain with size 615x614.
+01:38:07.268 INFO         | Swapchain surface format selected: format=VK_FORMAT_B8G8R8A8_UNORM, colorSpace=VK_COLOR_SPACE_SRGB_NONLINEAR_KHR
+01:38:07.273 INFO         | Recreating swapchain completed.
+01:38:09.364 INFO         | Recreating swapchain...
+01:38:09.371 INFO         | Creating swapchain with size 736x736.
+01:38:09.382 INFO         | Swapchain surface format selected: format=VK_FORMAT_B8G8R8A8_UNORM, colorSpace=VK_COLOR_SPACE_SRGB_NONLINEAR_KHR
+01:38:09.389 INFO         | Recreating swapchain completed.
+01:38:15.464 INFO         | Recreating swapchain...
+01:38:15.469 INFO         | Creating swapchain with size 615x614.
+01:38:15.478 INFO         | Swapchain surface format selected: format=VK_FORMAT_B8G8R8A8_UNORM, colorSpace=VK_COLOR_SPACE_SRGB_NONLINEAR_KHR
+01:38:15.483 INFO         | Recreating swapchain completed.
+01:38:33.321 INFO         | setScene: requested=4 current=0
+01:38:33.321 INFO         | setScene: reset camera sceneCode=4
+01:38:33.321 INFO         | resetCameraPose mTrackingMode=0
+01:38:33.322 INFO         | setScene: sent SWITCH_MR_SCENE sceneCode=4
+01:38:36.460 INFO         | left-tool-window: immserive thread stop
+01:38:36.463 INFO         | left-tool-window: ImmersiveThread::stop end
+01:38:50.461 INFO         | handleUICommand: cmd=67, extra=On
+01:38:50.653 INFO         | handleUICommand: cmd=67, extra=Off
+01:39:06.174 INFO         | left-tool-window: immserive thread stop
+01:39:06.174 INFO         | left-tool-window: ImmersiveThread::stop end
+01:39:13.242 INFO         | handleUICommand: cmd=70, extra=
+01:39:13.247 INFO         | requestInputLanguageSwitch: SWITCH_IME_LANGUAGE
+01:39:15.089 INFO         | handleUICommand: cmd=72, extra=
+01:39:21.221 INFO         | handleGuestToHostCommand: guestCommand.type: 8
+01:39:21.221 INFO         | slot_handleGuestCommand: FINISH_SYSTEM_SYNC
+01:39:21.221 INFO         | System run sync status: 1, timer.elapsed(): 28
+01:39:21.221 INFO         | EmulatorQtWindow::slot_requestClose
+01:39:21.227 INFO         | Wait for emulator (pid 4348) 20 seconds to shutdown gracefully before kill;you can set environment variable ANDROID_EMULATOR_WAIT_TIME_BEFORE_KILL(in seconds) to change the default value (20 seconds)
+01:39:21.233 INFO         | BOOT_MILESTONE | phase=ANDROID_SESSION_PHASE_EXIT | detail=QEMU main loop exited
+01:39:21.247 INFO         | Emulator process termination status: 1
+01:39:21.883 INFO         | EmulatorContainer::closeEvent()
+01:39:21.952 INFO         | EmulatorQtWindow::closeEvent
+01:39:21.974 INFO         | EmulatorQtWindow::slot_clearInstance
+01:39:22.006 INFO         | ToolWindow::~ToolWindow()
+01:39:22.011 INFO         | tracking_event_destroy
+01:39:22.011 INFO         | TrackingEventClient::~TrackingEventClient
+01:39:22.122 INFO         | ~TrackingEventClient looper force quit
+01:39:22.124 INFO         | TrackingEventClient::~TrackingEventClient looper thread join done
+01:39:22.155 INFO         | Destroyed VkDevice:00000227E0C00AC0
+01:39:22.235 INFO         | Destroyed VkInstance:00000227C5678720 for application:android framework engine:android framework.
+01:39:22.240 INFO         | Destroyed VkDevice:000002265ED96910
+01:39:22.272 INFO         | Destroyed VkInstance:00000226021597A0 for application:oopc_sec engine:null.
+01:39:22.295 INFO         | Destroyed VkDevice:000002265F731660
+01:39:22.327 INFO         | Destroyed VkInstance:000002265EDCD260 for application:com.pico.xr.openxr_runtime engine:ANGLE(3254f9e8f440).
+01:39:22.352 INFO         | Destroyed VkDevice:000002239B3A9330
+01:39:22.386 INFO         | Destroyed VkInstance:000002239B7F3170 for application:surfaceflinger engine:android platform.
+01:39:22.409 INFO         | Destroyed VkInstance:000002239BF80B90 for application:surfaceflinger engine:android platform.
+01:39:22.413 INFO         | Destroyed VkDevice:00000227DFC25040
+01:39:22.458 INFO         | Destroyed VkInstance:00000227D8C91160 for application:android framework engine:android framework.
+01:39:22.471 INFO         | Destroyed VkInstance:00000226F4AAE980 for application:oopc engine:null.
+01:39:22.474 INFO         | Destroyed VkDevice:00000227D3E352A0
+01:39:22.519 INFO         | Destroyed VkInstance:00000227E895AF80 for application:Spatial engine:WebEngine.
+01:39:22.688 INFO         | Destroyed VkDevice:00000227C4FD3230
+01:39:22.746 INFO         | Destroyed VkInstance:00000227532B9C10 for application:spatial engine:spatialEngine.
+01:39:22.754 INFO         | Destroyed VkDevice:000002280D374C30
+01:39:22.789 INFO         | Destroyed VkInstance:00000227E1057820 for application:Spatial engine:WebEngine.
+01:39:22.791 INFO         | Destroyed VkDevice:0000022601F472E0
+01:39:22.820 INFO         | Destroyed VkInstance:000002260180F970 for application:android framework engine:android framework.
+01:39:22.850 INFO         | Destroyed VkDevice:000002280E338AD0
+01:39:22.888 INFO         | Destroyed VkInstance:000002239B275610 for application:Unity engine:Unity.
+01:39:22.892 INFO         | Destroyed VkDevice:0000022752CA9240
+01:39:22.924 INFO         | Destroyed VkInstance:000002239A9EFFB0 for application:com.pico.mrservice engine:ANGLE(3254f9e8f440).
+01:39:22.938 INFO         | Destroyed VkInstance:0000022752C7D5E0 for application:oopc engine:null.
+01:39:22.940 INFO         | Destroyed VkDevice:00000227D8E38FC0
+01:39:22.979 INFO         | Destroyed VkInstance:00000227E88C6D60 for application:android framework engine:android framework.
+01:39:22.982 INFO         | Destroyed VkDevice:00000229BFF2F850
+01:39:23.020 INFO         | Destroyed VkInstance:00000227E79D25F0 for application:android framework engine:android framework.
+01:39:23.030 INFO         | Destroyed VkInstance:000002280D159EA0 for application:oopc engine:null.
+01:39:23.057 INFO         | Destroyed VkDevice:00000229BB6C4C30
+01:39:23.102 INFO         | Destroyed VkInstance:00000227E8955B40 for application:com.shackleton2028.step0 engine:ANGLE(3254f9e8f440).
+01:39:23.293 INFO         | EmulatorQtWindow::~EmulatorQtWindow
+01:39:23.293 INFO         | setCameraResetCallback: callback=clear
+01:39:23.293 INFO         | setAdbInterface: adb=(nil)
+01:39:23.296 INFO         | EmulatorContainer::~EmulatorContainer()
+_avdInfo_getSearchPaths; sdk root path is:D:\PICO\swan_rls_spaceos_oversea_K_pico_emulator_win64_20261130
+00:59:38.454 INFO         | info.c:_avdInfo_getSearchPaths; found a total of 2 search paths for this AVD
+00:59:38.454 INFO         | info.c:_avdInfo_getSearchPaths; search path: D:\PICO\swan_rls_spaceos_oversea_K_pico_emulator_win64_20261130\system-images\system-images
+00:59:38.454 INFO         | info.c:_avdInfo_getSearchPaths; search path: D:\PICO\swan_rls_spaceos_oversea_K_pico_emulator_win64_20261130\system-images\android\google_apis\x86_64\
+00:59:38.464 INFO         | emulator: Running :D:\PICO\swan_rls_spaceos_oversea_K_pico_emulator_win64_20261130\qemu\windows-x86_64\qemu-system-x86_64.exe
+worker_thread.cc Start
+worker_thread.cc Start
+handler_main.cc invoke exception_handler_server.Run
+handler_main.cc invoke exception_handler_server.Run. exit
+worker_thread.cc Stop send SignalSemaphore
+worker_thread.cc Stop Join
+worker_thread.cc Stop reset
+worker_thread.cc Stop send SignalSemaphore
+worker_thread.cc Stop Join
+worker_thread.cc Stop reset

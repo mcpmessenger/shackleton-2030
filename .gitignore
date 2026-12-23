@@ -1,0 +1,5 @@
+.godot/
+game/build/
+game/android/build/build/
+game/android/build/.gradle/
+*.idsig
