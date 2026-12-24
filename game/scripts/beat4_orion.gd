@@ -7,11 +7,16 @@ signal beat_completed(beat_id: String)
 signal next_requested()
 signal menu_requested()
 
+const ORION_SEAT_Z_OFFSET := -0.10   # Shifts seated_orion forward 10 cm so PLSS clears couch back
+
 var capsule: Node3D
 var panel: BeatPanel
 var audio: MissionAudio
 var camera_anchor := Vector3(0.34, 1.16, -0.04)   # SeatPlayer eye anchor
 var camera_look_at := Vector3(0.0, 1.12, -2.0)
+
+var _crew: Array[Dictionary] = []   # [{node, seat_id}]
+var _look_timer: float = 0.0
 
 var _hls_target: Node3D
 var _hls_rcs: RcsThrusterFx
@@ -105,6 +110,8 @@ func build() -> void:
 	capsule.call("set_flight_state", "pad")
 	_last_capsule_state = "pad"
 
+	_spawn_orion_crew()
+
 	# 52.1 m pure WHITE Starship HLS (docking nose at +Y -> rotated +90 X so nose points +Z toward Orion z = -2.30)
 	_hls_target = SpacecraftModels.build_hls_starship(false, false)
 	_hls_target.visible = false
@@ -128,6 +135,36 @@ func build() -> void:
 
 	print("[FARFIELD] beat=beat4 body=earth real_r_km=6371.0 scene_r_m=520.0 dist_m=895.0 scale=1:12252")
 	_set_phase("LIFTOFF")
+
+
+func _spawn_orion_crew() -> void:
+	var astro_scene := preload("res://crew/astronaut.tscn")
+	var specs := [
+		{"id": "commander", "x": -1.02, "accent": Color(0.74, 0.22, 0.22), "idle": false},
+		{"id": "pilot", "x": -0.34, "accent": Color(0.24, 0.45, 0.74), "idle": true},
+		{"id": "specialist", "x": 1.02, "accent": Color(0.76, 0.58, 0.20), "idle": false},
+	]
+	for sp in specs:
+		var a := astro_scene.instantiate() as Node3D
+		a.name = "Crew_" + str(sp["id"])
+		a.set("initial_pose", "seated_orion")
+		a.set("idle_enabled", bool(sp["idle"]))
+		a.position = Vector3(float(sp["x"]), 0.0, ORION_SEAT_Z_OFFSET)
+		capsule.add_child(a)
+		a.call("set_accent", sp["accent"])
+		a.call("set_pose", "seated_orion")
+		_disable_crew_shadows(a)
+		_crew.append({"node": a, "id": str(sp["id"])})
+	print("[CREW] ORION_SEATED count=%d z_offset=%.2f empty_seat=SeatPlayer" % [_crew.size(), ORION_SEAT_Z_OFFSET])
+
+
+static func _disable_crew_shadows(astro: Node3D) -> void:
+	var sk := astro.get_node_or_null("Skeleton")
+	if sk:
+		for mname in ["Body", "Harness"]:
+			var mi := sk.get_node_or_null(mname) as MeshInstance3D
+			if mi:
+				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
 func _on_btn(id: String) -> void:
@@ -171,11 +208,24 @@ func _set_phase(p: String) -> void:
 func _process(delta: float) -> void:
 	_t += delta
 	_panel_timer += delta
+	_look_timer += delta
 	var phase := "LIFTOFF"
 	var met_str := "00:00"
 	var range_m := 80.0
 	var closure := 0.0
 	var badge := "ASCENT"
+
+	# Update crew head look targets: clear during ascent & HARD DOCK; track player during coast & approach
+	if _look_timer >= 0.15:
+		_look_timer = 0.0
+		var track_player := (_t >= 10.0 and _t < 24.0)
+		var player_eye := capsule.to_global(Vector3(0.34, 1.16, -0.04))
+		for c in _crew:
+			var a: Node3D = c["node"]
+			if track_player:
+				a.call("set_look_target", player_eye)
+			else:
+				a.call("clear_look_target")
 
 	if _t < 5.0:
 		var u := _t / 5.0

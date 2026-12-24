@@ -111,6 +111,12 @@ var tunnel_hls_hatch_open := false
 var spawn_head_override: Variant = null
 var _capsule_ref: Node3D = null
 var _held_capsule_ctrl := ""
+var seat_targets: Array[Dictionary] = []
+var seated_id := ""
+var _seat_eye_world := Vector3.ZERO
+var _seat_forward := Vector3.FORWARD
+var _seat_glide_start := Vector3.ZERO
+var _seat_glide_t: float = 1.0
 
 var _prev_lmb_tap := false
 var _prev_r_trig_tap := false
@@ -213,6 +219,10 @@ func set_capsule_ref(cap: Node3D) -> void:
 	_capsule_ref = cap
 
 
+func set_seat_targets(list: Array[Dictionary]) -> void:
+	seat_targets = list
+
+
 func _build_fullscreen_overlay() -> void:
 	_fs_overlay = GlassMonitorOverlay.new()
 	add_child(_fs_overlay)
@@ -275,6 +285,9 @@ func reset_to_spawn(reason: String = "manual") -> void:
 		h["vel_samples"].clear()
 	_virtual_left_offset = Vector3.ZERO
 	_virtual_right_offset = Vector3.ZERO
+	is_seated = false
+	seated_id = ""
+	_seat_glide_t = 1.0
 	_mouse_lmb = false
 	_mouse_rmb = false
 	_touch_lmb = false
@@ -1177,6 +1190,15 @@ func _step_locomotion(delta: float, inp: Dictionary) -> void:
 				_capsule_ref.call("press_control", cid)
 				_held_capsule_ctrl = cid
 				consumed = true
+		if not consumed and not seat_targets.is_empty():
+			var s_hit := _raycast_seats(c_orig, c_dir, 4.5)
+			if bool(s_hit.get("hit", false)):
+				var sid := str(s_hit["id"])
+				if is_seated and seated_id == sid:
+					_release_seat("toggle")
+				else:
+					_occupy_seat(s_hit)
+				consumed = true
 		if consumed:
 			if tk == "lmb":
 				_display_consumed_lmb = true
@@ -1365,8 +1387,19 @@ func _step_locomotion(delta: float, inp: Dictionary) -> void:
 		else:
 			active_rail_label = "NO RAIL"
 
-	# 4. Drift thrust in look frame + ambient free-float drift (when neither seated nor grabbing a rail)
-	if not is_anchored:
+	# 4. Seated smooth glide / release OR Drift thrust in look frame + ambient free-float drift
+	if is_seated:
+		if stick.length() > STICK_DEADZONE or absf(vert) > STICK_DEADZONE:
+			_release_seat("thrust_input")
+		else:
+			_seat_glide_t = minf(_seat_glide_t + delta / 0.45, 1.0)
+			var u_g := smoothstep(0.0, 1.0, _seat_glide_t)
+			var desired_head := _seat_glide_start.lerp(_seat_eye_world, u_g)
+			origin.position += (desired_head - camera.global_position)
+			velocity = Vector3.ZERO
+			frictionless_drift = false
+			_ambient_stall_timer = 0.0
+	if not is_anchored and not is_seated:
 		if brake:
 			velocity = velocity.move_toward(Vector3.ZERO, BRAKE_DECEL * delta)
 			_ambient_stall_timer = 0.0
@@ -1401,7 +1434,82 @@ func _step_locomotion(delta: float, inp: Dictionary) -> void:
 		origin.position += velocity * delta
 
 	# 5. Soft collision / true geometric mirror bounce (no clipping, no random angles)
-	_enforce_cabin_bounds(is_anchored)
+	if not is_seated:
+		_enforce_cabin_bounds(is_anchored)
+
+
+func _raycast_seats(ray_origin: Vector3, ray_dir: Vector3, max_dist: float = 4.5) -> Dictionary:
+	var d_len := ray_dir.length()
+	if d_len < 0.0001:
+		return {"hit": false}
+	var dir := ray_dir / d_len
+	var best := {"hit": false}
+	var best_t := max_dist
+	for s in seat_targets:
+		var xf: Transform3D = s["transform"]
+		var he: Vector3 = s["half_extents"]
+		var inv := xf.affine_inverse()
+		var lo := inv * ray_origin
+		var ld := inv.basis * dir
+		var t_min := 0.05
+		var t_max := best_t
+		var ok := true
+		for axis in range(3):
+			var o_a: float = lo[axis]
+			var d_a: float = ld[axis]
+			var h_a: float = he[axis]
+			if absf(d_a) < 0.00001:
+				if o_a < -h_a or o_a > h_a:
+					ok = false
+					break
+			else:
+				var inv_d := 1.0 / d_a
+				var t1 := (-h_a - o_a) * inv_d
+				var t2 := (h_a - o_a) * inv_d
+				if t1 > t2:
+					var tmp := t1; t1 = t2; t2 = tmp
+				t_min = maxf(t_min, t1)
+				t_max = minf(t_max, t2)
+				if t_min > t_max:
+					ok = false
+					break
+		if ok and t_min < best_t:
+			best_t = t_min
+			best = s.duplicate()
+			best["hit"] = true
+			best["dist"] = t_min
+	return best
+
+
+func _occupy_seat(seat: Dictionary) -> void:
+	for side in ["left", "right"]:
+		var h: Dictionary = _hands[side]
+		h["grabbing"] = false
+		h["grab_id"] = ""
+	is_seated = true
+	seated_id = str(seat["id"])
+	_seat_eye_world = seat["eye_world"]
+	_seat_forward = seat["forward"]
+	_seat_glide_start = camera.global_position
+	_seat_glide_t = 0.0
+	velocity = Vector3.ZERO
+	frictionless_drift = false
+	_ambient_stall_timer = 0.0
+	print("[SEAT] OCCUPIED seat=%s eye=(%.2f,%.2f,%.2f)" % [
+		seated_id, _seat_eye_world.x, _seat_eye_world.y, _seat_eye_world.z
+	])
+
+
+func _release_seat(reason: String) -> void:
+	var old_id := seated_id
+	is_seated = false
+	seated_id = ""
+	_seat_glide_t = 1.0
+	velocity = _seat_forward * 0.25
+	frictionless_drift = true
+	_ambient_stall_timer = 0.0
+	_ambient_drift_suppressed = true
+	print("[SEAT] RELEASED seat=%s reason=%s vel=%.2f" % [old_id, reason, velocity.length()])
 
 
 func _compute_ambient_drift_velocity() -> Vector3:

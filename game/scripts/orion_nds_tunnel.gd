@@ -150,9 +150,29 @@ func build(rig: ZeroGRig, cabin: CabinBuilder, registry: HandrailRegistry, p_cap
 	_refresh_panel()
 
 	_rig.set_axial_tunnel_state(true, orion_hatch_open, hls_hatch_open)
+	_spawn_remaining_orion_crew()
 	print("[TRANSFER] ORION_CAPSULE_MATED capture=%s orion_hatch=%s hls_hatch=%s" % [
 		str(capture_confirmed), str(orion_hatch_open), str(hls_hatch_open)
 	])
+
+
+func _spawn_remaining_orion_crew() -> void:
+	if capsule == null:
+		return
+	var astro_scene := preload("res://crew/astronaut.tscn")
+	for sp in [
+		{"id": "commander", "x": -1.02, "accent": Color(0.74, 0.22, 0.22)},
+		{"id": "specialist", "x": 1.02, "accent": Color(0.76, 0.58, 0.20)},
+	]:
+		var a := astro_scene.instantiate() as Node3D
+		a.name = "OrionStay_" + str(sp["id"])
+		a.set("initial_pose", "seated_orion")
+		a.set("idle_enabled", false)
+		a.position = Vector3(float(sp["x"]), 0.0, -0.10)
+		capsule.add_child(a)
+		a.call("set_accent", sp["accent"])
+		a.call("set_pose", "seated_orion")
+		Beat4Orion._disable_crew_shadows(a)
 
 
 func get_panel() -> BeatPanel:

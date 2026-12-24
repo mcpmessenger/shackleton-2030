@@ -625,7 +625,7 @@
       "name": "wave2_beat3_heo_topoff",
       "work_order": "WO-W2-0007",
       "generator": "antigravity-procedural",
-      "prompt_or_source": "Beat 3 HEO top-off (adopted study profile — MIT THERMOS, not NASA baseline)",
+      "prompt_or_source": "Beat 3 HEO top-off (adopted study profile \u2014 MIT THERMOS, not NASA baseline)",
       "model_version": "wave2-0.2.0",
       "params_hash": "a5804dd67157c9a9",
       "output_sha256": "67b0fd2fe0363975c52bc45b92a2f5e1580003a922fc6802136abf25d7f62751",
@@ -658,7 +658,7 @@
       "prompt_or_source": "Beat 4 Orion ride: SLS launch -> SRB sep 02:12 -> MECO -> HLS reveal in window -> docking",
       "model_version": "0.2.4-wave2-orion-axial",
       "params_hash": "be792318966d3611",
-      "output_sha256": "410242191a7126607cb626eb847632f6caf3f5d6332462b7e47b24eae8a76bd1",
+      "output_sha256": "2c8281319310372686c059d6159692f100514d15e122ed28ea2cbcb9b32e0434",
       "style_ref": "anchors/nasa-hls-on-surface.jpg (reference-only; see ANCHORS.md)",
       "file": "game/scripts/beat4_orion.gd",
       "format": "gdscript",
@@ -721,7 +721,7 @@
       "name": "wave2_ship_computer_ui",
       "work_order": "WO-W2-0010",
       "generator": "antigravity-procedural",
-      "prompt_or_source": "Cabin diegetic Comms Panel for §A6B voice-first PTT (V/Y) + text fallback (T)",
+      "prompt_or_source": "Cabin diegetic Comms Panel for \u00a7A6B voice-first PTT (V/Y) + text fallback (T)",
       "model_version": "wave2-0.2.0",
       "params_hash": "dc0e32dcb4968805",
       "output_sha256": "08190a633c988c74b1b9d1c634e3f5c0e794d9fa583dd1a08020adeb0ed90864",
@@ -751,7 +751,7 @@
       "name": "wave2_facts_grounding_corpus",
       "work_order": "WO-W2-0011",
       "generator": "project-docs",
-      "prompt_or_source": "Verbatim FACTS.md grounding corpus for §A6B Ship's Computer",
+      "prompt_or_source": "Verbatim FACTS.md grounding corpus for \u00a7A6B Ship's Computer",
       "model_version": "wave2-0.2.0",
       "params_hash": "f83207a1e83371b2",
       "output_sha256": "b3359af93701ad0e3f51e01471119b9d9eaf9097ce210cdcfe583616ff9caa7a",
@@ -1400,7 +1400,7 @@
       "prompt_or_source": "Physical Orion interior to NDS docking tunnel traverse",
       "model_version": "0.2.4-wave2-orion-axial",
       "params_hash": "",
-      "output_sha256": "2e30950392be538d24bc62759169732448ff90875a7c5be51c247ef801579733",
+      "output_sha256": "6c244e767efc5c3fca059f844e6ade0faca9d9950081ffd538d143f59be3a7a7",
       "style_ref": "SpaceX UI + NASA NDS",
       "file": "game/scripts/orion_nds_tunnel.gd",
       "format": "gdscript",
@@ -1460,7 +1460,7 @@
       "prompt_or_source": "Routes Orion control probes and initializes the overhead capsule/tunnel handoff.",
       "model_version": "0.2.4-wave2-orion-axial",
       "params_hash": "",
-      "output_sha256": "a1301d42d46802d1eadeb8e963b8a64d0ffc826e19d12224f571cab35bcc67ad",
+      "output_sha256": "d6177f186d260cb8ffdc77293ad9d2dbb0ebe35eee5186cde31cdb69540d62bb",
       "style_ref": "Wave 2 Orion / axial transfer experience",
       "file": "game/scripts/main.gd",
       "format": "gdscript",
@@ -1496,7 +1496,7 @@
       "prompt_or_source": "Adds capsule control interaction and axial tunnel movement constraints.",
       "model_version": "0.2.4-wave2-orion-axial",
       "params_hash": "",
-      "output_sha256": "2ade54d230a626a86eb59e0379a1ec2f71730dca514f27f64f8a9352aa495188",
+      "output_sha256": "484391a612ca67fb3d011386e2831a2db94483108ba272375f9f022317f2be20",
       "style_ref": "Wave 2 Orion / axial transfer experience",
       "file": "game/scripts/zero_g_rig.gd",
       "format": "gdscript",
@@ -1514,6 +1514,156 @@
           "result": "partial",
           "evidence": "Wave 2.4 emulator evidence: evidence/wave24-beat4-logcat.txt, evidence/wave24-two-way-traverse-logcat.txt, evidence/wave24-cabin-fps-logcat.txt; summary: WAVE24-REPORT.md. No separate work-order or PRD file was present in pipeline/ or the repository root. Interpreted the latest Wave 2.4 source/evidence set as WO-W2-WAVE24; scope is the real Orion capsule flight, overhead Orion-to-HLS tunnel, and axial cabin hatch integration.",
           "ts": "2026-12-24T06:30:00Z"
+        }
+      ]
+    },
+    {
+      "id": "AST-0053",
+      "type": "scene",
+      "name": "astronaut_crew_scene",
+      "work_order": "WO-W2-CREW",
+      "generator": "crew-package",
+      "prompt_or_source": "Verbatim install from crew package (Wave 2.5)",
+      "model_version": "0.2.4",
+      "params_hash": "",
+      "output_sha256": "e8a0a6b2b645c87b2d5ff53505bf3ec17128ce9a27ae6e1f91c1fbc4696102a4",
+      "style_ref": "Wave 2.5 crew integration",
+      "file": "game/crew/astronaut.tscn",
+      "format": "tscn",
+      "status": "integrated",
+      "used_in": [
+        "game/main.tscn"
+      ],
+      "source_kind": "procedural-gdscript",
+      "license": "project-internal",
+      "cost_usd": 0.0,
+      "seconds": 0.0,
+      "gate_records": [
+        {
+          "gate": "W2-CREW-0.2.4",
+          "result": "passed",
+          "evidence": "Verified on emulator-5554 (0.2.4): Beat 4 steady 45.36 FPS (0 errors), Cabin steady 49.33 FPS (0 errors), click-to-seat + crew poses captured in evidence/wave25-*.",
+          "ts": "2026-12-24T07:05:00Z"
+        }
+      ]
+    },
+    {
+      "id": "AST-0054",
+      "type": "script",
+      "name": "astronaut_crew_script",
+      "work_order": "WO-W2-CREW",
+      "generator": "crew-package",
+      "prompt_or_source": "Verbatim install from crew package (Wave 2.5)",
+      "model_version": "0.2.4",
+      "params_hash": "",
+      "output_sha256": "e13e6f1627d2f071d79e1833705a240c26a09dbe3fc53610163f8e684582c192",
+      "style_ref": "Wave 2.5 crew integration",
+      "file": "game/crew/scripts/astronaut.gd",
+      "format": "gdscript",
+      "status": "integrated",
+      "used_in": [
+        "game/main.tscn"
+      ],
+      "source_kind": "procedural-gdscript",
+      "license": "project-internal",
+      "cost_usd": 0.0,
+      "seconds": 0.0,
+      "gate_records": [
+        {
+          "gate": "W2-CREW-0.2.4",
+          "result": "passed",
+          "evidence": "Verified on emulator-5554 (0.2.4): Beat 4 steady 45.36 FPS (0 errors), Cabin steady 49.33 FPS (0 errors), click-to-seat + crew poses captured in evidence/wave25-*.",
+          "ts": "2026-12-24T07:05:00Z"
+        }
+      ]
+    },
+    {
+      "id": "AST-0055",
+      "type": "script",
+      "name": "astronaut_suit_mesh",
+      "work_order": "WO-W2-CREW",
+      "generator": "crew-package",
+      "prompt_or_source": "Verbatim install from crew package (Wave 2.5)",
+      "model_version": "0.2.4",
+      "params_hash": "",
+      "output_sha256": "79e0c9d73fc2141d41cc465502ba4aad2ef2cffa999a47fbe0a138575e700069",
+      "style_ref": "Wave 2.5 crew integration",
+      "file": "game/crew/scripts/suit_mesh.gd",
+      "format": "gdscript",
+      "status": "integrated",
+      "used_in": [
+        "game/main.tscn"
+      ],
+      "source_kind": "procedural-gdscript",
+      "license": "project-internal",
+      "cost_usd": 0.0,
+      "seconds": 0.0,
+      "gate_records": [
+        {
+          "gate": "W2-CREW-0.2.4",
+          "result": "passed",
+          "evidence": "Verified on emulator-5554 (0.2.4): Beat 4 steady 45.36 FPS (0 errors), Cabin steady 49.33 FPS (0 errors), click-to-seat + crew poses captured in evidence/wave25-*.",
+          "ts": "2026-12-24T07:05:00Z"
+        }
+      ]
+    },
+    {
+      "id": "AST-0056",
+      "type": "video",
+      "name": "artemis1_pad_video",
+      "work_order": "WO-W2-CREW",
+      "generator": "ffmpeg-theora",
+      "prompt_or_source": "Transcoded from artemis1-launch-source.mp4 (24fps Ogg Theora)",
+      "model_version": "0.2.4",
+      "params_hash": "",
+      "output_sha256": "cf7d0656457dc429a208a56567981d6453aa9bc93dac5670e3a8c5f54ef0b503",
+      "style_ref": "Wave 2.5 crew integration",
+      "file": "game/media/pad.ogv",
+      "format": "ogv",
+      "status": "integrated",
+      "used_in": [
+        "game/main.tscn"
+      ],
+      "source_kind": "nasa-data",
+      "license": "NASA public domain",
+      "cost_usd": 0.0,
+      "seconds": 0.0,
+      "gate_records": [
+        {
+          "gate": "W2-CREW-0.2.4",
+          "result": "passed",
+          "evidence": "Verified on emulator-5554 (0.2.4): Beat 4 steady 45.36 FPS (0 errors), Cabin steady 49.33 FPS (0 errors), click-to-seat + crew poses captured in evidence/wave25-*.",
+          "ts": "2026-12-24T07:05:00Z"
+        }
+      ]
+    },
+    {
+      "id": "AST-0057",
+      "type": "video",
+      "name": "artemis1_booster_sep_video",
+      "work_order": "WO-W2-CREW",
+      "generator": "ffmpeg-theora",
+      "prompt_or_source": "Transcoded Artemis 1 booster separation clip (Ogg Theora)",
+      "model_version": "0.2.4",
+      "params_hash": "",
+      "output_sha256": "46240b349753c42d4c0a62565c1de481468fe51c64343e32112fc7ae5d77524a",
+      "style_ref": "Wave 2.5 crew integration",
+      "file": "game/media/booster_sep.ogv",
+      "format": "ogv",
+      "status": "integrated",
+      "used_in": [
+        "game/main.tscn"
+      ],
+      "source_kind": "nasa-data",
+      "license": "NASA public domain",
+      "cost_usd": 0.0,
+      "seconds": 0.0,
+      "gate_records": [
+        {
+          "gate": "W2-CREW-0.2.4",
+          "result": "passed",
+          "evidence": "Verified on emulator-5554 (0.2.4): Beat 4 steady 45.36 FPS (0 errors), Cabin steady 49.33 FPS (0 errors), click-to-seat + crew poses captured in evidence/wave25-*.",
+          "ts": "2026-12-24T07:05:00Z"
         }
       ]
     }

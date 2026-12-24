@@ -38,12 +38,14 @@ var rig: ZeroGRig
 var computer: ShipComputer
 var comms_ui: ShipComputerUI
 var orion_tunnel: OrionNdsTunnel
+var hls_companion: Node3D
 var displays: Array[CrewDisplay] = []
 
 var _elapsed: float = 0.0
 var _idle_seconds: float = 0.0
 var _display_timer: float = 0.0
 var _display_stagger_idx: int = 0
+var _companion_look_timer: float = 0.0
 var _perf_timer: float = 0.0
 var _frames_in_window: int = 0
 var _frame_total: int = 0
@@ -172,6 +174,7 @@ func _clear_active() -> void:
 	computer = null
 	comms_ui = null
 	orion_tunnel = null
+	hls_companion = null
 	displays.clear()
 	if menu_overlay and menu_overlay.is_open():
 		menu_overlay.close("mode_switch")
@@ -355,6 +358,37 @@ func _enter_cabin(from_beat5: bool) -> void:
 		all_monitors.append(orion_tunnel.get_panel())
 	rig.set_displays(all_monitors)
 
+	# Wire click-to-seat targets on the two HLS cabin crew seats (CrewSeatPort / CrewSeatStbd)
+	var seat_list: Array[Dictionary] = []
+	for col in cabin.fixture_colliders:
+		var cid := str(col.get("id", ""))
+		if cid == "seat_port" or cid == "seat_stbd":
+			var xf: Transform3D = col["transform"]
+			var fwd := -xf.basis.z.normalized()
+			seat_list.append({
+				"id": cid,
+				"transform": xf,
+				"half_extents": col["half_extents"],
+				"eye_world": xf.origin + Vector3(0.0, 0.44, -0.02),
+				"forward": fwd,
+			})
+	rig.set_seat_targets(seat_list)
+
+	# Spawn blue (Pilot) companion in HLS cabin in "float" pose, raised 12 cm above floor, clear of spawn/tunnel/displays
+	var astro_scene := preload("res://crew/astronaut.tscn")
+	hls_companion = astro_scene.instantiate() as Node3D
+	hls_companion.name = "HlsCompanionPilot"
+	hls_companion.set("initial_pose", "float")
+	hls_companion.position = Vector3(0.75, 0.12, -1.75)
+	hls_companion.rotation_degrees = Vector3(0.0, 24.0, 0.0)
+	cabin_root.add_child(hls_companion)
+	hls_companion.call("set_accent", Color(0.24, 0.45, 0.74))
+	hls_companion.call("set_pose", "float")
+	Beat4Orion._disable_crew_shadows(hls_companion)
+	print("[CREW] HLS_COMPANION role=pilot pose=float pos=(%.2f,%.2f,%.2f)" % [
+		hls_companion.position.x, hls_companion.position.y, hls_companion.position.z
+	])
+
 	for d in displays:
 		d.set_controls_hint(SPAWN_CONTROLS_HINT)
 	_refresh_displays(true)
@@ -532,6 +566,9 @@ func _process_menu_interaction() -> void:
 				elif target_id == "look_window":
 					_look_window_active = true
 					print("[BEAT4] LOOK_WINDOW_REVEAL pos=%s" % str((cap.get_node("WindowReveal") as Node3D).global_position))
+				elif target_id == "fit_check":
+					_align_menu_camera(Vector3(-0.38, 1.05, 0.55), Vector3(-1.02, 0.90, -0.05))
+					print("[CREW] FIT_CHECK_CAMERA_READY")
 	if _look_window_active and active_scene and active_scene.get("capsule") != null:
 		var wr := (active_scene.get("capsule") as Node3D).get_node_or_null("WindowReveal") as Node3D
 		if wr:
@@ -582,7 +619,11 @@ func _process(delta: float) -> void:
 
 	# --- Wave 1 HLS Cabin loop (identical behavior + §A6B Comms panel + verify probes) ---
 	_display_timer += delta
+	_companion_look_timer += delta
 	var head_pos := rig.get_head_position()
+	if hls_companion and _companion_look_timer >= 0.20:
+		_companion_look_timer = 0.0
+		hls_companion.call("set_look_target", head_pos)
 	var local_head_pos := rig.camera.position
 	if local_head_pos.distance_to(_last_head_pos) > 0.04:
 		_idle_seconds = 0.0
