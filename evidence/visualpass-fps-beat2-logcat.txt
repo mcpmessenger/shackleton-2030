@@ -1,0 +1,88 @@
+--------- beginning of main
+12-23 18:43:50.184 31476 31476 E godot   : WARNING: Property not found: 'xr/openxr/extensions/hand_tracking'.
+12-23 18:43:50.184 31476 31476 E godot   :    at: get_setting_with_override (core/config/project_settings.cpp:439)
+12-23 18:43:50.939 31476 31533 I godot   : Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+12-23 18:43:51.731 31476 31533 I godot   : OpenXR: Created instance for OpenXR 1.1.63
+12-23 18:43:51.731 31476 31533 I godot   : OpenXR: Running on OpenXR runtime:  Pico XRRuntime()   31122.0.65537
+12-23 18:43:51.940 31476 31533 I godot   : OpenGL API OpenGL ES 3.2.0 V@0772.0 (ANGLE 2.1.24130 git hash: 3254f9e8f440) - Compatibility - Using Device: Google Inc. (Qualcomm) - ANGLE Adreno (TM) 740 (Qualcomm, Vulkan 1.3.0 (AMD Radeon(TM) Graphics (0x00001638)), Qualcomm-2.0.279)
+12-23 18:43:51.999 31476 31533 I godot   : 
+12-23 18:43:54.925 31476 31533 I godot   : [W2] Loaded verify config start_mode=beat2 offline=false probes=0
+12-23 18:43:54.946 31476 31533 I godot   : [W1] OpenXR initialised; viewport.use_xr = true (stereo)
+12-23 18:43:54.947 31476 31533 I godot   : [W2] ENTER_MODE mode=beat2 full_run=false
+12-23 18:43:55.128 31476 31533 I godot   : [FARFIELD] beat=beat2 body=earth real_r_km=6371.0 scene_r_m=950.0 dist_m=1220.0 scale=1:6706
+12-23 18:43:55.265 31476 31533 I godot   : [MC] CALLOUT key=b2_approach caption="LEO rendezvous. HLS closing belly-to-belly with the propellant depot."
+12-23 18:43:55.285 31476 31533 I godot   : [W1] OpenXR session begun
+12-23 18:43:57.130 31476 31533 I godot   : [W2] beat=beat2 t=1.0 fps=22.3 eng_fps=2 ft=44.9ms draws=67 prims=15778 xr=stereo
+12-23 18:43:58.136 31476 31533 I godot   : [W2] beat=beat2 t=2.0 fps=51.6 eng_fps=45 ft=19.4ms draws=67 prims=15778 xr=stereo
+12-23 18:43:59.136 31476 31533 I godot   : [W2] beat=beat2 t=3.0 fps=60.0 eng_fps=60 ft=16.7ms draws=67 prims=15778 xr=stereo
+12-23 18:44:00.127 31476 31533 I godot   : [W2] beat=beat2 t=4.0 fps=58.0 eng_fps=58 ft=17.3ms draws=67 prims=15778 xr=stereo
+12-23 18:44:01.140 31476 31533 I godot   : [W2] beat=beat2 t=5.1 fps=59.3 eng_fps=61 ft=16.9ms draws=67 prims=15778 xr=stereo
+12-23 18:44:02.146 31476 31533 I godot   : [W2] beat=beat2 t=6.1 fps=59.7 eng_fps=58 ft=16.8ms draws=67 prims=15778 xr=stereo
+12-23 18:44:03.161 31476 31533 I godot   : [W2] beat=beat2 t=7.1 fps=59.4 eng_fps=60 ft=16.8ms draws=67 prims=15778 xr=stereo
+12-23 18:44:04.096 31476 31533 I godot   : [BEAT2] CAPTURE soft=true hard=true belly_to_belly=true
+12-23 18:44:04.097 31476 31533 I godot   : [MC] CALLOUT key=b2_capture caption="Belly-to-belly soft capture confirmed. Propellant transfer underway."
+12-23 18:44:04.160 31476 31533 I godot   : [W2] beat=beat2 t=8.1 fps=59.7 eng_fps=59 ft=16.7ms draws=67 prims=15778 xr=stereo
+12-23 18:44:05.161 31476 31533 I godot   : [W2] beat=beat2 t=9.1 fps=60.0 eng_fps=60 ft=16.7ms draws=67 prims=15778 xr=stereo
+12-23 18:44:06.179 31476 31533 I godot   : [W2] beat=beat2 t=10.1 fps=60.0 eng_fps=60 ft=16.7ms draws=67 prims=15778 xr=stereo
+12-23 18:44:07.096 31476 31533 I godot   : [BEAT2] TRANSFER hls_lox=14.0 hls_ch4=16.0 depot_lox=92.0 depot_ch4=90.0
+12-23 18:44:07.196 31476 31533 I godot   : [W2] beat=beat2 t=11.1 fps=60.1 eng_fps=61 ft=16.6ms draws=68 prims=16066 xr=stereo
+12-23 18:44:08.197 31476 31533 I godot   : [W2] beat=beat2 t=12.1 fps=59.9 eng_fps=59 ft=16.7ms draws=68 prims=16066 xr=stereo
+12-23 18:44:09.196 31476 31533 I godot   : [W2] beat=beat2 t=13.1 fps=60.0 eng_fps=60 ft=16.7ms draws=68 prims=16066 xr=stereo
+12-23 18:44:09.597 31476 31533 I godot   : [BEAT2] TRANSFER hls_lox=28.6 hls_ch4=31.1 depot_lox=77.4 depot_ch4=74.9
+12-23 18:44:10.194 31476 31533 I godot   : [W2] beat=beat2 t=14.1 fps=60.0 eng_fps=60 ft=16.7ms draws=68 prims=16066 xr=stereo
+12-23 18:44:11.196 31476 31533 I godot   : [W2] beat=beat2 t=15.1 fps=60.0 eng_fps=60 ft=16.7ms draws=68 prims=16066 xr=stereo
+12-23 18:44:12.095 31476 31533 I godot   : [BEAT2] TRANSFER hls_lox=43.1 hls_ch4=46.1 depot_lox=62.9 depot_ch4=59.9
+12-23 18:44:12.196 31476 31533 I godot   : [W2] beat=beat2 t=16.1 fps=60.0 eng_fps=60 ft=16.7ms draws=68 prims=16066 xr=stereo
+12-23 18:44:13.195 31476 31533 I godot   : [W2] beat=beat2 t=17.1 fps=60.0 eng_fps=60 ft=16.7ms draws=68 prims=16066 xr=stereo
+12-23 18:44:14.195 31476 31533 I godot   : [W2] beat=beat2 t=18.1 fps=60.0 eng_fps=60 ft=16.7ms draws=68 prims=16066 xr=stereo
+12-23 18:44:14.613 31476 31533 I godot   : [BEAT2] TRANSFER hls_lox=57.8 hls_ch4=61.2 depot_lox=48.2 depot_ch4=44.8
+12-23 18:44:15.196 31476 31533 I godot   : [W2] beat=beat2 t=19.1 fps=60.0 eng_fps=61 ft=16.7ms draws=68 prims=16066 xr=stereo
+12-23 18:44:16.196 31476 31533 I godot   : [W2] beat=beat2 t=20.1 fps=60.0 eng_fps=59 ft=16.7ms draws=68 prims=16066 xr=stereo
+12-23 18:44:17.128 31476 31533 I godot   : [BEAT2] TRANSFER hls_lox=72.4 hls_ch4=76.3 depot_lox=33.6 depot_ch4=29.7
+12-23 18:44:17.196 31476 31533 I godot   : [W2] beat=beat2 t=21.1 fps=60.0 eng_fps=60 ft=16.7ms draws=68 prims=16066 xr=stereo
+12-23 18:44:18.096 31476 31533 I godot   : [MC] CALLOUT key=b2_undock caption="Transfer complete. Depot undocking and departing."
+12-23 18:44:18.193 31476 31533 I godot   : [W2] beat=beat2 t=22.1 fps=60.0 eng_fps=60 ft=16.7ms draws=68 prims=16066 xr=stereo
+12-23 18:44:19.196 31476 31533 I godot   : [W2] beat=beat2 t=23.1 fps=60.0 eng_fps=60 ft=16.7ms draws=68 prims=16066 xr=stereo
+12-23 18:44:20.195 31476 31533 I godot   : [W2] beat=beat2 t=24.1 fps=60.0 eng_fps=60 ft=16.7ms draws=68 prims=16066 xr=stereo
+12-23 18:44:21.196 31476 31533 I godot   : [W2] beat=beat2 t=25.1 fps=60.0 eng_fps=60 ft=16.7ms draws=68 prims=16066 xr=stereo
+12-23 18:44:22.195 31476 31533 I godot   : [W2] beat=beat2 t=26.1 fps=60.0 eng_fps=60 ft=16.7ms draws=68 prims=16066 xr=stereo
+12-23 18:44:23.195 31476 31533 I godot   : [W2] beat=beat2 t=27.1 fps=60.0 eng_fps=60 ft=16.7ms draws=68 prims=16066 xr=stereo
+12-23 18:44:24.095 31476 31533 I godot   : [BEAT2] COMPLETE hls_lox=78.0 hls_ch4=82.0 depot_lox=28.0 depot_ch4=24.0
+12-23 18:44:24.196 31476 31533 I godot   : [W2] beat=beat2 t=28.1 fps=60.0 eng_fps=60 ft=16.7ms draws=68 prims=16066 xr=stereo
+12-23 18:44:25.196 31476 31533 I godot   : [W2] beat=beat2 t=29.1 fps=60.0 eng_fps=60 ft=16.7ms draws=68 prims=16066 xr=stereo
+12-23 18:44:26.195 31476 31533 I godot   : [W2] beat=beat2 t=30.1 fps=60.0 eng_fps=60 ft=16.7ms draws=68 prims=16066 xr=stereo
+12-23 18:44:27.196 31476 31533 I godot   : [W2] beat=beat2 t=31.1 fps=60.0 eng_fps=60 ft=16.7ms draws=68 prims=16066 xr=stereo
+12-23 18:44:28.196 31476 31533 I godot   : [W2] beat=beat2 t=32.1 fps=60.0 eng_fps=60 ft=16.7ms draws=68 prims=16066 xr=stereo
+12-23 18:44:29.196 31476 31533 I godot   : [W2] beat=beat2 t=33.1 fps=60.0 eng_fps=60 ft=16.7ms draws=68 prims=16066 xr=stereo
+12-23 18:44:30.195 31476 31533 I godot   : [W2] beat=beat2 t=34.1 fps=60.0 eng_fps=60 ft=16.7ms draws=68 prims=16066 xr=stereo
+12-23 18:44:31.195 31476 31533 I godot   : [W2] beat=beat2 t=35.1 fps=60.0 eng_fps=60 ft=16.7ms draws=68 prims=16066 xr=stereo
+12-23 18:44:32.196 31476 31533 I godot   : [W2] beat=beat2 t=36.1 fps=60.0 eng_fps=60 ft=16.7ms draws=68 prims=16066 xr=stereo
+12-23 18:44:33.196 31476 31533 I godot   : [W2] beat=beat2 t=37.1 fps=60.0 eng_fps=60 ft=16.7ms draws=68 prims=16066 xr=stereo
+12-23 18:44:34.195 31476 31533 I godot   : [W2] beat=beat2 t=38.1 fps=60.0 eng_fps=60 ft=16.7ms draws=68 prims=16066 xr=stereo
+12-23 18:44:35.196 31476 31533 I godot   : [W2] beat=beat2 t=39.1 fps=60.0 eng_fps=60 ft=16.7ms draws=68 prims=16066 xr=stereo
+12-23 18:44:36.196 31476 31533 I godot   : [W2] beat=beat2 t=40.1 fps=60.0 eng_fps=60 ft=16.7ms draws=68 prims=16066 xr=stereo
+12-23 18:44:37.196 31476 31533 I godot   : [W2] beat=beat2 t=41.1 fps=60.0 eng_fps=60 ft=16.7ms draws=68 prims=16066 xr=stereo
+12-23 18:44:38.194 31476 31533 I godot   : [W2] beat=beat2 t=42.1 fps=60.0 eng_fps=60 ft=16.7ms draws=68 prims=16066 xr=stereo
+12-23 18:44:39.197 31476 31533 I godot   : [W2] beat=beat2 t=43.1 fps=60.0 eng_fps=60 ft=16.7ms draws=68 prims=16066 xr=stereo
+12-23 18:44:40.196 31476 31533 I godot   : [W2] beat=beat2 t=44.1 fps=60.0 eng_fps=60 ft=16.7ms draws=68 prims=16066 xr=stereo
+12-23 18:44:41.195 31476 31533 I godot   : [W2] beat=beat2 t=45.1 fps=60.0 eng_fps=60 ft=16.7ms draws=68 prims=16066 xr=stereo
+12-23 18:44:42.195 31476 31533 I godot   : [W2] beat=beat2 t=46.1 fps=60.0 eng_fps=60 ft=16.7ms draws=68 prims=16066 xr=stereo
+12-23 18:44:43.213 31476 31533 I godot   : [W2] beat=beat2 t=47.1 fps=59.5 eng_fps=60 ft=16.8ms draws=68 prims=16066 xr=stereo
+12-23 18:44:44.212 31476 31533 I godot   : [W2] beat=beat2 t=48.1 fps=60.0 eng_fps=59 ft=16.7ms draws=68 prims=16066 xr=stereo
+12-23 18:44:45.213 31476 31533 I godot   : [W2] beat=beat2 t=49.1 fps=60.0 eng_fps=60 ft=16.7ms draws=68 prims=16066 xr=stereo
+12-23 18:44:46.229 31476 31533 I godot   : [W2] beat=beat2 t=50.1 fps=59.0 eng_fps=59 ft=16.9ms draws=68 prims=16066 xr=stereo
+12-23 18:44:47.230 31476 31533 I godot   : [W2] beat=beat2 t=51.1 fps=60.0 eng_fps=60 ft=16.7ms draws=109 prims=16942 xr=stereo
+12-23 18:44:48.229 31476 31533 I godot   : [W2] beat=beat2 t=52.1 fps=60.0 eng_fps=60 ft=16.7ms draws=68 prims=16066 xr=stereo
+12-23 18:44:49.229 31476 31533 I godot   : [W2] beat=beat2 t=53.1 fps=60.0 eng_fps=60 ft=16.7ms draws=68 prims=16066 xr=stereo
+12-23 18:44:50.228 31476 31533 I godot   : [W2] beat=beat2 t=54.1 fps=60.0 eng_fps=60 ft=16.7ms draws=68 prims=16066 xr=stereo
+12-23 18:44:51.229 31476 31533 I godot   : [W2] beat=beat2 t=55.1 fps=60.0 eng_fps=60 ft=16.7ms draws=109 prims=16942 xr=stereo
+12-23 18:44:52.245 31476 31533 I godot   : [W2] beat=beat2 t=56.2 fps=57.1 eng_fps=58 ft=17.5ms draws=68 prims=16066 xr=stereo
+12-23 18:44:53.246 31476 31533 I godot   : [W2] beat=beat2 t=57.2 fps=58.6 eng_fps=58 ft=17.1ms draws=68 prims=16066 xr=stereo
+12-23 18:44:54.247 31476 31533 I godot   : [W2] beat=beat2 t=58.2 fps=60.0 eng_fps=60 ft=16.7ms draws=68 prims=16066 xr=stereo
+12-23 18:44:55.262 31476 31533 I godot   : [W2] beat=beat2 t=59.2 fps=59.8 eng_fps=60 ft=16.7ms draws=68 prims=16066 xr=stereo
+12-23 18:44:56.262 31476 31533 I godot   : [W2] beat=beat2 t=60.2 fps=59.7 eng_fps=59 ft=16.8ms draws=68 prims=16066 xr=stereo
+12-23 18:44:57.280 31476 31533 I godot   : [W2] beat=beat2 t=61.2 fps=59.0 eng_fps=60 ft=16.9ms draws=68 prims=16066 xr=stereo
+12-23 18:44:58.279 31476 31533 I godot   : [W2] beat=beat2 t=62.2 fps=60.0 eng_fps=59 ft=16.7ms draws=68 prims=16066 xr=stereo
+12-23 18:44:59.296 31476 31533 I godot   : [W2] beat=beat2 t=63.2 fps=58.0 eng_fps=58 ft=17.2ms draws=68 prims=16066 xr=stereo
+12-23 18:45:00.296 31476 31533 I godot   : [W2] beat=beat2 t=64.2 fps=57.5 eng_fps=59 ft=17.4ms draws=68 prims=16066 xr=stereo
+12-23 18:45:01.313 31476 31533 I godot   : [W2] beat=beat2 t=65.2 fps=60.0 eng_fps=59 ft=16.7ms draws=68 prims=16066 xr=stereo

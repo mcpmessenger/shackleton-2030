@@ -21,6 +21,7 @@ func build(computer_status_label: String = "LOCAL MODE") -> void:
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color(0.45, 0.50, 0.58)
 	env.ambient_light_energy = 0.65
+	VisualGrade.apply(env) # 0.2.1: one ACES grade everywhere
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)

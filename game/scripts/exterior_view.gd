@@ -46,13 +46,24 @@ func _process(delta: float) -> void:
 		earth_mesh.rotation.y += delta * 0.0005
 
 
+# Visual Pass (0.2.1): the cabin key light. Sunlight enters through the forward panoramic
+# window (cabin -Z), travelling aft and down across the deck, rails and fixtures. The
+# spacecraft attitude is free in LLO, so the in-cabin sun angle is chosen for the read
+# (defined window-bay light pool on the deck), independent of the terrain's own baked
+# grazing polar sun (the terrain/Earth shaders are unshaded and carry their own sun).
+const CABIN_SUN_TRAVEL := Vector3(0.55, -1.0, 0.85)
+
+
 func _build_environment_and_sun() -> void:
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
 	env.background_color = Color(0.002, 0.003, 0.006)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.28, 0.30, 0.36)
-	env.ambient_light_energy = 0.40
+	# Low cool ambient fill: shadow side reads as shadow, not void.
+	env.ambient_light_color = Color(0.76, 0.82, 0.92)
+	env.ambient_light_energy = 0.52
+	env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
+	VisualGrade.apply(env)
 	var we := WorldEnvironment.new()
 	we.name = "SpaceEnvironment"
 	we.environment = env
@@ -60,10 +71,17 @@ func _build_environment_and_sun() -> void:
 
 	var sun := DirectionalLight3D.new()
 	sun.name = "SunLight"
-	sun.transform = Transform3D().looking_at(-sun_dir, Vector3.UP)
-	sun.light_color = Color(1.0, 0.985, 0.96)
-	sun.light_energy = 1.45
-	sun.shadow_enabled = false
+	sun.transform = Transform3D(Basis.looking_at(CABIN_SUN_TRAVEL.normalized(), Vector3.UP), Vector3.ZERO)
+	sun.light_color = Color(1.0, 0.975, 0.94)
+	sun.light_energy = 1.0
+	sun.light_specular = 0.9
+	# Single cheap shadow map: orthogonal (no cascades), short range = the cabin itself.
+	sun.shadow_enabled = true
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+	sun.directional_shadow_max_distance = 9.0
+	sun.shadow_bias = 0.04
+	sun.shadow_normal_bias = 1.2
+	sun.shadow_blur = 2.2
 	add_child(sun)
 
 
@@ -103,6 +121,8 @@ func _build_starfield() -> void:
 	var mmi := MultiMeshInstance3D.new()
 	mmi.name = "Starfield"
 	mmi.multimesh = mm
+	# 0.2.1: stars must never enter the cabin sun's shadow pass (they would stretch its depth range to ~2 km)
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mmi)
 
 
@@ -188,7 +208,9 @@ func _build_shackleton_lola_terrain() -> void:
 	var local_sun := sun_dir.rotated(Vector3.UP, deg_to_rad(-terrain_yaw_deg)).normalized()
 	# Match baked DEM shadow azimuth (215 deg in DEM +X/+Z space)
 	var baked_sun_dir := Vector3(cos(deg_to_rad(215.0)) * cos(deg_to_rad(3.2)), sin(deg_to_rad(3.2)), sin(deg_to_rad(215.0)) * cos(deg_to_rad(3.2))).normalized()
-	var shade_sun := local_sun.lerp(baked_sun_dir, 0.72).normalized()
+	# Visual Pass (0.2.1): lean harder on the baked grazing polar sun so the shading agrees with
+	# the real ray-marched LOLA shadows — long shadows are the Shackleton look.
+	var shade_sun := local_sun.lerp(baked_sun_dir, 0.86).normalized()
 
 	var shader := Shader.new()
 	shader.code = """
@@ -242,15 +264,20 @@ void fragment() {
 	// Subtle sunlit relief from polar DEM normals + real ray-marched cast shadows
 	// Sharpen subtle terrain micro-grain without inventing features
 	vec3 l = normalize(sun_dir_local);
-	vec3 n_hi = normalize(vec3(n.x * 1.45, n.y, n.z * 1.45));
+	// 0.2.1: stronger relief at the grazing polar sun angle. Exaggerate the baked normals,
+	// then normalise against flat ground so sun-facing walls flare and lee slopes fall
+	// into long shadow while level regolith keeps its exposure.
+	vec3 n_hi = normalize(vec3(n.x * 2.3, n.y, n.z * 2.3));
 	float ndl = max(dot(n_hi, l), 0.0);
-	float lommel = pow(ndl, 0.50);
+	float flat_ndl = max(l.y, 0.06);
+	float relief = ndl / (flat_ndl + 0.30);
+	float lommel = pow(clamp(relief, 0.0, 2.2), 0.85);
 	float base_albedo = mix(0.32, 0.80, norm_elev) + grain * 1.35;
 	base_albedo = clamp(base_albedo, 0.14, 0.90);
 
 	// Align baked DEM lighting so the sunlit Shackleton rim ridge & crater walls gleam crisply
 	// while the permanently shadowed crater floor stays starkly dark.
-	float lit = lommel * mix(0.09, 1.58, shadow_vis) + 0.018;
+	float lit = lommel * mix(0.04, 1.12, shadow_vis * shadow_vis) + 0.012;
 	if (is_skirt > 0.5) {
 		float edge_fade = clamp(length(v_world_pos.xz - vec2(0.0, -560.0)) / 2400.0, 0.0, 1.0);
 		lit = mix(0.42, 0.16, edge_fade) + grain * 0.18;
@@ -381,14 +408,16 @@ void fragment() {
 
 	// In-engine terminator driven purely by sun_dir (no baked lighting in texture)
 	float ndl = dot(n, l);
-	float day = smoothstep(-0.08, 0.24, ndl);
-	float lit = day * (0.34 + 0.96 * max(ndl, 0.0));
+	// 0.2.1: softened terminator (wider twilight band, faint warm dusk edge)
+	float day = smoothstep(-0.20, 0.32, ndl);
+	float lit = day * (0.30 + 0.98 * max(ndl, 0.0));
+	float dusk = day * (1.0 - smoothstep(0.0, 0.30, ndl));
 
-	// Subtle Rayleigh blue Fresnel glow along the sunlit limb
+	// Subtle Rayleigh blue Fresnel glow along the sunlit limb (outer rim lives in AtmosphereRim)
 	float fres = pow(1.0 - max(dot(n, v), 0.0), 3.0);
-	vec3 atmo = vec3(0.32, 0.64, 1.0) * fres * (0.20 + 0.90 * day) * 0.85;
+	vec3 atmo = vec3(0.29, 0.52, 0.75) * fres * (0.15 + 0.85 * day) * 0.75;
 
-	ALBEDO = tex_col * lit + atmo;
+	ALBEDO = tex_col * lit * (1.0 + vec3(0.10, 0.02, -0.06) * dusk) + atmo;
 }
 """
 	var mat := ShaderMaterial.new()
@@ -407,4 +436,6 @@ void fragment() {
 	earth_mesh.position = Vector3(120.0, 132.0, -1450.0)
 	earth_mesh.rotation_degrees = Vector3(0.0, 198.0, 180.0)
 	add_child(earth_mesh)
+	# 0.2.1: thin fresnel atmosphere shell in the muted blue accent family
+	earth_mesh.add_child(VisualGrade.make_atmosphere_shell(sphere.radius * 1.035, Vector3(0.45, 0.18, 0.87), 1.2))
 	print("[EXTERIOR] Loaded real NASA GIBS Earth texture %s (disk ~2.1 deg at 1463m, elev +5.1 deg)" % EARTH_TEX_PATH)

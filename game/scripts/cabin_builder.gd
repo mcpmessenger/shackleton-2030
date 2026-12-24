@@ -19,11 +19,11 @@ var fixture_colliders: Array[Dictionary] = []
 var window_center_world := Vector3(0.0, 2.00, -CABIN_RADIUS)
 
 # Shared materials (placeholder PBR tuned for GL Compatibility / ANGLE)
-var _mat_white: StandardMaterial3D
-var _mat_white_soft: StandardMaterial3D
+var _mat_white: Material
+var _mat_white_soft: Material
 var _mat_seam: StandardMaterial3D
 var _mat_dark_trim: StandardMaterial3D
-var _mat_deck: StandardMaterial3D
+var _mat_deck: Material
 var _mat_seat_pad: StandardMaterial3D
 var _mat_rail: StandardMaterial3D
 var _mat_rail_hover: StandardMaterial3D
@@ -49,25 +49,102 @@ func build(handrail_registry: HandrailRegistry) -> void:
 	_disable_shadows_recursive(self)
 
 
-func _disable_shadows_recursive(node: Node) -> void:
+# Visual Pass (0.2.1): the window sun casts one shadow map. Hull, window bay and the
+# fixtures it should rake across (rails, lockers, seats, hatch) cast; the deck/ceiling
+# inlays and light strips do not (they only receive), which keeps the caster pass small.
+const SHADOW_CASTER_GROUPS := ["HullShell", "PanoramicWindowBay", "Handrails", "StowageLockers", "CrewSeats", "OrionDockingHatch"]
+
+
+func _disable_shadows_recursive(node: Node, casting: bool = false) -> void:
 	for child in node.get_children():
+		var child_casting := casting or SHADOW_CASTER_GROUPS.has(String(child.name))
 		if child is MeshInstance3D:
 			var mi := child as MeshInstance3D
-			if node.name != "PanoramicWindowBay" and node.name != "HullShell":
+			if not child_casting or mi.material_override == _mat_light_strip or mi.name == "RoofCap" or mi.name == "DeckSlab":
 				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		_disable_shadows_recursive(child)
+		_disable_shadows_recursive(child, child_casting)
+
+
+# Visual Pass (0.2.1): off-white cabin surface with gentle roughness variation and
+# cheap baked-gradient AO (soft darkening at panel seams, 1.83 m ring seams and the
+# wall/deck/ceiling corners). World-space only — no textures, no post chain.
+const CABIN_SURFACE_SHADER := """
+shader_type spatial;
+render_mode cull_back;
+
+uniform vec3 base_color : source_color = vec3(0.92, 0.935, 0.955);
+uniform float rough = 0.56;
+uniform float metal = 0.04;
+uniform float cabin_radius = 3.90;
+uniform float cabin_height = 4.20;
+
+varying vec3 v_wp;
+
+float hash2(vec2 p) {
+	p = fract(p * vec2(123.34, 456.21));
+	p += dot(p, p + 45.32);
+	return fract(p.x * p.y);
+}
+
+float noise2(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(hash2(i), hash2(i + vec2(1.0, 0.0)), f.x),
+		mix(hash2(i + vec2(0.0, 1.0)), hash2(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+
+void vertex() {
+	v_wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+}
+
+void fragment() {
+	float r = length(v_wp.xz);
+	float wall_w = smoothstep(3.55, 3.85, r);
+	float ao = 1.0;
+	// wall/deck/ceiling corner occlusion (distance to the nearest interior corner edge)
+	float dv = min(v_wp.y, cabin_height - v_wp.y);
+	float dc = length(vec2(max(cabin_radius - r, 0.0), max(dv, 0.0)));
+	ao *= mix(0.70, 1.0, smoothstep(0.0, 0.75, dc));
+	// 1.83 m stacked-ring seams
+	float dr = min(abs(v_wp.y - 1.83), abs(v_wp.y - 3.66));
+	ao *= mix(1.0, mix(0.82, 1.0, smoothstep(0.0, 0.20, dr)), wall_w);
+	// vertical panel seams every 15 deg
+	float stp = 6.2831853 / 24.0;
+	float fa = fract(atan(v_wp.x, -v_wp.z) / stp);
+	float ds = min(fa, 1.0 - fa) * stp * r;
+	ao *= mix(1.0, mix(0.86, 1.0, smoothstep(0.0, 0.14, ds)), wall_w);
+	// gentle panel-scale roughness / tone variation
+	float n = noise2(v_wp.xz * 1.6 + vec2(v_wp.y * 1.1, -v_wp.y * 0.7));
+	float n2 = noise2(v_wp.zy * 4.3 + v_wp.x);
+	ALBEDO = base_color * ao * (0.985 + 0.03 * n);
+	ROUGHNESS = clamp(rough + (n - 0.5) * 0.18 + (n2 - 0.5) * 0.06, 0.05, 1.0);
+	METALLIC = metal;
+	SPECULAR = 0.42;
+}
+"""
+
+
+var _cabin_surface_shader: Shader
+
+
+func _make_cabin_surface(col: Color, rough: float, metal: float) -> ShaderMaterial:
+	if _cabin_surface_shader == null:
+		_cabin_surface_shader = Shader.new()
+		_cabin_surface_shader.code = CABIN_SURFACE_SHADER
+	var m := ShaderMaterial.new()
+	m.shader = _cabin_surface_shader
+	m.set_shader_parameter("base_color", Color(col.r, col.g, col.b))
+	m.set_shader_parameter("rough", rough)
+	m.set_shader_parameter("metal", metal)
+	m.set_shader_parameter("cabin_radius", CABIN_RADIUS)
+	m.set_shader_parameter("cabin_height", CABIN_HEIGHT)
+	return m
 
 
 func _init_materials() -> void:
-	_mat_white = StandardMaterial3D.new()
-	_mat_white.albedo_color = Color(0.92, 0.935, 0.955)
-	_mat_white.roughness = 0.56
-	_mat_white.metallic = 0.04
-
-	_mat_white_soft = StandardMaterial3D.new()
-	_mat_white_soft.albedo_color = Color(0.85, 0.87, 0.90)
-	_mat_white_soft.roughness = 0.62
-	_mat_white_soft.metallic = 0.06
+	_mat_white = _make_cabin_surface(Color(0.92, 0.935, 0.955), 0.56, 0.04)
+	_mat_white_soft = _make_cabin_surface(Color(0.85, 0.87, 0.90), 0.62, 0.06)
 
 	_mat_seam = StandardMaterial3D.new()
 	_mat_seam.albedo_color = Color(0.66, 0.70, 0.75)
@@ -76,13 +153,11 @@ func _init_materials() -> void:
 
 	_mat_dark_trim = StandardMaterial3D.new()
 	_mat_dark_trim.albedo_color = Color(0.11, 0.13, 0.16)
-	_mat_dark_trim.roughness = 0.58
-	_mat_dark_trim.metallic = 0.32
+	_mat_dark_trim.roughness = 0.40   # graphite with a slight metallic edge (0.2.1)
+	_mat_dark_trim.metallic = 0.58
+	_mat_dark_trim.metallic_specular = 0.6
 
-	_mat_deck = StandardMaterial3D.new()
-	_mat_deck.albedo_color = Color(0.79, 0.82, 0.86)
-	_mat_deck.roughness = 0.66
-	_mat_deck.metallic = 0.08
+	_mat_deck = _make_cabin_surface(Color(0.79, 0.82, 0.86), 0.66, 0.08)
 
 	_mat_seat_pad = StandardMaterial3D.new()
 	_mat_seat_pad.albedo_color = Color(0.16, 0.18, 0.22)
@@ -91,8 +166,8 @@ func _init_materials() -> void:
 
 	_mat_rail = StandardMaterial3D.new()
 	_mat_rail.albedo_color = Color(0.78, 0.82, 0.87)
-	_mat_rail.roughness = 0.30
-	_mat_rail.metallic = 0.75
+	_mat_rail.roughness = 0.32
+	_mat_rail.metallic = 0.50   # 0.2.1: keeps body in shadow now the omni fills are gone
 
 	_mat_rail_hover = StandardMaterial3D.new()
 	_mat_rail_hover.albedo_color = Color(0.66, 0.82, 0.96)
@@ -287,6 +362,9 @@ func _build_hull_and_window() -> void:
 	outer_cap_top.name = "RoofCap"
 	var outer_cap_bot := _add_cyl(hull, CABIN_RADIUS + 0.32, 0.18, Vector3(0.0, -0.09, 0.0), _mat_deck, SEGMENTS)
 	outer_cap_bot.name = "DeckSlab"
+	# 0.2.1: the caps sit coplanar with deck/ceiling — never shadow casters (avoids deck self-occlusion)
+	outer_cap_top.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	outer_cap_bot.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
 func _build_deck_and_ceiling() -> void:
@@ -619,33 +697,9 @@ func _build_orion_hatch() -> void:
 
 
 func _build_lighting() -> void:
-	# Budget-friendly interior illumination: 2 non-shadow OmniLight3Ds (no 6-pass cubemap shadows).
-	var main_fill := OmniLight3D.new()
-	main_fill.name = "CabinOverheadFill"
-	main_fill.position = Vector3(0.0, 3.35, 0.45)
-	main_fill.omni_range = 12.5
-	main_fill.omni_attenuation = 1.0
-	main_fill.light_color = Color(0.95, 0.97, 1.0)
-	main_fill.light_energy = 1.25
-	main_fill.shadow_enabled = false
-	add_child(main_fill)
-
-	var fwd_fill := OmniLight3D.new()
-	fwd_fill.name = "CabinForwardFill"
-	fwd_fill.position = Vector3(0.0, 2.35, -2.05)
-	fwd_fill.omni_range = 9.5
-	fwd_fill.omni_attenuation = 1.1
-	fwd_fill.light_color = Color(0.91, 0.95, 1.0)
-	fwd_fill.light_energy = 0.80
-	fwd_fill.shadow_enabled = false
-	add_child(fwd_fill)
-
-	var aft_fill := OmniLight3D.new()
-	aft_fill.name = "CabinHatchFill"
-	aft_fill.position = Vector3(0.0, 2.25, 2.65)
-	aft_fill.omni_range = 6.5
-	aft_fill.omni_attenuation = 1.15
-	aft_fill.light_color = Color(0.96, 0.97, 1.0)
-	aft_fill.light_energy = 0.55
-	aft_fill.shadow_enabled = false
-	add_child(aft_fill)
+	# Visual Pass (0.2.1): the sun through the panoramic window (ExteriorView.SunLight, one
+	# orthogonal shadow map) is now the key light. The three always-on OmniLight3D fills are
+	# gone — in the Compatibility renderer each one re-drew every cabin mesh in an extra
+	# additive pass — and the shadow side is held up by the low cool ambient fill
+	# (ExteriorView environment) plus the baked-gradient AO in the cabin surface shader.
+	pass

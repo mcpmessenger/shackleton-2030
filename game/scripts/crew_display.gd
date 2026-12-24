@@ -642,6 +642,54 @@ func build(id: String, role: String, p_screen_size: Vector2 = Vector2(1.06, 0.66
 	_screen_mesh.position = Vector3(0.0, 0.0, 0.002)
 	add_child(_screen_mesh)
 
+	_build_glass_and_lip()
+
+
+# Visual Pass (0.2.1): display glass + proper bezel. Visual only — the screen texture,
+# collider, hit-testing and content are untouched.
+func _build_glass_and_lip() -> void:
+	# Cover glass: near-transparent, very smooth, so the window sun leaves a faint sheen.
+	var glass_mat := StandardMaterial3D.new()
+	glass_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	glass_mat.albedo_color = Color(0.02, 0.03, 0.05, 0.06)
+	glass_mat.roughness = 0.06
+	glass_mat.metallic = 0.0
+	glass_mat.metallic_specular = 1.0
+	glass_mat.shadows_disabled = true
+	var gq := QuadMesh.new()
+	gq.size = screen_size
+	var glass := MeshInstance3D.new()
+	glass.name = "CoverGlass"
+	glass.mesh = gq
+	glass.material_override = glass_mat
+	glass.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	glass.position = Vector3(0.0, 0.0, 0.006)
+	add_child(glass)
+
+	# Raised graphite lip framing the glass (sits just outside the active screen area).
+	var lip_mat := StandardMaterial3D.new()
+	lip_mat.albedo_color = Color(0.13, 0.145, 0.17)
+	lip_mat.roughness = 0.34
+	lip_mat.metallic = 0.62
+	var lw := 0.022
+	var hx := screen_size.x * 0.5
+	var hy := screen_size.y * 0.5
+	var strips := [
+		[Vector3(screen_size.x + 2.0 * lw, lw, 0.014), Vector3(0.0, hy + lw * 0.5, 0.004)],
+		[Vector3(screen_size.x + 2.0 * lw, lw, 0.014), Vector3(0.0, -hy - lw * 0.5, 0.004)],
+		[Vector3(lw, screen_size.y, 0.014), Vector3(-hx - lw * 0.5, 0.0, 0.004)],
+		[Vector3(lw, screen_size.y, 0.014), Vector3(hx + lw * 0.5, 0.0, 0.004)],
+	]
+	for st in strips:
+		var bm := BoxMesh.new()
+		bm.size = st[0]
+		var mi := MeshInstance3D.new()
+		mi.mesh = bm
+		mi.material_override = lip_mat
+		mi.position = st[1]
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(mi)
+
 
 func get_viewport_texture() -> ViewportTexture:
 	return _viewport.get_texture()

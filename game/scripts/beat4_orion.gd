@@ -35,6 +35,7 @@ func build() -> void:
 	_env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	_env.ambient_light_color = Color(0.32, 0.42, 0.56)
 	_env.ambient_light_energy = 0.55
+	VisualGrade.apply(_env) # 0.2.1: one ACES grade everywhere
 	var we := WorldEnvironment.new()
 	we.environment = _env
 	add_child(we)
