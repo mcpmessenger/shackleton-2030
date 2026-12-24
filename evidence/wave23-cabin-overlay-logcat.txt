@@ -1,0 +1,39 @@
+﻿--------- beginning of main
+12-23 21:24:39.494 27336 27336 E godot   : WARNING: Property not found: 'xr/openxr/extensions/hand_tracking'.
+12-23 21:24:39.494 27336 27336 E godot   :    at: get_setting_with_override (core/config/project_settings.cpp:439)
+12-23 21:24:40.058 27336 27402 I godot   : Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+12-23 21:24:40.541 27336 27402 I godot   : OpenXR: Created instance for OpenXR 1.1.63
+12-23 21:24:40.542 27336 27402 I godot   : OpenXR: Running on OpenXR runtime:  Pico XRRuntime()   31122.0.65537
+12-23 21:24:40.684 27336 27402 I godot   : OpenGL API OpenGL ES 3.2.0 V@0772.0 (ANGLE 2.1.24130 git hash: 3254f9e8f440) - Compatibility - Using Device: Google Inc. (Qualcomm) - ANGLE Adreno (TM) 740 (Qualcomm, Vulkan 1.3.0 (AMD Radeon(TM) Graphics (0x00001638)), Qualcomm-2.0.279)
+12-23 21:24:40.727 27336 27402 I godot   : 
+12-23 21:24:43.231 27336 27402 I godot   : [W2] Loaded verify config start_mode=cabin offline=true probes=0
+12-23 21:24:43.257 27336 27402 I godot   : [W1] OpenXR initialised; viewport.use_xr = true (stereo)
+12-23 21:24:43.258 27336 27402 I godot   : [W2] ENTER_MODE mode=cabin full_run=false
+12-23 21:24:43.316 27336 27402 I godot   : [EXTERIOR] Loaded real NASA LOLA DEM res://data/shackleton_dem.bin (97x97, 16000->1600 m scaled, elev -2853..1777 m)
+12-23 21:24:43.440 27336 27402 I godot   : [EXTERIOR] Loaded real NASA GIBS Earth texture res://textures/earth_viirs_recent.jpg (disk ~2.1 deg at 1463m, elev +5.1 deg)
+12-23 21:24:43.899 27336 27402 I godot   : [VERIFY] Loaded 7 synthetic input segments from user://verify_input.json
+12-23 21:24:43.906 27336 27402 I godot   : [COMPUTER] Loaded 4 callouts from res://data/callouts_wave1.json (mode=local_scripted)
+12-23 21:24:43.906 27336 27402 I godot   : [COMPUTER] Loaded FACTS corpus res://data/facts_corpus.md (8131 bytes)
+12-23 21:24:43.906 27336 27402 I godot   : [COMPUTER] LOCAL_MODE reason=forced_offline
+12-23 21:24:43.916 27336 27402 I godot   : [W1] Shackleton 2030 ready | rails=20 displays=3 xr=yes
+12-23 21:24:43.928 27336 27402 I godot   : [W1] OpenXR session begun
+12-23 21:24:44.349 27336 27402 I godot   : [FLOAT] Recentered spawn (hmd_local=(0.09,1.45,-1.67) hmd_yaw=-2.6 deg) -> head=(0.00,1.80,1.85)
+12-23 21:24:44.357 27336 27402 I godot   : [COMPUTER] FIRE id=local_mode_notice trigger=offline_notice display=disp_mid_port dist=2.67m (disp_mid_port=2.67m, disp_win_stbd=4.99m, disp_aft_hatch=2.70m) caption="LOCAL MODE ACTIVE · SERVING TELEMETRY & SCRIPTED CALLOUTS" line="Local mode active. Serving onboard telemetry and scripted callouts."
+12-23 21:24:45.372 27336 27402 I godot   : [COMPUTER] VOICE wav=res://audio/wave2/hls_local_mode.wav
+12-23 21:24:45.899 27336 27402 I godot   : [W1] t=1.0 fps=15.0 eng_fps=2 ft=66.7ms draws=423 prims=45670 pos=(0.00,1.80,1.85) vel=0.00 drift=false idle=0.9s xr=stereo
+12-23 21:24:46.941 27336 27402 I godot   : [W1] t=2.0 fps=28.8 eng_fps=21 ft=34.7ms draws=459 prims=45614 pos=(0.00,1.80,1.85) vel=0.00 drift=false idle=1.9s xr=stereo
+12-23 21:24:46.956 27336 27402 I godot   : [FLOAT] AMBIENT_DRIFT kick=1 speed=0.22 dir=(-0.438,0.113,-0.892)
+12-23 21:24:47.259 27336 27402 I godot   : [DISPLAY] OPEN_FULLSCREEN id=disp_mid_port via=mouse vel=0.22 drift=true
+12-23 21:24:47.960 27336 27402 I godot   : [W1] t=3.0 fps=35.0 eng_fps=35 ft=28.6ms draws=434 prims=44776 pos=(-0.10,1.82,1.65) vel=0.22 drift=true idle=0.4s xr=stereo
+12-23 21:24:48.056 27336 27402 I godot   : [DISPLAY] TAP id=disp_mid_port ctrl=tab_1 state=PROPULSION fs=true
+12-23 21:24:49.042 27336 27402 I godot   : [DISPLAY] CLOSE_FULLSCREEN id=disp_mid_port reason=fullscreen_toggle vel=0.22 drift=true
+12-23 21:24:49.132 27336 27402 I godot   : [W1] t=4.0 fps=44.5 eng_fps=27 ft=22.5ms draws=397 prims=44078 pos=(-0.19,1.85,1.45) vel=0.22 drift=true idle=0.0s xr=stereo
+12-23 21:24:50.143 27336 27402 I godot   : [W1] t=5.0 fps=55.5 eng_fps=51 ft=18.0ms draws=372 prims=43778 pos=(-0.29,1.88,1.26) vel=0.22 drift=true idle=0.8s xr=stereo
+12-23 21:24:50.473 27336 27402 I godot   : [COMPUTER] FIRE id=w1_spawn trigger=on_first_spawn display=disp_mid_port dist=1.95m (disp_mid_port=1.95m, disp_win_stbd=4.57m, disp_aft_hatch=3.27m) caption="WELCOME ABOARD. GRAB A RAIL AND PUSH OFF — I'VE GOT THE SHIP." line="Welcome aboard. Grab a rail and push off — I've got the ship."
+12-23 21:24:50.714 27336 27402 I godot   : [FLOAT] GRAB hand=left kind=rail id=rail_corridor_port via=key_f arrested_speed=0.22 vel=0.00
+12-23 21:24:50.714 27336 27402 I godot   : [W1] Controls hint cleared permanently after first grab
+12-23 21:24:50.785 27336 27402 I godot   : [COMPUTER] VOICE wav=res://audio/placeholders/w1_spawn.wav
+12-23 21:24:51.182 27336 27402 I godot   : [W1] t=6.0 fps=31.3 eng_fps=55 ft=32.0ms draws=373 prims=44150 pos=(-0.35,1.89,1.15) vel=0.00 drift=false idle=0.1s xr=stereo
+12-23 21:24:51.453 27336 27402 I godot   : [FLOAT] RELEASE id=rail_corridor_port push_speed=0.00 v=(0.000,0.000,0.000) drift=false
+12-23 21:24:52.192 27336 27402 I godot   : [W1] t=7.1 fps=38.8 eng_fps=29 ft=25.8ms draws=369 prims=43742 pos=(-0.35,1.89,1.15) vel=0.00 drift=false idle=0.0s xr=stereo
+12-23 21:24:53.209 27336 27402 I godot   : [W1] t=8.1 fps=51.5 eng_fps=38 ft=19.4ms draws=369 prims=43742 pos=(-0.35,1.89,1.15) vel=0.00 drift=false idle=1.0s xr=stereo

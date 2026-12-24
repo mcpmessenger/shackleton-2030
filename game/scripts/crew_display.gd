@@ -7,6 +7,8 @@ extends Node3D
 
 const VP_W := 960
 const VP_H := 600
+const INWORLD_VP_SCALE := 0.5
+const INWORLD_REDRAW_MIN_MS := 200   # 5 Hz cap for in-world SubViewport updates; fullscreen is unthrottled
 
 var display_id: String = "disp_0"
 var role_title: String = "TELEMETRY"
@@ -15,7 +17,8 @@ var screen_size: Vector2 = Vector2(1.06, 0.66)
 var _viewport: SubViewport
 var _canvas: _CrewDisplayCanvas
 var _screen_mesh: MeshInstance3D
-var _dirty_frames := 3   # Ensure GLES3 renders initial frames reliably
+var _dirty_frames := 1
+var _last_inworld_redraw_ms: int = 0
 
 
 class _CrewDisplayCanvas extends Control:
@@ -494,12 +497,13 @@ class _CrewDisplayCanvas extends Control:
 
 	func _draw() -> void:
 		draw_rect(Rect2(0, 0, VP_W, VP_H), BG, true)
-		var sheen := PackedVector2Array([
-			Vector2(0, 0), Vector2(VP_W * 0.50, 0),
-			Vector2(VP_W * 0.20, VP_H), Vector2(0, VP_H)
-		])
-		draw_colored_polygon(sheen, Color(0.75, 0.86, 1.0, 0.05))
-		draw_rect(Rect2(0, 0, VP_W, 28), Color(0.80, 0.90, 1.0, 0.045), true)
+		if is_fullscreen:
+			var sheen := PackedVector2Array([
+				Vector2(0, 0), Vector2(VP_W * 0.50, 0),
+				Vector2(VP_W * 0.20, VP_H), Vector2(0, VP_H)
+			])
+			draw_colored_polygon(sheen, Color(0.75, 0.86, 1.0, 0.05))
+			draw_rect(Rect2(0, 0, VP_W, 28), Color(0.80, 0.90, 1.0, 0.045), true)
 		draw_rect(Rect2(2, 2, VP_W - 4, VP_H - 4), ACCENT if is_fullscreen else LINE_EDGE, false, 2.5 if is_fullscreen else 1.5)
 
 		# Header bar
@@ -596,13 +600,16 @@ func build(id: String, role: String, p_screen_size: Vector2 = Vector2(1.06, 0.66
 	name = id
 
 	# Add SubViewport to tree BEFORE binding its texture so GLES3 allocates cleanly.
+	# In-world displays render at INWORLD_VP_SCALE (0.5x) with 2D override so layout/fonts stay identical.
 	_viewport = SubViewport.new()
 	_viewport.name = "DisplayVP"
-	_viewport.size = Vector2i(VP_W, VP_H)
+	_viewport.size = Vector2i(int(VP_W * INWORLD_VP_SCALE), int(VP_H * INWORLD_VP_SCALE))
+	_viewport.size_2d_override = Vector2i(VP_W, VP_H)
+	_viewport.size_2d_override_stretch = true
 	_viewport.transparent_bg = false
 	_viewport.disable_3d = true
 	_viewport.render_target_clear_mode = SubViewport.CLEAR_MODE_ALWAYS
-	_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
 	add_child(_viewport)
 
 	_canvas = _CrewDisplayCanvas.new()
@@ -701,14 +708,33 @@ func get_wall_collider_dict() -> Dictionary:
 	}
 
 
+func _trigger_redraw(force: bool = false) -> void:
+	if not _canvas or not _viewport:
+		return
+	if not force and not _canvas.is_fullscreen:
+		var now_ms := Time.get_ticks_msec()
+		if now_ms - _last_inworld_redraw_ms < INWORLD_REDRAW_MIN_MS:
+			return
+		_last_inworld_redraw_ms = now_ms
+	_canvas.queue_redraw()
+	_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
+
+
 func set_fullscreen(enabled: bool) -> void:
-	if not _canvas:
+	if not _canvas or not _viewport:
 		return
 	if _canvas.is_fullscreen == enabled:
 		return
 	_canvas.is_fullscreen = enabled
-	_canvas.queue_redraw()
-	_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
+	if enabled:
+		_viewport.size = Vector2i(VP_W, VP_H)
+		_viewport.size_2d_override = Vector2i.ZERO
+		_viewport.size_2d_override_stretch = false
+	else:
+		_viewport.size = Vector2i(int(VP_W * INWORLD_VP_SCALE), int(VP_H * INWORLD_VP_SCALE))
+		_viewport.size_2d_override = Vector2i(VP_W, VP_H)
+		_viewport.size_2d_override_stretch = true
+	_trigger_redraw(true)
 
 
 func set_hover_uv(uv: Vector2) -> void:
@@ -720,8 +746,7 @@ func set_hover_uv(uv: Vector2) -> void:
 	if next_id != _canvas.hovered_ctrl_id or moved:
 		_canvas.hover_px = next_px
 		_canvas.hovered_ctrl_id = next_id
-		_canvas.queue_redraw()
-		_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
+		_trigger_redraw(_canvas.is_fullscreen)
 
 
 func clear_hover() -> void:
@@ -730,8 +755,7 @@ func clear_hover() -> void:
 	if _canvas.hover_px.x >= 0.0 or not _canvas.hovered_ctrl_id.is_empty():
 		_canvas.hover_px = Vector2(-1.0, -1.0)
 		_canvas.hovered_ctrl_id = ""
-		_canvas.queue_redraw()
-		_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
+		_trigger_redraw(_canvas.is_fullscreen)
 
 
 func handle_tap(uv: Vector2, is_fs: bool) -> Dictionary:
@@ -742,18 +766,14 @@ func handle_tap(uv: Vector2, is_fs: bool) -> Dictionary:
 		print("[DISPLAY] TAP id=%s ctrl=%s state=%s fs=%s" % [
 			display_id, str(res.get("ctrl", "")), str(res.get("state", "")), str(is_fs)
 		])
-	_canvas.queue_redraw()
-	_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
+	_trigger_redraw(true)
 	return res
 
 
 func _process(_delta: float) -> void:
 	if _dirty_frames > 0:
 		_dirty_frames -= 1
-		if _canvas:
-			_canvas.queue_redraw()
-		if _viewport:
-			_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
+		_trigger_redraw(true)
 
 
 func update_state(telemetry: Dictionary, rig_status: Dictionary) -> void:
@@ -761,8 +781,7 @@ func update_state(telemetry: Dictionary, rig_status: Dictionary) -> void:
 		return
 	_canvas.telemetry = telemetry
 	_canvas.rig_status = rig_status
-	_canvas.queue_redraw()
-	_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
+	_trigger_redraw(_canvas.is_fullscreen)
 
 
 func set_caption(id: String, text: String, active: bool) -> void:
@@ -771,8 +790,7 @@ func set_caption(id: String, text: String, active: bool) -> void:
 	_canvas.caption_id = id
 	_canvas.caption_text = text
 	_canvas.caption_active = active
-	_canvas.queue_redraw()
-	_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
+	_trigger_redraw(true)
 
 
 func set_controls_hint(hint: String) -> void:
@@ -781,5 +799,4 @@ func set_controls_hint(hint: String) -> void:
 	if _canvas.controls_hint == hint:
 		return
 	_canvas.controls_hint = hint
-	_canvas.queue_redraw()
-	_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
+	_trigger_redraw(true)

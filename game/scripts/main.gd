@@ -43,6 +43,7 @@ var displays: Array[CrewDisplay] = []
 var _elapsed: float = 0.0
 var _idle_seconds: float = 0.0
 var _display_timer: float = 0.0
+var _display_stagger_idx: int = 0
 var _perf_timer: float = 0.0
 var _frames_in_window: int = 0
 var _frame_total: int = 0
@@ -346,7 +347,7 @@ func _enter_cabin(from_beat5: bool) -> void:
 
 	for d in displays:
 		d.set_controls_hint(SPAWN_CONTROLS_HINT)
-	_refresh_displays()
+	_refresh_displays(true)
 
 	if orion_tunnel:
 		orion_tunnel.arrived_in_cabin.connect(func():
@@ -399,13 +400,21 @@ func _on_player_activity() -> void:
 	_idle_seconds = 0.0
 
 
-func _refresh_displays() -> void:
-	if not ship_state or not rig:
+func _refresh_displays(all_now: bool = false) -> void:
+	if not ship_state or not rig or displays.is_empty():
 		return
 	var tel := ship_state.get_telemetry_dict()
 	var stat := rig.get_status_summary()
-	for d in displays:
-		d.update_state(tel, stat)
+	if all_now:
+		for d in displays:
+			d.update_state(tel, stat)
+		return
+	var fs_mon: Node = rig._fs_overlay.active_monitor if (rig._fs_overlay and rig._fs_overlay.is_open()) else null
+	var d_idx := _display_stagger_idx % displays.size()
+	_display_stagger_idx += 1
+	for i in range(displays.size()):
+		if i == d_idx or displays[i] == fs_mon:
+			displays[i].update_state(tel, stat)
 
 
 func _input(event: InputEvent) -> void:

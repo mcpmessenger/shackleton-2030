@@ -6,6 +6,8 @@ extends Node3D
 
 signal button_pressed(btn_id: String)
 
+const INWORLD_REDRAW_MIN_MS := 200
+
 var display_id: String = "beat_panel"
 var vp_w: int = 960
 var vp_h: int = 440
@@ -14,7 +16,9 @@ var panel_size: Vector2 = Vector2(1.90, 0.88)
 var _viewport: SubViewport
 var _canvas: _PanelCanvas
 var _quad: MeshInstance3D
-var _dirty_frames := 3
+var _dirty_frames := 1
+var _inworld_half_res := false
+var _last_inworld_redraw_ms: int = 0
 
 
 class _PanelCanvas extends Control:
@@ -65,14 +69,15 @@ class _PanelCanvas extends Control:
 		var txt_main := Color(0.95, 0.97, 1.0)
 		var txt_dim := Color(0.64, 0.74, 0.82) if is_nasa else Color(0.62, 0.70, 0.78)
 
-		# Translucent dark glass base + subtle diagonal glass sheen + thin light edge
+		# Translucent dark glass base + subtle diagonal glass sheen (full-rate/overlay) + thin light edge
 		draw_rect(Rect2(0, 0, size.x, size.y), bg, true)
-		var sheen := PackedVector2Array([
-			Vector2(0, 0), Vector2(size.x * 0.52, 0),
-			Vector2(size.x * 0.22, size.y), Vector2(0, size.y)
-		])
-		draw_colored_polygon(sheen, Color(0.75, 0.86, 1.0, 0.055))
-		draw_rect(Rect2(0, 0, size.x, 26), Color(0.80, 0.90, 1.0, 0.045), true)
+		if is_fullscreen or size.y > 500.0:
+			var sheen := PackedVector2Array([
+				Vector2(0, 0), Vector2(size.x * 0.52, 0),
+				Vector2(size.x * 0.22, size.y), Vector2(0, size.y)
+			])
+			draw_colored_polygon(sheen, Color(0.75, 0.86, 1.0, 0.055))
+			draw_rect(Rect2(0, 0, size.x, 26), Color(0.80, 0.90, 1.0, 0.045), true)
 		draw_rect(Rect2(1.5, 1.5, size.x - 3, size.y - 3), accent if is_fullscreen else border, false, 2.5 if is_fullscreen else 1.5)
 
 		# Header
@@ -168,12 +173,18 @@ func build(p_w: int, p_h: int, p_size: Vector2, dialect: String = "spacex", p_id
 	if not p_id.is_empty():
 		display_id = p_id
 
+	_inworld_half_res = (display_id == "comms_panel")
 	_viewport = SubViewport.new()
-	_viewport.size = Vector2i(vp_w, vp_h)
+	if _inworld_half_res:
+		_viewport.size = Vector2i(int(vp_w * 0.5), int(vp_h * 0.5))
+		_viewport.size_2d_override = Vector2i(vp_w, vp_h)
+		_viewport.size_2d_override_stretch = true
+	else:
+		_viewport.size = Vector2i(vp_w, vp_h)
 	_viewport.transparent_bg = use_alpha
 	_viewport.disable_3d = true
 	_viewport.render_target_clear_mode = SubViewport.CLEAR_MODE_ALWAYS
-	_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
 	add_child(_viewport)
 
 	_canvas = _PanelCanvas.new(vp_w, vp_h)
@@ -207,7 +218,16 @@ func set_fullscreen(enabled: bool) -> void:
 	if not _canvas or _canvas.is_fullscreen == enabled:
 		return
 	_canvas.is_fullscreen = enabled
-	redraw()
+	if _inworld_half_res and _viewport:
+		if enabled:
+			_viewport.size = Vector2i(vp_w, vp_h)
+			_viewport.size_2d_override = Vector2i.ZERO
+			_viewport.size_2d_override_stretch = false
+		else:
+			_viewport.size = Vector2i(int(vp_w * 0.5), int(vp_h * 0.5))
+			_viewport.size_2d_override = Vector2i(vp_w, vp_h)
+			_viewport.size_2d_override_stretch = true
+	redraw(true)
 
 
 func _process(_delta: float) -> void:
@@ -238,8 +258,13 @@ func set_caption(txt: String) -> void:
 		redraw()
 
 
-func redraw() -> void:
+func redraw(force: bool = true) -> void:
 	if _canvas and _viewport:
+		if not force and not _canvas.is_fullscreen:
+			var now_ms := Time.get_ticks_msec()
+			if now_ms - _last_inworld_redraw_ms < INWORLD_REDRAW_MIN_MS:
+				return
+			_last_inworld_redraw_ms = now_ms
 		_canvas.queue_redraw()
 		_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
 
@@ -273,7 +298,7 @@ func set_hover_uv(uv: Vector2) -> void:
 	if nid != _canvas.hover_id or moved:
 		_canvas.hover_id = nid
 		_canvas.hover_px = next_px
-		redraw()
+		redraw(_canvas.is_fullscreen)
 
 
 func update_hover(uv: Vector2) -> void:
