@@ -32,6 +32,10 @@ var _pending_open_hatch := ""
 var _orion_hatch_blocked := false
 var _hls_hatch_blocked := false
 var _last_panel_sig := ""
+var _orion_goal_mat: StandardMaterial3D
+var _hls_goal_mat: StandardMaterial3D
+var _goal_pulse_target := "hls"
+var _pulse_t := 0.0
 
 
 func build(rig: ZeroGRig, cabin: CabinBuilder, registry: HandrailRegistry, p_capsule: Node3D = null) -> void:
@@ -70,10 +74,13 @@ func build(rig: ZeroGRig, cabin: CabinBuilder, registry: HandrailRegistry, p_cap
 		capsule.connect("button_pressed", func(bid: String):
 			if bid == "hatch_fwd":
 				var target_open := bool(capsule.call("is_forward_hatch_open"))
-				if not target_open and _rig and absf(_rig.get_head_position().y - ORION_HATCH_Y) < 0.42:
+				if _rig and absf(_rig.get_head_position().y - ORION_HATCH_Y) < 0.42:
+					_orion_hatch_blocked = true
 					print("[TRANSFER] HATCH_BLOCKED target=orion reason=player_in_hatchway")
-					capsule.call("set_forward_hatch", true)
+					capsule.call("set_forward_hatch", not target_open)
+					_refresh_panel()
 					return
+				_orion_hatch_blocked = false
 				orion_hatch_open = target_open
 				if _rig: _rig.set_axial_tunnel_state(true, orion_hatch_open, hls_hatch_open)
 				print("[TRANSFER] ORION_HATCH state=%s dir=%s" % ["OPEN" if orion_hatch_open else "CLOSED", current_zone])
@@ -129,6 +136,64 @@ func build(rig: ZeroGRig, cabin: CabinBuilder, registry: HandrailRegistry, p_cap
 	t_light.omni_range = 3.2
 	t_light.shadow_enabled = false
 	add_child(t_light)
+
+	# Bidirectional emissive chevron light strips along the tunnel bore + pulsing goal hatch rings
+	var chev_mat := StandardMaterial3D.new()
+	chev_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	chev_mat.albedo_color = Color(0.32, 0.86, 1.0)
+	for y_c in [4.46, 4.74, 5.02, 5.30, 5.58, 5.86]:
+		var dir_sign := 1.0 if y_c >= MATING_PLANE_Y else -1.0
+		for side_x in [-0.17, 0.17]:
+			var l_arm := _add_box(self, Vector3(0.016, 0.085, 0.014), Vector3(side_x - 0.024, y_c, -0.39), chev_mat, Vector3(0.0, 0.0, -34.0 * dir_sign))
+			l_arm.name = "TunnelChevronL"
+			var r_arm := _add_box(self, Vector3(0.016, 0.085, 0.014), Vector3(side_x + 0.024, y_c, -0.39), chev_mat, Vector3(0.0, 0.0, 34.0 * dir_sign))
+			r_arm.name = "TunnelChevronR"
+
+	# Invisible annular blocker collars sealing both mate planes (Orion collar <-> tunnel at y=6.25, tunnel <-> HLS roof at y=4.20)
+	var blk_mat := StandardMaterial3D.new()
+	blk_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	blk_mat.albedo_color = Color(0.0, 0.0, 0.0, 0.0)
+	for mp_y in [HLS_HATCH_Y, TUNNEL_TOP_Y + 0.15]:
+		var col_blk := MeshInstance3D.new()
+		col_blk.name = "MatePlaneBlockerCollar"
+		var ctm := TorusMesh.new()
+		ctm.inner_radius = 0.44
+		ctm.outer_radius = 1.15
+		col_blk.mesh = ctm
+		col_blk.position = Vector3(0.0, mp_y, 0.0)
+		col_blk.material_override = blk_mat
+		col_blk.visible = false
+		add_child(col_blk)
+
+	_orion_goal_mat = _make_mat(Color(0.36, 0.84, 1.0), 0.30, 0.20)
+	_orion_goal_mat.emission_enabled = true
+	_orion_goal_mat.emission = Color(0.32, 0.84, 1.0)
+	_orion_goal_mat.emission_energy_multiplier = 0.0
+	var orion_ring := MeshInstance3D.new()
+	orion_ring.name = "OrionGoalRing"
+	var ortm := TorusMesh.new()
+	ortm.inner_radius = 0.395
+	ortm.outer_radius = 0.440
+	orion_ring.mesh = ortm
+	orion_ring.position = Vector3(0.0, TUNNEL_TOP_Y - 0.04, 0.0)
+	orion_ring.material_override = _orion_goal_mat
+	orion_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(orion_ring)
+
+	_hls_goal_mat = _make_mat(Color(0.36, 0.84, 1.0), 0.30, 0.20)
+	_hls_goal_mat.emission_enabled = true
+	_hls_goal_mat.emission = Color(0.32, 0.84, 1.0)
+	_hls_goal_mat.emission_energy_multiplier = 0.0
+	var hls_ring := MeshInstance3D.new()
+	hls_ring.name = "HlsGoalRing"
+	var hrtm := TorusMesh.new()
+	hrtm.inner_radius = 0.395
+	hrtm.outer_radius = 0.440
+	hls_ring.mesh = hrtm
+	hls_ring.position = Vector3(0.0, HLS_HATCH_Y + 0.04, 0.0)
+	hls_ring.material_override = _hls_goal_mat
+	hls_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(hls_ring)
 
 	# Register 1 continuous centerline pull rail running the full length of the NDS tunnel + capsule's 5 grabbable handrails
 	if registry:
@@ -302,9 +367,9 @@ func _on_panel_btn(bid: String) -> void:
 
 
 func set_orion_hatch(open: bool) -> bool:
-	if not open and _rig and absf(_rig.get_head_position().y - ORION_HATCH_Y) < 0.42:
+	if _rig and absf(_rig.get_head_position().y - ORION_HATCH_Y) < 0.42:
 		_orion_hatch_blocked = true
-		print("[TRANSFER] HATCH_BLOCKED target=orion reason=player_in_hatchway")
+		print("[TRANSFER] HATCH_BLOCKED target=orion reason=player_in_hatchway action=%s" % ["open" if open else "close"])
 		_refresh_panel()
 		return false
 	_orion_hatch_blocked = false
@@ -322,9 +387,9 @@ func set_hls_hatch(open: bool) -> bool:
 	if open and not capture_confirmed:
 		print("[TRANSFER] HATCH_BLOCKED target=hls reason=capture_not_confirmed")
 		return false
-	if not open and _rig and absf(_rig.get_head_position().y - HLS_HATCH_Y) < 0.42:
+	if _rig and absf(_rig.get_head_position().y - HLS_HATCH_Y) < 0.42:
 		_hls_hatch_blocked = true
-		print("[TRANSFER] HATCH_BLOCKED target=hls reason=player_in_hatchway")
+		print("[TRANSFER] HATCH_BLOCKED target=hls reason=player_in_hatchway action=%s" % ["open" if open else "close"])
 		_refresh_panel()
 		return false
 	_hls_hatch_blocked = false
@@ -368,20 +433,34 @@ func _process(delta: float) -> void:
 				_refresh_tunnel_panel()
 	if not _rig:
 		return
-	var hy := _rig.get_head_position().y
+	var hp := _rig.get_head_position()
+	var hy := hp.y
 	if _orion_hatch_blocked and absf(hy - ORION_HATCH_Y) >= 0.46:
 		_orion_hatch_blocked = false
 	if _hls_hatch_blocked and absf(hy - HLS_HATCH_Y) >= 0.46:
 		_hls_hatch_blocked = false
-	var next_zone := "orion" if hy >= ORION_HATCH_Y else ("tunnel" if hy > HLS_HATCH_Y else "cabin")
+	var next_zone := "outside"
+	if _rig._is_inside_any_interior_zone(hp):
+		next_zone = "orion" if hy >= ORION_HATCH_Y else ("tunnel" if hy > HLS_HATCH_Y else "cabin")
 	if next_zone != current_zone:
 		var prev_zone := current_zone
 		current_zone = next_zone
 		print("[TRANSFER] ZONE_CHANGE from=%s to=%s y=%.2f vel=%.2f" % [prev_zone, current_zone, hy, _rig.velocity.length()])
+		if current_zone == "tunnel":
+			_goal_pulse_target = "orion" if prev_zone == "cabin" else "hls"
+			if _rig.has_method("show_tunnel_hint"):
+				_rig.call("show_tunnel_hint", "FOLLOW THE LIGHTS — GRAB THE RAIL TO SLIDE.", 5.0)
+				print("[TUNNEL] ENTRY_HINT_SHOWN dir_target=%s" % _goal_pulse_target)
 		if current_zone == "cabin" and not first_cabin_arrival:
 			first_cabin_arrival = true
 			print("[TRANSFER] ARRIVED_IN_CABIN y=%.2f vel=%.2f" % [hy, _rig.velocity.length()])
 			arrived_in_cabin.emit()
+	_pulse_t += delta
+	var pulse_val := 0.90 + 0.75 * sin(_pulse_t * 3.4)
+	if _orion_goal_mat:
+		_orion_goal_mat.emission_energy_multiplier = pulse_val if (current_zone == "tunnel" and _goal_pulse_target == "orion") else 0.0
+	if _hls_goal_mat:
+		_hls_goal_mat.emission_energy_multiplier = pulse_val if (current_zone == "tunnel" and _goal_pulse_target == "hls") else 0.0
 	_refresh_tunnel_panel()
 
 

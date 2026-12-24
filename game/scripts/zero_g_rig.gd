@@ -121,6 +121,12 @@ var _tunnel_max_speed := 0.0
 var _was_in_tunnel := false
 var _tunnel_pose_timer := 0.0
 var _last_tunnel_slide_dir := 0
+var _outside_vehicle_timer := 0.0
+var _outside_prompt_logged := false
+var _active_probe_tag := ""
+var _hud_banner_lbl: Label3D
+var _tunnel_hint_shown := false
+var _hud_hint_timer := 0.0
 
 var _prev_lmb_tap := false
 var _prev_r_trig_tap := false
@@ -220,7 +226,53 @@ func set_axial_tunnel_state(enabled: bool, orion_open: bool, hls_open: bool) -> 
 
 
 func _in_tunnel_zone(y: float) -> bool:
-	return tunnel_bounds_enabled and y >= 4.20 and y < 6.40
+	return tunnel_bounds_enabled and y >= 4.20 and y < 6.40 and Vector2(camera.global_position.x, camera.global_position.z).length() <= 0.48
+
+
+func _is_inside_any_interior_zone(p: Vector3) -> bool:
+	if p.y >= -0.05 and p.y <= 4.25 and Vector2(p.x, p.z).length() <= 3.95:
+		return true
+	if tunnel_bounds_enabled:
+		if p.y >= 4.15 and p.y < 6.48 and Vector2(p.x, p.z).length() <= 0.48:
+			return true
+		if p.y >= 6.40 and p.y <= 9.80 and Vector2(p.x, p.z - 0.55).length() <= 2.15:
+			return true
+	return false
+
+
+func _is_far_outside_vehicle(p: Vector3) -> bool:
+	if p.y >= -0.70 and p.y <= 4.85 and Vector2(p.x, p.z).length() <= 4.60:
+		return false
+	if tunnel_bounds_enabled:
+		if p.y >= 3.80 and p.y <= 6.90 and Vector2(p.x, p.z).length() <= 1.15:
+			return false
+		if p.y >= 6.00 and p.y <= 10.40 and Vector2(p.x, p.z - 0.55).length() <= 2.80:
+			return false
+	return true
+
+
+func _get_orion_station(z_cap: float) -> Array:
+	const ST := [
+		[-2.00, 0.66, 0.66, 1.50, 2.0],
+		[-1.45, 1.15, 0.95, 1.22, 2.4],
+		[-0.85, 1.68, 1.22, 0.98, 2.8],
+		[0.00, 1.90, 1.30, 0.92, 3.0],
+		[0.90, 1.95, 1.32, 0.92, 3.0],
+		[1.35, 1.75, 1.20, 0.92, 3.0],
+	]
+	var zc := clampf(z_cap, -2.00, 1.35)
+	for i in range(ST.size() - 1):
+		var a: Array = ST[i]
+		var b: Array = ST[i + 1]
+		if zc <= float(b[0]):
+			var t := inverse_lerp(float(a[0]), float(b[0]), zc)
+			return [
+				lerpf(float(a[1]), float(b[1]), t),
+				lerpf(float(a[2]), float(b[2]), t),
+				lerpf(float(a[3]), float(b[3]), t),
+				lerpf(float(a[4]), float(b[4]), t),
+			]
+	return [1.75, 1.20, 0.92, 3.0]
 
 
 func is_on_tunnel_rail() -> bool:
@@ -239,6 +291,25 @@ func _build_fullscreen_overlay() -> void:
 	_fs_overlay = GlassMonitorOverlay.new()
 	add_child(_fs_overlay)
 	_fs_overlay.build(camera)
+	_hud_banner_lbl = Label3D.new()
+	_hud_banner_lbl.name = "RigGlassHudPrompt"
+	_hud_banner_lbl.pixel_size = 0.0014
+	_hud_banner_lbl.font_size = 24
+	_hud_banner_lbl.modulate = Color(0.86, 0.94, 1.0, 0.96)
+	_hud_banner_lbl.outline_modulate = Color(0.03, 0.06, 0.12, 0.92)
+	_hud_banner_lbl.outline_size = 8
+	_hud_banner_lbl.no_depth_test = true
+	_hud_banner_lbl.render_priority = 40
+	_hud_banner_lbl.position = Vector3(0.0, -0.22, -1.10)
+	_hud_banner_lbl.visible = false
+	camera.add_child(_hud_banner_lbl)
+
+
+func show_tunnel_hint(text: String, duration: float = 5.0) -> void:
+	if _hud_banner_lbl:
+		_hud_banner_lbl.text = text
+		_hud_banner_lbl.visible = true
+		_hud_hint_timer = duration
 
 
 func _update_fullscreen_transform() -> void:
@@ -336,6 +407,18 @@ func reset_to_spawn(reason: String = "manual") -> void:
 		origin.position += (tgt_tunnel - camera.global_position)
 		_last_tunnel_slide_dir = 0
 		print("[TUNNEL] RESET_NEAREST_END side=%s y=%.2f" % ["orion" if near_orion else "hls", camera.global_position.y])
+		return
+
+	if not _is_inside_any_interior_zone(camera.global_position):
+		print("[RESCUE] RETURN_INSIDE from_zone=outside pos=(%.2f,%.2f,%.2f)" % [
+			camera.global_position.x, camera.global_position.y, camera.global_position.z
+		])
+		_outside_vehicle_timer = 0.0
+		_outside_prompt_logged = false
+		if _hud_banner_lbl:
+			_hud_banner_lbl.visible = false
+		var tgt_cabin: Vector3 = SPAWN_HEAD_WORLD
+		origin.position += (tgt_cabin - camera.global_position)
 		return
 
 	if _desktop_mode:
@@ -675,6 +758,13 @@ func _read_inputs(delta: float) -> Dictionary:
 				seg_idx = idx
 				break
 		if seg_idx != _verify_last_seg_idx:
+			if not _active_probe_tag.is_empty():
+				var hp_end := camera.global_position
+				print("[LEAK_PROBE] tag=%s phase=end pos=(%.2f,%.2f,%.2f) vel=(%.2f,%.2f,%.2f) inside=%s" % [
+					_active_probe_tag, hp_end.x, hp_end.y, hp_end.z,
+					velocity.x, velocity.y, velocity.z, str(_is_inside_any_interior_zone(hp_end))
+				])
+				_active_probe_tag = ""
 			_verify_last_seg_idx = seg_idx
 			if not seg.is_empty():
 				if seg.has("teleport_head_world"):
@@ -688,6 +778,13 @@ func _read_inputs(delta: float) -> Dictionary:
 					frictionless_drift = velocity.length() >= AMBIENT_MIN_SPEED
 					_ambient_drift_suppressed = true
 					_ambient_stall_timer = 0.0
+				if seg.has("probe_tag"):
+					_active_probe_tag = str(seg["probe_tag"])
+					var hp_st := camera.global_position
+					print("[LEAK_PROBE] tag=%s phase=start pos=(%.2f,%.2f,%.2f) vel=(%.2f,%.2f,%.2f) inside=%s" % [
+						_active_probe_tag, hp_st.x, hp_st.y, hp_st.z,
+						velocity.x, velocity.y, velocity.z, str(_is_inside_any_interior_zone(hp_st))
+					])
 				if seg.has("look_at_world"):
 					var law: Array = seg["look_at_world"]
 					var tgt := Vector3(float(law[0]), camera.global_position.y, float(law[2]))
@@ -1224,11 +1321,13 @@ func _step_locomotion(delta: float, inp: Dictionary) -> void:
 				_open_fullscreen_display(d_node, via)
 				consumed = true
 		elif _capsule_ref != null and _capsule_ref.has_method("raycast_control"):
-			var cid := str(_capsule_ref.call("raycast_control", c_orig, c_dir, 4.0))
-			if not cid.is_empty():
-				_capsule_ref.call("press_control", cid)
-				_held_capsule_ctrl = cid
-				consumed = true
+			# Rail grab wins over capsule control press when both overlap on the same click ray
+			if not bool(r_hit.get("hit", false)):
+				var cid := str(_capsule_ref.call("raycast_control", c_orig, c_dir, 4.0))
+				if not cid.is_empty():
+					_capsule_ref.call("press_control", cid)
+					_held_capsule_ctrl = cid
+					consumed = true
 		if not consumed and not seat_targets.is_empty():
 			var s_hit := _raycast_seats(c_orig, c_dir, 4.5)
 			if bool(s_hit.get("hit", false)):
@@ -1515,6 +1614,27 @@ func _step_locomotion(delta: float, inp: Dictionary) -> void:
 
 		origin.position += velocity * delta
 
+	if _hud_hint_timer > 0.0:
+		_hud_hint_timer -= delta
+		if _hud_hint_timer <= 0.0:
+			_hud_hint_timer = 0.0
+			if _hud_banner_lbl and _outside_vehicle_timer < 5.0:
+				_hud_banner_lbl.visible = false
+
+	if not _is_inside_any_interior_zone(camera.global_position):
+		_outside_vehicle_timer += delta
+		if _outside_vehicle_timer >= 5.0 and _hud_banner_lbl:
+			_hud_banner_lbl.text = "YOU ARE OUTSIDE THE VEHICLE — PRESS R TO RETURN INSIDE"
+			_hud_banner_lbl.visible = true
+			if not _outside_prompt_logged:
+				_outside_prompt_logged = true
+				print("[RESCUE] PROMPT_SHOWN outside_sec=%.2f" % _outside_vehicle_timer)
+	else:
+		if _outside_vehicle_timer >= 5.0 and _hud_banner_lbl and _hud_hint_timer <= 0.0:
+			_hud_banner_lbl.visible = false
+		_outside_vehicle_timer = 0.0
+		_outside_prompt_logged = false
+
 	var in_tunnel_after := _in_tunnel_zone(camera.global_position.y)
 	if in_tunnel_after:
 		_tunnel_max_speed = maxf(_tunnel_max_speed, velocity.length())
@@ -1791,6 +1911,8 @@ func _log_bounce(hit_label: String, normal: Vector3, v_in: Vector3, post_head: V
 
 
 func _enforce_cabin_bounds(is_anchored: bool = false) -> void:
+	if _is_far_outside_vehicle(camera.global_position):
+		return
 	var max_r := (registry.cabin_radius if registry else HandrailRegistry.DEFAULT_CABIN_RADIUS) - WALL_CLEARANCE
 	var max_y := (registry.cabin_height if registry else HandrailRegistry.DEFAULT_CABIN_HEIGHT) - CEIL_HEAD_MARGIN
 	var pad := 0.0 if is_anchored else 0.005
@@ -1802,34 +1924,55 @@ func _enforce_cabin_bounds(is_anchored: bool = false) -> void:
 			for _tp in range(2):
 				var ht := camera.global_position
 				if ht.y >= 6.40:
-					# Orion interior volume: keep inside capsule and enforce forward hatch at y = 6.40
-					if not tunnel_orion_hatch_open and ht.y < 6.66:
+					# Orion forward hatch + annular mate-plane collar at y = 6.40..6.48:
+					# Only the r <= 0.24 m bore is passable when open; off-axis pushes hit the solid nose bulkhead at y = 6.48.
+					var off_h := Vector2(ht.x, ht.z)
+					if (not tunnel_orion_hatch_open or off_h.length() > 0.28) and ht.y < 6.48:
 						var v_in := velocity
-						origin.position.y += (6.66 - ht.y) + pad
+						origin.position.y += (6.48 - ht.y) + pad
 						if is_anchored: velocity = Vector3.ZERO
 						elif v_in.y < 0.0: _bounce_velocity(Vector3.UP, false)
 						ht = camera.global_position
-					elif tunnel_orion_hatch_open and ht.y < 6.45:
-						var off_h := Vector2(ht.x, ht.z)
-						if off_h.length() > 0.24:
-							var nh := off_h.normalized()
-							origin.position += Vector3((nh.x * 0.24 - ht.x), 0.0, (nh.y * 0.24 - ht.z))
-							ht = camera.global_position
-					if ht.y > 9.35:
+						off_h = Vector2(ht.x, ht.z)
+					if tunnel_orion_hatch_open and ht.y < 6.48 and off_h.length() > 0.24:
+						var nh := off_h.normalized()
+						var push_h := (off_h.length() - 0.24) + pad
+						var inward_h := Vector3(-nh.x, 0.0, -nh.y)
 						var v_in := velocity
-						origin.position.y -= (ht.y - 9.35) + pad
+						origin.position += inward_h * push_h
+						if is_anchored: velocity = Vector3.ZERO
+						elif v_in.dot(inward_h) < 0.0: _bounce_velocity(inward_h, false, 0.30)
+						ht = camera.global_position
+					if ht.y > 9.70:
+						var v_in := velocity
+						origin.position.y -= (ht.y - 9.70) + pad
 						if is_anchored: velocity = Vector3.ZERO
 						elif v_in.y > 0.0: _bounce_velocity(Vector3.DOWN, false)
 						ht = camera.global_position
-					var off_c := Vector2(ht.x, ht.z - 0.15)
-					if off_c.length() > 1.25:
-						var nc := off_c.normalized()
-						var push_c := (off_c.length() - 1.25) + pad
-						var inward_c := Vector3(-nc.x, 0.0, -nc.y)
-						var v_in := velocity
-						origin.position += inward_c * push_c
-						if is_anchored: velocity = Vector3.ZERO
-						elif v_in.dot(inward_c) < 0.0: _bounce_velocity(inward_c, false)
+					if ht.y >= 6.48:
+						# Exact STATIONS superellipse cross-section bound (0.05 m wall clearance; all 5 capsule rails sit at u <= 0.889)
+						var st := _get_orion_station(ht.y - 8.40)
+						var rx := maxf(float(st[0]) - 0.05, 0.30)
+						var ry := maxf(float(st[1]) - 0.05, 0.30)
+						var cz := 1.50 - float(st[2])
+						var exp_n := float(st[3])
+						var nx_e := ht.x / rx
+						var nz_e := (ht.z - cz) / ry
+						var u_se := pow(absf(nx_e), exp_n) + pow(absf(nz_e), exp_n)
+						if u_se > 1.0:
+							var k_se := pow(u_se, 1.0 / exp_n)
+							var sc := (1.0 - (0.0 if is_anchored else 0.004)) / k_se
+							var tgt_x := ht.x * sc
+							var tgt_z := cz + (ht.z - cz) * sc
+							var inward_c := Vector3(tgt_x - ht.x, 0.0, tgt_z - ht.z)
+							if inward_c.length_squared() > 0.000001:
+								var in_n := inward_c.normalized()
+								var v_in := velocity
+								origin.position += inward_c
+								if is_anchored:
+									velocity = Vector3.ZERO
+								elif v_in.dot(in_n) < 0.0:
+									_bounce_velocity(in_n, false)
 				else:
 					# Cylindrical NDS tunnel (4.20 <= y < 6.40): enforce both hatches + 0.44m cylinder radius
 					if not tunnel_orion_hatch_open and ht.y > 6.18:
@@ -1854,15 +1997,17 @@ func _enforce_cabin_bounds(is_anchored: bool = false) -> void:
 						if is_anchored: velocity = Vector3.ZERO
 						elif v_in.dot(inward_t) < 0.0: _bounce_velocity(inward_t, false, 0.30)
 			return
-		# Inside HLS cabin (y < 4.20): enforce closed ceiling hatch if player floats up toward (0, 4.20, 0)
-		if not tunnel_hls_hatch_open and h0.y > max_y and Vector2(h0.x, h0.z).length() < 0.55:
-			var v_in := velocity
-			origin.position.y -= (h0.y - max_y) + pad
-			if is_anchored: velocity = Vector3.ZERO
-			elif v_in.y > 0.0: _bounce_velocity(Vector3.DOWN, false)
-			return
-		elif tunnel_hls_hatch_open and Vector2(h0.x, h0.z).length() < 0.36 and h0.y > max_y:
-			# Allow smooth upward entry from cabin into open ceiling hatch!
+		# Inside HLS cabin (y < 4.20): only the r <= 0.28 m open hatch collar rises above max_y; everywhere else hits solid roof at max_y
+		if tunnel_hls_hatch_open and h0.y > max_y and Vector2(h0.x, h0.z).length() <= 0.28:
+			var off_m := Vector2(h0.x, h0.z)
+			if off_m.length() > 0.24:
+				var nm := off_m.normalized()
+				var push_m := (off_m.length() - 0.24) + pad
+				var inward_m := Vector3(-nm.x, 0.0, -nm.y)
+				var v_in := velocity
+				origin.position += inward_m * push_m
+				if is_anchored: velocity = Vector3.ZERO
+				elif v_in.dot(inward_m) < 0.0: _bounce_velocity(inward_m, false, 0.30)
 			return
 
 	for _pass in range(2):

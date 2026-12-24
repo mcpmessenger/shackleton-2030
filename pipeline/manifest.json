@@ -1400,7 +1400,7 @@
       "prompt_or_source": "Physical Orion interior to NDS docking tunnel traverse",
       "model_version": "0.2.4-wave2-orion-axial",
       "params_hash": "",
-      "output_sha256": "ca475d19671039b00c1e4e180c12c0c405c067e0601b9174aeae9b9cb7d15acc",
+      "output_sha256": "740fbb2e9a46b2d1b0c44561bc6bc5756b434e57512ea908632ea60b89cdfcb6",
       "style_ref": "SpaceX UI + NASA NDS",
       "file": "game/scripts/orion_nds_tunnel.gd",
       "format": "gdscript",
@@ -1418,6 +1418,12 @@
           "result": "partial",
           "evidence": "Wave 2.4 emulator evidence: evidence/wave24-beat4-logcat.txt, evidence/wave24-two-way-traverse-logcat.txt, evidence/wave24-cabin-fps-logcat.txt; summary: WAVE24-REPORT.md. No separate work-order or PRD file was present in pipeline/ or the repository root. Interpreted the latest Wave 2.4 source/evidence set as WO-W2-WAVE24; scope is the real Orion capsule flight, overhead Orion-to-HLS tunnel, and axial cabin hatch integration.",
           "ts": "2026-12-24T06:30:00Z"
+        },
+        {
+          "gate": "W3-TRANSFER-ESCAPE-0.3.1",
+          "result": "passed",
+          "evidence": "Verified on emulator-5554 (0.3.1): 5/5 Orion capsule rails held >5s at vel=0.00, 5/5 mate-plane leak probes contained, both hatch-sweep open guards blocked, outside rescue prompt + R return verified, settled guidance capture wave31-tunnel-guidance.png, 0 errors.",
+          "ts": "2026-12-24T22:24:00Z"
         }
       ]
     },
@@ -1496,7 +1502,7 @@
       "prompt_or_source": "Adds capsule control interaction and axial tunnel movement constraints.",
       "model_version": "0.2.4-wave2-orion-axial",
       "params_hash": "",
-      "output_sha256": "93db4f7aec9457218e82d5696b8a2ca6df4b19243d4ddff82bba95242bfe0bc9",
+      "output_sha256": "ae09d8bbea96bd85af94f8d69b98753a2aa1c01e581a1644f7ae627fc18c6e28",
       "style_ref": "Wave 2 Orion / axial transfer experience",
       "file": "game/scripts/zero_g_rig.gd",
       "format": "gdscript",
@@ -1514,6 +1520,12 @@
           "result": "partial",
           "evidence": "Wave 2.4 emulator evidence: evidence/wave24-beat4-logcat.txt, evidence/wave24-two-way-traverse-logcat.txt, evidence/wave24-cabin-fps-logcat.txt; summary: WAVE24-REPORT.md. No separate work-order or PRD file was present in pipeline/ or the repository root. Interpreted the latest Wave 2.4 source/evidence set as WO-W2-WAVE24; scope is the real Orion capsule flight, overhead Orion-to-HLS tunnel, and axial cabin hatch integration.",
           "ts": "2026-12-24T06:30:00Z"
+        },
+        {
+          "gate": "W3-TRANSFER-ESCAPE-0.3.1",
+          "result": "passed",
+          "evidence": "Verified on emulator-5554 (0.3.1): 5/5 Orion capsule rails held >5s at vel=0.00, 5/5 mate-plane leak probes contained, both hatch-sweep open guards blocked, outside rescue prompt + R return verified, settled guidance capture wave31-tunnel-guidance.png, 0 errors.",
+          "ts": "2026-12-24T22:24:00Z"
         }
       ]
     },
