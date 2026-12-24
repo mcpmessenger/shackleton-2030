@@ -538,7 +538,7 @@
       "prompt_or_source": "Mission Select room listing Beats 1-5 individually, Full Mission Run, and HLS Cabin",
       "model_version": "wave2-0.2.0",
       "params_hash": "7042c13e803a1c0a",
-      "output_sha256": "48dbda9a9abc615b8c43a66b4166d405c2427beab16e4acd28406076c45f97cd",
+      "output_sha256": "0f5388e182ef0a373a6f481f67306488f15f398a241ec6969adb44b3e4fc31b7",
       "style_ref": "anchors/nasa-hls-on-surface.jpg (reference-only; see ANCHORS.md)",
       "file": "game/scripts/mission_select.gd",
       "format": "gdscript",
@@ -1460,7 +1460,7 @@
       "prompt_or_source": "Routes Orion control probes and initializes the overhead capsule/tunnel handoff.",
       "model_version": "0.2.4-wave2-orion-axial",
       "params_hash": "",
-      "output_sha256": "46a97fae3c9ca9c8fc9284de75605c3ec6ffb96d7236dce4f04b578b00c301c0",
+      "output_sha256": "2402783e540f01251bcef39533622deed8e83c868914a21e6aeab57454fb60b7",
       "style_ref": "Wave 2 Orion / axial transfer experience",
       "file": "game/scripts/main.gd",
       "format": "gdscript",
@@ -1694,6 +1694,276 @@
           "result": "passed",
           "evidence": "Verified on emulator-5554 (0.2.5): Orion fit-check clean, tunnel rail/cap/centering/anti-stuck drills passed, airlock panel + display GRAB_STOP verified, Cabin steady 56.20 FPS (0 errors).",
           "ts": "2026-12-24T20:09:00Z"
+        }
+      ]
+    },
+    {
+      "id": "AST-0059",
+      "type": "scene",
+      "name": "mission_control_room_scene",
+      "work_order": "WO-W3-MISSION-CONTROL",
+      "generator": "mission-control-package",
+      "prompt_or_source": "Mission Control Room scene (v0.3.0)",
+      "model_version": "0.3.0",
+      "params_hash": "",
+      "output_sha256": "fd117a1f883be7a3f3b75e73c1ad6878aadf7ba77a9ccdd2ed4a5c99c9943a8b",
+      "style_ref": "Wave 3 Mission Control integration",
+      "file": "game/mission_control/mission_control.tscn",
+      "format": "tscn",
+      "status": "integrated",
+      "used_in": [
+        "game/main.tscn"
+      ],
+      "source_kind": "procedural-gdscript",
+      "license": "project-internal",
+      "cost_usd": 0.0,
+      "seconds": 0.0,
+      "gate_records": [
+        {
+          "gate": "W3-MC-0.3.0",
+          "result": "passed",
+          "evidence": "Shakedown 0 failure(s) (evidence/wave30-shakedown.txt); emulator-5554 coverage run 55.80 FPS steady (n=20, 0 errors, evidence/wave30-mc-logcat.txt).",
+          "ts": "2026-12-24T21:26:00Z"
+        }
+      ]
+    },
+    {
+      "id": "AST-0060",
+      "type": "script",
+      "name": "mission_control_room_script",
+      "work_order": "WO-W3-MISSION-CONTROL",
+      "generator": "mission-control-package",
+      "prompt_or_source": "Mission Control controller (v0.3.0)",
+      "model_version": "0.3.0",
+      "params_hash": "",
+      "output_sha256": "317b9d1f2fbd624afd877c19310f46a6203f477486c4b5bcd19584a565cb47b2",
+      "style_ref": "Wave 3 Mission Control integration",
+      "file": "game/mission_control/scripts/mission_control.gd",
+      "format": "gdscript",
+      "status": "integrated",
+      "used_in": [
+        "game/main.tscn"
+      ],
+      "source_kind": "procedural-gdscript",
+      "license": "project-internal",
+      "cost_usd": 0.0,
+      "seconds": 0.0,
+      "gate_records": [
+        {
+          "gate": "W3-MC-0.3.0",
+          "result": "passed",
+          "evidence": "Shakedown 0 failure(s) (evidence/wave30-shakedown.txt); emulator-5554 coverage run 55.80 FPS steady (n=20, 0 errors, evidence/wave30-mc-logcat.txt).",
+          "ts": "2026-12-24T21:26:00Z"
+        }
+      ]
+    },
+    {
+      "id": "AST-0061",
+      "type": "script",
+      "name": "mission_control_room_builder",
+      "work_order": "WO-W3-MISSION-CONTROL",
+      "generator": "mission-control-package",
+      "prompt_or_source": "Mission Control room geometry builder (v0.3.0)",
+      "model_version": "0.3.0",
+      "params_hash": "",
+      "output_sha256": "b13a9413dd37b65ba05e5697f41aa1654614c6f0dcb221fdd57a23ade6569dbe",
+      "style_ref": "Wave 3 Mission Control integration",
+      "file": "game/mission_control/scripts/room_builder.gd",
+      "format": "gdscript",
+      "status": "integrated",
+      "used_in": [
+        "game/main.tscn"
+      ],
+      "source_kind": "procedural-gdscript",
+      "license": "project-internal",
+      "cost_usd": 0.0,
+      "seconds": 0.0,
+      "gate_records": [
+        {
+          "gate": "W3-MC-0.3.0",
+          "result": "passed",
+          "evidence": "Shakedown 0 failure(s) (evidence/wave30-shakedown.txt); emulator-5554 coverage run 55.80 FPS steady (n=20, 0 errors, evidence/wave30-mc-logcat.txt).",
+          "ts": "2026-12-24T21:26:00Z"
+        }
+      ]
+    },
+    {
+      "id": "AST-0062",
+      "type": "script",
+      "name": "mission_control_tracking_board",
+      "work_order": "WO-W3-MISSION-CONTROL",
+      "generator": "mission-control-package",
+      "prompt_or_source": "Mission Control tracking board (v0.3.0)",
+      "model_version": "0.3.0",
+      "params_hash": "",
+      "output_sha256": "d0035bd0511dbff169728f43a825f569d9fcd0ae235c74008cb804f9d2063ba3",
+      "style_ref": "Wave 3 Mission Control integration",
+      "file": "game/mission_control/scripts/tracking_board.gd",
+      "format": "gdscript",
+      "status": "integrated",
+      "used_in": [
+        "game/main.tscn"
+      ],
+      "source_kind": "procedural-gdscript",
+      "license": "project-internal",
+      "cost_usd": 0.0,
+      "seconds": 0.0,
+      "gate_records": [
+        {
+          "gate": "W3-MC-0.3.0",
+          "result": "passed",
+          "evidence": "Shakedown 0 failure(s) (evidence/wave30-shakedown.txt); emulator-5554 coverage run 55.80 FPS steady (n=20, 0 errors, evidence/wave30-mc-logcat.txt).",
+          "ts": "2026-12-24T21:26:00Z"
+        }
+      ]
+    },
+    {
+      "id": "AST-0063",
+      "type": "script",
+      "name": "mission_control_telemetry_board",
+      "work_order": "WO-W3-MISSION-CONTROL",
+      "generator": "mission-control-package",
+      "prompt_or_source": "Mission Control telemetry board (v0.3.0)",
+      "model_version": "0.3.0",
+      "params_hash": "",
+      "output_sha256": "c3be2a928e7fa3c9004a26cb2a04e50e57fabe15906c2a379ec9174d2904005d",
+      "style_ref": "Wave 3 Mission Control integration",
+      "file": "game/mission_control/scripts/telemetry_board.gd",
+      "format": "gdscript",
+      "status": "integrated",
+      "used_in": [
+        "game/main.tscn"
+      ],
+      "source_kind": "procedural-gdscript",
+      "license": "project-internal",
+      "cost_usd": 0.0,
+      "seconds": 0.0,
+      "gate_records": [
+        {
+          "gate": "W3-MC-0.3.0",
+          "result": "passed",
+          "evidence": "Shakedown 0 failure(s) (evidence/wave30-shakedown.txt); emulator-5554 coverage run 55.80 FPS steady (n=20, 0 errors, evidence/wave30-mc-logcat.txt).",
+          "ts": "2026-12-24T21:26:00Z"
+        }
+      ]
+    },
+    {
+      "id": "AST-0064",
+      "type": "script",
+      "name": "mission_control_comms_board",
+      "work_order": "WO-W3-MISSION-CONTROL",
+      "generator": "mission-control-package",
+      "prompt_or_source": "Mission Control comms board (v0.3.0)",
+      "model_version": "0.3.0",
+      "params_hash": "",
+      "output_sha256": "f0244c9ea2685f81b66b6ec3e103f14e6be281913a9959ff06710813acf3e4f5",
+      "style_ref": "Wave 3 Mission Control integration",
+      "file": "game/mission_control/scripts/comms_board.gd",
+      "format": "gdscript",
+      "status": "integrated",
+      "used_in": [
+        "game/main.tscn"
+      ],
+      "source_kind": "procedural-gdscript",
+      "license": "project-internal",
+      "cost_usd": 0.0,
+      "seconds": 0.0,
+      "gate_records": [
+        {
+          "gate": "W3-MC-0.3.0",
+          "result": "passed",
+          "evidence": "Shakedown 0 failure(s) (evidence/wave30-shakedown.txt); emulator-5554 coverage run 55.80 FPS steady (n=20, 0 errors, evidence/wave30-mc-logcat.txt).",
+          "ts": "2026-12-24T21:26:00Z"
+        }
+      ]
+    },
+    {
+      "id": "AST-0065",
+      "type": "script",
+      "name": "mission_control_console_atlas",
+      "work_order": "WO-W3-MISSION-CONTROL",
+      "generator": "mission-control-package",
+      "prompt_or_source": "Mission Control console atlas (v0.3.0)",
+      "model_version": "0.3.0",
+      "params_hash": "",
+      "output_sha256": "ec6937e544053aeefa1ace1afe11ab27531d72823744951e593b411f62945b93",
+      "style_ref": "Wave 3 Mission Control integration",
+      "file": "game/mission_control/scripts/console_atlas.gd",
+      "format": "gdscript",
+      "status": "integrated",
+      "used_in": [
+        "game/main.tscn"
+      ],
+      "source_kind": "procedural-gdscript",
+      "license": "project-internal",
+      "cost_usd": 0.0,
+      "seconds": 0.0,
+      "gate_records": [
+        {
+          "gate": "W3-MC-0.3.0",
+          "result": "passed",
+          "evidence": "Shakedown 0 failure(s) (evidence/wave30-shakedown.txt); emulator-5554 coverage run 55.80 FPS steady (n=20, 0 errors, evidence/wave30-mc-logcat.txt).",
+          "ts": "2026-12-24T21:26:00Z"
+        }
+      ]
+    },
+    {
+      "id": "AST-0066",
+      "type": "script",
+      "name": "mission_control_destination",
+      "work_order": "WO-W3-MISSION-CONTROL",
+      "generator": "project-gdscript",
+      "prompt_or_source": "Mission Control destination + coverage director (v0.3.0)",
+      "model_version": "0.3.0",
+      "params_hash": "",
+      "output_sha256": "c262547bd02bc467cc49467bc2eb9ed72402def534b0d4b4c2e57e535f5e8a99",
+      "style_ref": "Wave 3 Mission Control integration",
+      "file": "game/scripts/mission_control_scene.gd",
+      "format": "gdscript",
+      "status": "integrated",
+      "used_in": [
+        "game/main.tscn"
+      ],
+      "source_kind": "procedural-gdscript",
+      "license": "project-internal",
+      "cost_usd": 0.0,
+      "seconds": 0.0,
+      "gate_records": [
+        {
+          "gate": "W3-MC-0.3.0",
+          "result": "passed",
+          "evidence": "Shakedown 0 failure(s) (evidence/wave30-shakedown.txt); emulator-5554 coverage run 55.80 FPS steady (n=20, 0 errors, evidence/wave30-mc-logcat.txt).",
+          "ts": "2026-12-24T21:26:00Z"
+        }
+      ]
+    },
+    {
+      "id": "AST-0067",
+      "type": "video",
+      "name": "hls_launch_video",
+      "work_order": "WO-W3-MISSION-CONTROL",
+      "generator": "ffmpeg-theora",
+      "prompt_or_source": "Transcoded from clip01-hls-launch.mp4 (24fps Ogg Theora)",
+      "model_version": "0.3.0",
+      "params_hash": "",
+      "output_sha256": "ac6b5a5142b1116aeeb2456ddc09146129c06423c35bc1ab5e7d22740fadff50",
+      "style_ref": "Wave 3 Mission Control integration",
+      "file": "game/media/hls_launch.ogv",
+      "format": "ogv",
+      "status": "integrated",
+      "used_in": [
+        "game/main.tscn"
+      ],
+      "source_kind": "generated-clip",
+      "license": "project-internal",
+      "cost_usd": 0.0,
+      "seconds": 0.0,
+      "gate_records": [
+        {
+          "gate": "W3-MC-0.3.0",
+          "result": "passed",
+          "evidence": "Shakedown 0 failure(s) (evidence/wave30-shakedown.txt); emulator-5554 coverage run 55.80 FPS steady (n=20, 0 errors, evidence/wave30-mc-logcat.txt).",
+          "ts": "2026-12-24T21:26:00Z"
         }
       ]
     }

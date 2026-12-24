@@ -77,22 +77,20 @@ func _refresh_panel() -> void:
 	if not panel:
 		return
 	var btns := [
-		{"id": "full", "label": "0  ·  FULL MISSION RUN  (BEATS 1 → 5 → CABIN)", "sub": "Observer launch & top-offs, Orion ride, TLI coast, HLS cabin arrival", "rect": Rect2(26, 80, 908, 60), "accent": true},
-		{"id": "beat1", "label": "1  ·  BEAT 1 — HLS LAUNCH  (OBSERVER)", "sub": "Liftoff → Max-Q → MECO → hot staging → stage sep → SECO", "rect": Rect2(26, 152, 446, 72)},
-		{"id": "beat2", "label": "2  ·  BEAT 2 — LEO TOP-OFF  (OBSERVER)", "sub": "Depot rendezvous, belly-to-belly capture, live transfer gauges", "rect": Rect2(488, 152, 446, 72)},
-		{"id": "beat3", "label": "3  ·  BEAT 3 — HEO TOP-OFF  (STUDY PROFILE)", "sub": "Adopted study profile (MIT THERMOS) — not NASA baseline", "rect": Rect2(26, 236, 446, 72)},
-		{"id": "beat4", "label": "4  ·  BEAT 4 — ORION RIDE  (PLAYER LAUNCH)", "sub": "SLS launch → SRB sep → HLS reveal in window → docking", "rect": Rect2(488, 236, 446, 72)},
-		{"id": "beat5", "label": "5  ·  BEAT 5 — TLI, COAST & TRANSFER", "sub": "Docked burn, Earth shrinks / Moon grows, tunnel → HLS cabin", "rect": Rect2(26, 320, 446, 72)},
-		{"id": "cabin", "label": "6  ·  HLS CABIN + SHIP COMPUTER  (WAVE 1)", "sub": "Zero-g float, touchscreen displays, live §A6B voice/text Q&A", "rect": Rect2(488, 320, 446, 72)},
+		{"id": "full", "label": "0  ·  FLY THE MISSION  (BEAT 4 → 5 → CABIN)", "sub": "Orion launch ride, docking, TLI coast & transfer to HLS cabin", "rect": Rect2(26, 84, 908, 72), "accent": true},
+		{"id": "mission_control", "label": "1  ·  MISSION CONTROL", "sub": "Tracking board, launch coverage feeds & flight director telemetry", "rect": Rect2(26, 174, 446, 88), "accent": true},
+		{"id": "cabin", "label": "6  ·  HLS CABIN  (FREE FLOAT)", "sub": "Zero-g float, touchscreen displays, live §A6B voice/text Q&A", "rect": Rect2(488, 174, 446, 88)},
+		{"id": "beat4", "label": "4  ·  BEAT 4 — ORION RIDE  (PLAYER LAUNCH)", "sub": "SLS launch → SRB sep → HLS reveal in window → docking", "rect": Rect2(26, 280, 446, 88)},
+		{"id": "beat5", "label": "5  ·  BEAT 5 — TLI, COAST & TRANSFER", "sub": "Docked burn, Earth shrinks / Moon grows, tunnel → HLS cabin", "rect": Rect2(488, 280, 446, 88)},
 	]
 	panel.set_content({
 		"dialect": "spacex",
 		"title": "SHACKLETON 2030  ·  MISSION SELECT",
-		"subtitle": "WAVE 2  ·  ORBITAL BEATS + LIVE SHIP COMPUTER (§A6B)",
+		"subtitle": "ORION + HLS CABIN + MISSION CONTROL",
 		"badge": _computer_status,
-		"status_line": "SELECT WITH RAY + TRIGGER / LMB / GAMEPAD A  ·  OR KEYS 0–6",
+		"status_line": "SELECT WITH RAY + TRIGGER / LMB / GAMEPAD A  ·  OR KEYS 0, 1, 4–6",
 		"credit": "EARTH: NASA GIBS (RECENT)  ·  MOON: NASA LOLA",
-		"caption": "Choose any mission beat directly or fly the full sequence from launch to the HLS cabin.",
+		"caption": "Watch launch coverage in Mission Control, fly the mission from Beat 4, or enter the HLS cabin.",
 		"buttons": btns,
 	})
 
@@ -104,6 +102,6 @@ func _process(delta: float) -> void:
 
 func _on_button(btn_id: String) -> void:
 	if btn_id == "full":
-		beat_selected.emit("beat1", true)
+		beat_selected.emit("beat4", true)
 	else:
 		beat_selected.emit(btn_id, false)

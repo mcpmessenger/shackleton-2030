@@ -80,7 +80,7 @@ func _ready() -> void:
 
 	var start_m := str(_verify_cfg.get("start_mode", "mission_select"))
 	if start_m == "full":
-		_enter_mode("beat1", true)
+		_enter_mode("beat4", true)
 	else:
 		_enter_mode(start_m, false, bool(_verify_cfg.get("from_beat5", false)))
 
@@ -261,6 +261,14 @@ func _enter_mode(mode: String, is_full_run: bool, from_beat5: bool = false) -> v
 		b3.beat_completed.connect(func(_id): if full_run: _enter_mode("beat4", true))
 		active_scene = b3
 		_align_menu_camera(b3.camera_anchor, b3.camera_look_at)
+	elif mode == "mission_control":
+		var mc := MissionControlScene.new()
+		add_child(mc)
+		mc.build()
+		mc.proceed_to_orion.connect(func(): _enter_mode("beat4", true))
+		mc.menu_requested.connect(func(): _enter_mode("mission_select", false))
+		active_scene = mc
+		_align_menu_camera(mc.camera_anchor, mc.camera_look_at)
 	elif mode == "beat4":
 		var b4 := Beat4Orion.new()
 		add_child(b4)
@@ -481,10 +489,8 @@ func _input(event: InputEvent) -> void:
 		if kc == KEY_M and active_mode != "mission_select":
 			_enter_mode("mission_select", false)
 		elif active_mode == "mission_select":
-			if kc == KEY_0: _enter_mode("beat1", true)
-			elif kc == KEY_1: _enter_mode("beat1", false)
-			elif kc == KEY_2: _enter_mode("beat2", false)
-			elif kc == KEY_3: _enter_mode("beat3", false)
+			if kc == KEY_0: _enter_mode("beat4", true)
+			elif kc == KEY_1: _enter_mode("mission_control", false)
 			elif kc == KEY_4: _enter_mode("beat4", false)
 			elif kc == KEY_5: _enter_mode("beat5", false)
 			elif kc == KEY_6: _enter_mode("cabin", false)
