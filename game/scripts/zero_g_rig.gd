@@ -58,7 +58,7 @@ var right_ctrl: XRController3D
 
 var registry: HandrailRegistry
 var fixture_colliders: Array[Dictionary] = []
-var displays: Array[CrewDisplay] = []
+var displays: Array[Node] = []
 
 var velocity: Vector3 = Vector3.ZERO
 var frictionless_drift := false
@@ -102,15 +102,13 @@ var _ambient_drift_suppressed := false
 var _reset_cooldown: float = 0.0
 var _clock: float = 0.0
 
-# Fullscreen touchscreen display overlay (floats with head, orientation-locked; never alters motion)
-var _fs_root: Node3D
-var _fs_bezel: MeshInstance3D
-var _fs_quad: MeshInstance3D
-var _fs_quad_mat: StandardMaterial3D
-var _fs_display: CrewDisplay = null
-var _fs_fwd := Vector3.FORWARD
-var _fs_right := Vector3.RIGHT
-var _fs_up := Vector3.UP
+# Universal fullscreen glassmorphic display overlay (floats with head; never alters motion)
+var _fs_overlay: GlassMonitorOverlay
+
+var tunnel_bounds_enabled := false
+var tunnel_orion_hatch_open := false
+var tunnel_hls_hatch_open := false
+var spawn_head_override: Variant = null
 
 var _prev_lmb_tap := false
 var _prev_r_trig_tap := false
@@ -139,7 +137,11 @@ func build(handrail_registry: HandrailRegistry, colliders: Array[Dictionary]) ->
 
 	origin = XROrigin3D.new()
 	origin.name = "XROrigin3D"
-	origin.position = SPAWN_ORIGIN
+	if spawn_head_override is Vector3:
+		var sh: Vector3 = spawn_head_override
+		origin.position = Vector3(sh.x, sh.y - 1.70, sh.z)
+	else:
+		origin.position = SPAWN_ORIGIN
 	add_child(origin)
 
 	camera = XRCamera3D.new()
@@ -186,84 +188,38 @@ func build(handrail_registry: HandrailRegistry, colliders: Array[Dictionary]) ->
 	_load_verify_script_if_present()
 
 
-func set_displays(list: Array[CrewDisplay]) -> void:
-	displays = list
+func set_displays(list: Array) -> void:
+	displays.clear()
+	for d in list:
+		if d is Node:
+			displays.append(d)
+
+
+func set_tunnel_traverse(enabled: bool, orion_open: bool, hls_open: bool) -> void:
+	tunnel_bounds_enabled = enabled
+	tunnel_orion_hatch_open = orion_open
+	tunnel_hls_hatch_open = hls_open
 
 
 func _build_fullscreen_overlay() -> void:
-	_fs_root = Node3D.new()
-	_fs_root.name = "FullscreenDisplayOverlay"
-	_fs_root.visible = false
-	add_child(_fs_root)
-
-	_fs_bezel = MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = Vector3(FS_SIZE.x + 0.04, FS_SIZE.y + 0.04, 0.012)
-	_fs_bezel.mesh = bm
-	var bezel_mat := StandardMaterial3D.new()
-	bezel_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	bezel_mat.albedo_color = Color(0.08, 0.11, 0.15)
-	bezel_mat.no_depth_test = true
-	bezel_mat.render_priority = 9
-	_fs_bezel.material_override = bezel_mat
-	_fs_bezel.position = Vector3(0.0, 0.0, -0.008)
-	_fs_bezel.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_fs_root.add_child(_fs_bezel)
-
-	_fs_quad = MeshInstance3D.new()
-	var qm := QuadMesh.new()
-	qm.size = FS_SIZE
-	_fs_quad.mesh = qm
-	_fs_quad_mat = StandardMaterial3D.new()
-	_fs_quad_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_fs_quad_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
-	_fs_quad_mat.no_depth_test = true
-	_fs_quad_mat.render_priority = 10
-	_fs_quad.material_override = _fs_quad_mat
-	_fs_quad.position = Vector3(0.0, 0.0, 0.0)
-	_fs_quad.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_fs_root.add_child(_fs_quad)
+	_fs_overlay = GlassMonitorOverlay.new()
+	add_child(_fs_overlay)
+	_fs_overlay.build(camera)
 
 
 func _update_fullscreen_transform() -> void:
-	if _fs_display == null or _fs_root == null:
-		return
-	_fs_root.global_position = camera.global_position + _fs_fwd * FS_DIST
-	_fs_root.global_basis = Basis(_fs_right, _fs_up, -_fs_fwd)
+	if _fs_overlay:
+		_fs_overlay.update_transform()
 
 
-func _open_fullscreen_display(disp: CrewDisplay, via: String) -> void:
-	if disp == null:
-		return
-	if _fs_display != null and _fs_display != disp:
-		_fs_display.set_fullscreen(false)
-		_fs_display.clear_hover()
-	_fs_display = disp
-	_fs_fwd = (-camera.global_basis.z).normalized()
-	_fs_right = camera.global_basis.x.normalized()
-	_fs_up = _fs_right.cross(_fs_fwd).normalized()
-	if _fs_up.length_squared() < 0.001:
-		_fs_up = Vector3.UP
-	_fs_quad_mat.albedo_texture = disp.get_viewport_texture()
-	_fs_root.visible = true
-	disp.set_fullscreen(true)
-	_update_fullscreen_transform()
-	print("[DISPLAY] OPEN_FULLSCREEN id=%s via=%s vel=%.2f drift=%s" % [
-		disp.display_id, via, velocity.length(), str(frictionless_drift)
-	])
+func _open_fullscreen_display(disp: Node, via: String) -> void:
+	if _fs_overlay and disp:
+		_fs_overlay.open(disp, via, velocity.length(), frictionless_drift)
 
 
 func _close_fullscreen_display(reason: String) -> void:
-	if _fs_display == null:
-		return
-	var closed_id := _fs_display.display_id
-	_fs_display.set_fullscreen(false)
-	_fs_display.clear_hover()
-	_fs_root.visible = false
-	print("[DISPLAY] CLOSE_FULLSCREEN id=%s reason=%s vel=%.2f drift=%s" % [
-		closed_id, reason, velocity.length(), str(frictionless_drift)
-	])
-	_fs_display = null
+	if _fs_overlay:
+		_fs_overlay.close(reason, velocity.length(), frictionless_drift)
 
 
 func set_desktop_fallback(enabled: bool) -> void:
@@ -283,7 +239,8 @@ func recenter_to_spawn() -> void:
 	if Vector2(hmd_fwd.x, hmd_fwd.z).length_squared() > 0.001:
 		hmd_yaw = atan2(-hmd_fwd.x, -hmd_fwd.z)
 	origin.rotation = Vector3(0.0, -hmd_yaw, 0.0)
-	origin.position = SPAWN_HEAD_WORLD - (origin.basis * camera.position)
+	var tgt_head: Vector3 = spawn_head_override if (spawn_head_override is Vector3) else SPAWN_HEAD_WORLD
+	origin.position = tgt_head - (origin.basis * camera.position)
 	_look_yaw = 0.0
 	_look_pitch = 0.0
 	velocity = Vector3.ZERO
@@ -322,7 +279,7 @@ func reset_to_spawn(reason: String = "manual") -> void:
 	_display_consumed_r_trig = false
 	_display_consumed_l_trig = false
 	_display_consumed_pad_a = false
-	if _fs_display != null:
+	if _fs_overlay != null and _fs_overlay.is_open():
 		_close_fullscreen_display("reset")
 	_reset_cooldown = 0.45
 	_key_tap_timers[KEY_R] = 0.0
@@ -340,7 +297,8 @@ func reset_to_spawn(reason: String = "manual") -> void:
 		if Vector2(hmd_fwd.x, hmd_fwd.z).length_squared() > 0.001:
 			hmd_yaw = atan2(-hmd_fwd.x, -hmd_fwd.z)
 		origin.rotation = Vector3(0.0, -hmd_yaw, 0.0)
-		origin.position = SPAWN_HEAD_WORLD - (origin.basis * camera.position)
+		var tgt_head: Vector3 = spawn_head_override if (spawn_head_override is Vector3) else SPAWN_HEAD_WORLD
+		origin.position = tgt_head - (origin.basis * camera.position)
 		_look_yaw = 0.0
 		_look_pitch = 0.0
 	print("[FLOAT] RESET_TO_SPAWN reason=%s head=(%.2f,%.2f,%.2f)" % [
@@ -1098,11 +1056,12 @@ func _step_locomotion(delta: float, inp: Dictionary) -> void:
 	var r_laser_on: bool = bool(inp.get("xr_laser_right", false))
 	var ray := _get_pointer_ray(inp.get("pointer_norm", null))
 	var aim_fs_uv: Variant = inp.get("aim_fs_uv", null)
-	if _fs_display != null and aim_fs_uv is Vector2 and _fs_root != null:
+	if _fs_overlay != null and _fs_overlay.is_open() and aim_fs_uv is Vector2:
 		var uv_t: Vector2 = aim_fs_uv
-		var lx := (uv_t.x - 0.5) * FS_SIZE.x
-		var ly := (0.5 - uv_t.y) * FS_SIZE.y
-		var target_pt := _fs_root.global_transform * Vector3(lx, ly, 0.0)
+		var fs_sz := _fs_overlay.get_size()
+		var lx := (uv_t.x - 0.5) * fs_sz.x
+		var ly := (0.5 - uv_t.y) * fs_sz.y
+		var target_pt := _fs_overlay.global_transform * Vector3(lx, ly, 0.0)
 		ray = {"origin": camera.global_position, "dir": (target_pt - camera.global_position).normalized()}
 
 	var cam_center_ray := {"origin": camera.global_position, "dir": (-camera.global_basis.z).normalized()}
@@ -1129,7 +1088,7 @@ func _step_locomotion(delta: float, inp: Dictionary) -> void:
 		hover_disp_hit = l_disp_hit
 	elif bool(ptr_disp_hit.get("hit", false)):
 		hover_disp_hit = ptr_disp_hit
-	var hover_disp: CrewDisplay = hover_disp_hit.get("display", null) if bool(hover_disp_hit.get("hit", false)) else null
+	var hover_disp: Node = hover_disp_hit.get("display", null) if bool(hover_disp_hit.get("hit", false)) else null
 	for d in displays:
 		if d == hover_disp:
 			d.set_hover_uv(hover_disp_hit["uv"])
@@ -1163,7 +1122,7 @@ func _step_locomotion(delta: float, inp: Dictionary) -> void:
 	if not raw_pad_a:
 		_display_consumed_pad_a = false
 
-	if esc_edge and _fs_display != null:
+	if esc_edge and _fs_overlay != null and _fs_overlay.is_open():
 		_close_fullscreen_display("esc")
 
 	for tap_spec in [
@@ -1180,9 +1139,9 @@ func _step_locomotion(delta: float, inp: Dictionary) -> void:
 		if not is_edge:
 			continue
 		var consumed := false
-		if _fs_display != null:
+		if _fs_overlay != null and _fs_overlay.is_open():
 			if bool(d_hit.get("hit", false)):
-				var t_res := _fs_display.handle_tap(d_hit["uv"], true)
+				var t_res: Dictionary = _fs_overlay.active_monitor.handle_tap(d_hit["uv"], true)
 				if str(t_res.get("action", "")) == "close":
 					_close_fullscreen_display(str(t_res.get("ctrl", "close_btn")))
 			else:
@@ -1191,7 +1150,7 @@ func _step_locomotion(delta: float, inp: Dictionary) -> void:
 		elif bool(d_hit.get("hit", false)):
 			var rail_blocking := bool(r_hit.get("hit", false)) and float(r_hit.get("dist", 999.0)) < float(d_hit.get("dist", 999.0))
 			if not rail_blocking:
-				var d_node: CrewDisplay = d_hit["display"]
+				var d_node: Node = d_hit["display"]
 				d_node.handle_tap(d_hit["uv"], false)
 				_open_fullscreen_display(d_node, via)
 				consumed = true
@@ -1267,8 +1226,9 @@ func _step_locomotion(delta: float, inp: Dictionary) -> void:
 
 	_update_hand_ring(_left_ring_mat, bool(l_query.get("hit", false)), _hands["left"]["grabbing"])
 	_update_hand_ring(_right_ring_mat, bool(r_query.get("hit", false)), _hands["right"]["grabbing"])
-	_update_aim_laser(_left_laser, _left_laser_mat, l_laser_on, l_ctrl_ray, bool(_hands["left"]["grabbing"]), float(l_disp_hit.get("dist", -1.0)) if bool(l_disp_hit.get("hit", false)) else -1.0, _fs_display != null)
-	_update_aim_laser(_right_laser, _right_laser_mat, r_laser_on, r_ctrl_ray, bool(_hands["right"]["grabbing"]), float(r_disp_hit.get("dist", -1.0)) if bool(r_disp_hit.get("hit", false)) else -1.0, _fs_display != null)
+	var fs_is_open := _fs_overlay != null and _fs_overlay.is_open()
+	_update_aim_laser(_left_laser, _left_laser_mat, l_laser_on, l_ctrl_ray, bool(_hands["left"]["grabbing"]), float(l_disp_hit.get("dist", -1.0)) if bool(l_disp_hit.get("hit", false)) else -1.0, fs_is_open)
+	_update_aim_laser(_right_laser, _right_laser_mat, r_laser_on, r_ctrl_ray, bool(_hands["right"]["grabbing"]), float(r_disp_hit.get("dist", -1.0)) if bool(r_disp_hit.get("hit", false)) else -1.0, fs_is_open)
 
 	# 3. Dual-hand grab-push physics (rails act as brakes; releasing imparts frictionless momentum)
 	var was_grabbing: bool = _hands["left"]["grabbing"] or _hands["right"]["grabbing"]
@@ -1448,37 +1408,22 @@ func _update_hand_ring(mat: StandardMaterial3D, hovered: bool, grabbing: bool) -
 
 
 func _raycast_displays(ray_origin: Vector3, ray_dir: Vector3, max_dist: float = DISPLAY_RAY_MAX_DIST) -> Dictionary:
+	if _fs_overlay != null and _fs_overlay.is_open():
+		return _fs_overlay.raycast_uv(ray_origin, ray_dir, max_dist)
+
 	var d_len := ray_dir.length()
 	if d_len < 0.0001:
 		return {"hit": false}
 	var dir := ray_dir / d_len
 
-	if _fs_display != null and _fs_root != null:
-		var inv_fs := _fs_root.global_transform.affine_inverse()
-		var lo := inv_fs * ray_origin
-		var ld := inv_fs.basis * dir
-		if ld.z < -0.0001:
-			var t := -lo.z / ld.z
-			if t > 0.05 and t <= max_dist:
-				var p := lo + ld * t
-				if absf(p.x) <= FS_SIZE.x * 0.5 and absf(p.y) <= FS_SIZE.y * 0.5:
-					var u := (p.x / FS_SIZE.x) + 0.5
-					var v := 0.5 - (p.y / FS_SIZE.y)
-					return {
-						"hit": true,
-						"display": _fs_display,
-						"is_fullscreen": true,
-						"uv": Vector2(clampf(u, 0.0, 1.0), clampf(v, 0.0, 1.0)),
-						"dist": t,
-					}
-		return {"hit": false, "is_fullscreen": true}
-
 	var best := {"hit": false}
 	var best_dist := max_dist
 	for d in displays:
-		if d == null or not is_instance_valid(d):
+		var d3 := d as Node3D
+		if d3 == null or not is_instance_valid(d3):
 			continue
-		var inv_d := d.global_transform.affine_inverse()
+		var scr_sz: Vector2 = d3.get_screen_size() if d3.has_method("get_screen_size") else Vector2(1.06, 0.66)
+		var inv_d: Transform3D = d3.global_transform.affine_inverse()
 		var lo := inv_d * ray_origin
 		var ld := inv_d.basis * dir
 		if ld.z >= -0.0001:
@@ -1486,10 +1431,10 @@ func _raycast_displays(ray_origin: Vector3, ray_dir: Vector3, max_dist: float = 
 		var t := (0.002 - lo.z) / ld.z
 		if t > 0.05 and t <= best_dist:
 			var p := lo + ld * t
-			if absf(p.x) <= d.screen_size.x * 0.5 and absf(p.y) <= d.screen_size.y * 0.5:
+			if absf(p.x) <= scr_sz.x * 0.5 and absf(p.y) <= scr_sz.y * 0.5:
 				best_dist = t
-				var u := (p.x / d.screen_size.x) + 0.5
-				var v := 0.5 - (p.y / d.screen_size.y)
+				var u := (p.x / scr_sz.x) + 0.5
+				var v := 0.5 - (p.y / scr_sz.y)
 				best = {
 					"hit": true,
 					"display": d,
@@ -1619,6 +1564,46 @@ func _enforce_cabin_bounds(is_anchored: bool = false) -> void:
 	var max_r := (registry.cabin_radius if registry else HandrailRegistry.DEFAULT_CABIN_RADIUS) - WALL_CLEARANCE
 	var max_y := (registry.cabin_height if registry else HandrailRegistry.DEFAULT_CABIN_HEIGHT) - CEIL_HEAD_MARGIN
 	var pad := 0.0 if is_anchored else 0.005
+
+	if tunnel_bounds_enabled:
+		var h0 := camera.global_position
+		if h0.z <= 3.35:
+			tunnel_bounds_enabled = false
+		else:
+			for _tp in range(2):
+				var head_t := camera.global_position
+				# Hatch barriers (cannot pass closed hatch)
+				if not tunnel_orion_hatch_open and head_t.z < 5.75:
+					var v_in := velocity
+					origin.position.z += (5.75 - head_t.z) + pad
+					if is_anchored: velocity = Vector3.ZERO
+					elif v_in.z < 0.0: _bounce_velocity(Vector3.BACK, false)
+					head_t = camera.global_position
+				if not tunnel_hls_hatch_open and head_t.z < 3.88:
+					var v_in := velocity
+					origin.position.z += (3.88 - head_t.z) + pad
+					if is_anchored: velocity = Vector3.ZERO
+					elif v_in.z < 0.0: _bounce_velocity(Vector3.BACK, false)
+					head_t = camera.global_position
+				if head_t.z > 7.55:
+					var v_in := velocity
+					origin.position.z -= (head_t.z - 7.55) + pad
+					if is_anchored: velocity = Vector3.ZERO
+					elif v_in.z > 0.0: _bounce_velocity(Vector3.FORWARD, false)
+					head_t = camera.global_position
+				# Radial containment around tunnel axis (x=0, y=1.95)
+				var max_tr := 0.80 if head_t.z >= 5.65 else 0.23
+				var off := Vector2(head_t.x, head_t.y - 1.95)
+				var tr := off.length()
+				if tr > max_tr:
+					var n2 := off / tr
+					var push_t := (tr - max_tr) + pad
+					var inward := Vector3(-n2.x, -n2.y, 0.0)
+					var v_in := velocity
+					origin.position += inward * push_t
+					if is_anchored: velocity = Vector3.ZERO
+					elif v_in.dot(inward) < 0.0: _bounce_velocity(inward, false)
+			return
 
 	for _pass in range(2):
 		var head := camera.global_position

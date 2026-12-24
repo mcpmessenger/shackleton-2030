@@ -27,9 +27,9 @@ func build(comp: ShipComputer, state: ShipState) -> void:
 
 	panel = BeatPanel.new()
 	add_child(panel)
-	panel.build(960, 440, Vector2(0.76, 0.35), "spacex")
+	panel.build(960, 440, Vector2(1.10, 0.50), "spacex", "comms_panel", false)
 	# Mounted near mid-port stanchion facing spawn, clear of CrewDisplay & handrail grabs
-	position = Vector3(-1.38, 1.18, 0.85)
+	position = Vector3(-1.42, 1.12, 0.92)
 	look_at(Vector3(0.0, 1.45, 1.85), Vector3.UP)
 	rotate_object_local(Vector3.UP, PI)
 	panel.button_pressed.connect(_on_button)

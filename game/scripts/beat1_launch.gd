@@ -100,11 +100,11 @@ func build() -> void:
 	_earth.visible = false
 	add_child(_earth)
 
-	# HUD panel anchored in front of observer vantage
+	# HUD glass panel anchored in front of observer vantage
 	panel = BeatPanel.new()
 	add_child(panel)
-	panel.build(960, 360, Vector2(1.90, 0.72), "spacex")
-	panel.position = Vector3(-0.35, 25.05, 252.2)
+	panel.build(960, 360, Vector2(2.60, 0.98), "spacex", "beat1_panel")
+	panel.position = Vector3(-0.35, 24.95, 252.2)
 	panel.button_pressed.connect(_on_btn)
 
 	audio = MissionAudio.new()

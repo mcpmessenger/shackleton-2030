@@ -6,7 +6,9 @@ signal caption_changed(text: String)
 
 var _voice: AudioStreamPlayer
 var _rumble: AudioStreamPlayer
+var _puff: AudioStreamPlayer
 var _rumble_stream: AudioStreamWAV
+var _puff_stream: AudioStreamWAV
 var _played: Dictionary = {}
 
 
@@ -20,6 +22,17 @@ func _ready() -> void:
 	_rumble.stream = _rumble_stream
 	_rumble.volume_db = -30.0
 	add_child(_rumble)
+
+	_puff_stream = _make_puff_sound()
+	_puff = AudioStreamPlayer.new()
+	_puff.stream = _puff_stream
+	_puff.volume_db = -16.0
+	add_child(_puff)
+
+
+func play_rcs_puff() -> void:
+	if _puff and _puff_stream:
+		_puff.play()
 
 
 func play_callout(key: String, wav_path: String, caption_text: String, tag: String = "MC") -> void:
@@ -76,5 +89,31 @@ func _make_rumble_loop() -> AudioStreamWAV:
 	wav.stereo = false
 	wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
 	wav.loop_end = samples
+	wav.data = data
+	return wav
+
+
+func _make_puff_sound() -> AudioStreamWAV:
+	var mix_rate := 16000
+	var samples := 4000 # 0.25 s crisp cold-gas hiss
+	var data := PackedByteArray()
+	data.resize(samples * 2)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 4207
+	var hp := 0.0
+	var prev := 0.0
+	for i in range(samples):
+		var u := float(i) / float(samples)
+		var env := sin(minf(u * 5.0, 1.0) * PI * 0.5) * (1.0 - u) * (1.0 - u)
+		var n := rng.randf_range(-1.0, 1.0)
+		hp = 0.80 * (hp + n - prev)
+		prev = n
+		var pcm := int(clampf(hp * env * 0.65, -0.95, 0.95) * 32767.0)
+		data[i * 2] = pcm & 0xFF
+		data[i * 2 + 1] = (pcm >> 8) & 0xFF
+	var wav := AudioStreamWAV.new()
+	wav.format = AudioStreamWAV.FORMAT_16_BITS
+	wav.mix_rate = mix_rate
+	wav.stereo = false
 	wav.data = data
 	return wav

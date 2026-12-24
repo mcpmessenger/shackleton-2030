@@ -1,0 +1,16 @@
+﻿--------- beginning of main
+12-23 20:02:10.538  9395  9395 E godot   : WARNING: Property not found: 'xr/openxr/extensions/hand_tracking'.
+12-23 20:02:10.538  9395  9395 E godot   :    at: get_setting_with_override (core/config/project_settings.cpp:439)
+12-23 20:02:11.526  9395  9468 I godot   : Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+12-23 20:02:12.520  9395  9468 I godot   : OpenXR: Created instance for OpenXR 1.1.63
+12-23 20:02:12.521  9395  9468 I godot   : OpenXR: Running on OpenXR runtime:  Pico XRRuntime()   31122.0.65537
+12-23 20:02:12.837  9395  9468 I godot   : OpenGL API OpenGL ES 3.2.0 V@0772.0 (ANGLE 2.1.24130 git hash: 3254f9e8f440) - Compatibility - Using Device: Google Inc. (Qualcomm) - ANGLE Adreno (TM) 740 (Qualcomm, Vulkan 1.3.0 (AMD Radeon(TM) Graphics (0x00001638)), Qualcomm-2.0.279)
+12-23 20:02:12.896  9395  9468 I godot   : 
+12-23 20:02:17.029  9395  9468 I godot   : [W2] Loaded verify config start_mode=mission_select offline=false probes=0
+12-23 20:02:17.131  9395  9468 I godot   : [W1] OpenXR initialised; viewport.use_xr = true (stereo)
+12-23 20:02:17.133  9395  9468 I godot   : [W2] ENTER_MODE mode=mission_select full_run=false
+12-23 20:02:17.579  9395  9468 I godot   : [W1] OpenXR session begun
+12-23 20:02:19.961  9395  9468 I godot   : [W2] beat=mission_select t=1.0 fps=18.7 eng_fps=9 ft=53.4ms draws=58 prims=10222 xr=stereo
+12-23 20:02:20.999  9395  9468 I godot   : [W2] beat=mission_select t=2.0 fps=37.9 eng_fps=36 ft=26.4ms draws=58 prims=10222 xr=stereo
+12-23 20:02:21.991  9395  9468 I godot   : [W2] beat=mission_select t=3.0 fps=59.2 eng_fps=59 ft=16.9ms draws=58 prims=10222 xr=stereo
+12-23 20:02:23.000  9395  9468 I godot   : [W2] beat=mission_select t=4.0 fps=59.4 eng_fps=59 ft=16.8ms draws=58 prims=10222 xr=stereo

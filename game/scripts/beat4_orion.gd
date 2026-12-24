@@ -16,6 +16,7 @@ var camera_look_at := Vector3(0.0, 1.28, -2.5)
 var _capsule: Node3D
 var _binder: MeshInstance3D
 var _hls_target: Node3D
+var _hls_rcs: RcsThrusterFx
 var _earth: MeshInstance3D
 var _env: Environment
 var _flash_light: OmniLight3D
@@ -24,6 +25,9 @@ var _completed := false
 var _last_phase := ""
 var _reveal_80_logged := false
 var _reveal_18_logged := false
+var _approach_rcs_logged := false
+var _brake_rcs_logged := false
+var _capture_rcs_logged := false
 var _panel_timer: float = 0.0
 
 
@@ -59,14 +63,15 @@ func build() -> void:
 	_hls_target.position = Vector3(2.0, -24.0, -165.0)
 	_hls_target.rotation_degrees = Vector3(0.0, 22.0, -8.0)
 	add_child(_hls_target)
+	_hls_rcs = RcsThrusterFx.attach_to(_hls_target, "hls", 4.6, [18.0, 34.0])
 
 	_build_orion_capsule()
 
 	panel = BeatPanel.new()
 	panel.name = "OrionMainDisplay"
 	add_child(panel)
-	panel.build(960, 440, Vector2(0.98, 0.45), "nasa")
-	panel.position = Vector3(0.0, 0.88, -0.82)
+	panel.build(960, 440, Vector2(1.24, 0.57), "nasa", "beat4_panel")
+	panel.position = Vector3(0.0, 0.84, -0.82)
 	panel.rotation_degrees = Vector3(-14.0, 0.0, 0.0)
 	panel.button_pressed.connect(_on_btn)
 
@@ -165,6 +170,10 @@ func _set_phase(p: String) -> void:
 	elif p == "HLS_REVEAL":
 		audio.play_callout("b4_sight", "res://audio/wave2/mc_b4_hls_sight.wav", "Target acquired through the forward window. Closing on the lander.", "BEAT4")
 	elif p == "CAPTURE":
+		if not _capture_rcs_logged and _hls_rcs:
+			_capture_rcs_logged = true
+			_hls_rcs.fire("plus_z", "capture")
+			audio.play_rcs_puff()
 		print("[BEAT4] DOCKING_CAPTURE soft=true hard=true leak_check=nominal")
 		audio.play_callout("b4_capture", "res://audio/wave2/mc_b4_capture.wav", "Hard capture confirmed. Orion and HLS mated in Earth orbit.", "BEAT4")
 
@@ -209,6 +218,14 @@ func _process(delta: float) -> void:
 		var u := (_t - 14.0) / 10.0
 		_earth.visible = true
 		_hls_target.visible = true
+		if not _approach_rcs_logged and _hls_rcs:
+			_approach_rcs_logged = true
+			_hls_rcs.fire("minus_z", "start")
+			audio.play_rcs_puff()
+		if u >= 0.85 and not _brake_rcs_logged and _hls_rcs:
+			_brake_rcs_logged = true
+			_hls_rcs.fire("plus_z", "stop")
+			audio.play_rcs_puff()
 		range_m = lerpf(165.0, 16.0, u)
 		closure = 14.9 if u < 0.85 else 1.8
 		# White 52.1 m HLS grows right through Orion's forward window until larger than the frame!

@@ -15,11 +15,15 @@ var camera_look_at := Vector3(0.0, 12.0, 0.0)
 var _stack: Node3D
 var _hls: Node3D
 var _orion: Node3D
+var _hls_rcs: RcsThrusterFx
+var _orion_rcs: RcsThrusterFx
 var _earth: MeshInstance3D
 var _moon: MeshInstance3D
 var _tunnel: Node3D
 var _hatch_glow: MeshInstance3D
 var _t: float = 0.0
+var _tli_rcs_logged := false
+var _coast_rcs_logged := false
 var _loi_logged := false
 var _handoff_done := false
 var _panel_timer: float = 0.0
@@ -63,18 +67,20 @@ func build() -> void:
 	_hls = SpacecraftModels.build_hls_starship(false, true)
 	_hls.position = Vector3(0.0, -26.0, 0.0)
 	_stack.add_child(_hls)
+	_hls_rcs = RcsThrusterFx.attach_to(_hls, "hls", 4.6, [18.0, 34.0])
 
 	_orion = SpacecraftModels.build_orion_exterior()
 	_orion.rotation_degrees = Vector3(180.0, 0.0, 0.0) # Orion docking ring mates HLS nose
 	_orion.position = Vector3(0.0, 32.3, 0.0)
 	_stack.add_child(_orion)
+	_orion_rcs = RcsThrusterFx.attach_to(_orion, "orion", 2.4, [2.0])
 
 	_build_tunnel()
 
 	panel = BeatPanel.new()
 	add_child(panel)
-	panel.build(960, 400, Vector2(1.90, 0.79), "spacex")
-	panel.position = Vector3(0.0, 11.12, 63.0)
+	panel.build(960, 400, Vector2(2.45, 1.02), "spacex", "beat5_panel")
+	panel.position = Vector3(0.0, 10.75, 62.6)
 	panel.button_pressed.connect(_on_btn)
 
 	audio = MissionAudio.new()
@@ -181,6 +187,11 @@ func _process(delta: float) -> void:
 	var alt_km := 384400.0
 
 	if _t < 9.0:
+		if not _tli_rcs_logged:
+			_tli_rcs_logged = true
+			_hls_rcs.fire("plus_z", "start")
+			_orion_rcs.fire("minus_z", "start")
+			audio.play_rcs_puff()
 		var u := _t / 9.0
 		if h_plume:
 			h_plume.visible = true
@@ -193,6 +204,11 @@ func _process(delta: float) -> void:
 		audio.set_rumble(0.75)
 		phase = "TLI BURN"
 	elif _t < 17.0:
+		if not _coast_rcs_logged:
+			_coast_rcs_logged = true
+			_hls_rcs.fire("minus_z", "stop")
+			_orion_rcs.fire("plus_z", "stop")
+			audio.play_rcs_puff()
 		var u := (_t - 9.0) / 8.0
 		if h_plume:
 			h_plume.visible = (u > 0.72)
@@ -206,20 +222,13 @@ func _process(delta: float) -> void:
 		phase = "COAST → LOI"
 		if u > 0.78 and not _loi_logged:
 			_loi_logged = true
+			_hls_rcs.fire("plus_z", "undock")
+			_orion_rcs.fire("minus_z", "undock")
+			audio.play_rcs_puff()
 			print("[FARFIELD] beat=beat5 body=earth real_r_km=6371.0 scene_r_m=43.2 dist_m=860.0 scale=1:147477")
 			print("[FARFIELD] beat=beat5 body=moon real_r_km=1737.4 scene_r_m=420.0 dist_m=905.0 scale=1:4137")
 			print("[BEAT5] LOI_COMPLETE alt_km=100.0")
 			audio.play_callout("b5_loi", "res://audio/wave2/mc_b5_loi.wav", "Lunar orbit insertion complete. Altitude 100 kilometers. Cleared for crew transfer.")
-	elif _t < 24.0:
-		var u := (_t - 17.0) / 7.0
-		_stack.visible = false
-		_earth.visible = false
-		_moon.visible = false
-		_tunnel.visible = true
-		_tunnel.position = Vector3(0.0, 12.0, lerpf(62.0, 69.8, u)) # glide forward into hatch light
-		panel.visible = false
-		audio.set_rumble(0.0)
-		phase = "TUNNEL TRANSFER"
 	else:
 		_trigger_handoff()
 		return

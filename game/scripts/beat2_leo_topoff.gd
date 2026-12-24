@@ -10,15 +10,20 @@ signal menu_requested()
 
 var panel: BeatPanel
 var audio: MissionAudio
-var camera_anchor := Vector3(0.0, 22.0, 62.0)
+var camera_anchor := Vector3(0.0, 26.0, 102.0)
 var camera_look_at := Vector3(0.0, 22.0, 0.0)
 
 var _hls: Node3D
 var _depot: Node3D
+var _hls_rcs: RcsThrusterFx
+var _depot_rcs: RcsThrusterFx
 var _earth: MeshInstance3D
 var _t: float = 0.0
 var _completed := false
+var _start_rcs_logged := false
 var _captured_logged := false
+var _undock_rcs_logged := false
+var _stop_rcs_logged := false
 var _last_xfer_log: float = -1.0
 var _panel_timer: float = 0.0
 
@@ -69,16 +74,19 @@ func build() -> void:
 	_depot = SpacecraftModels.build_depot_starship()
 	_depot.position = Vector3(-18.0, -5.0, 0.0)
 	add_child(_depot)
+	_depot_rcs = RcsThrusterFx.attach_to(_depot, "depot", 4.6, [12.0, 38.0])
 
 	_hls = SpacecraftModels.build_hls_starship(false, false)
 	_hls.rotation_degrees = Vector3(0.0, 180.0, 0.0)
 	_hls.position = Vector3(18.0, -5.0, 0.0)
 	add_child(_hls)
+	_hls_rcs = RcsThrusterFx.attach_to(_hls, "hls", 4.6, [12.0, 34.0])
 
 	panel = BeatPanel.new()
 	add_child(panel)
-	panel.build(960, 476, Vector2(1.92, 0.95), "spacex")
-	panel.position = Vector3(0.0, 21.05, 59.0)
+	panel.build(960, 476, Vector2(2.45, 1.21), "spacex", "beat2_panel")
+	panel.position = Vector3(0.0, 24.30, 98.4)
+	panel.rotation_degrees = Vector3(15.0, 0.0, 0.0)
 	panel.button_pressed.connect(_on_btn)
 
 	audio = MissionAudio.new()
@@ -104,6 +112,11 @@ func _process(delta: float) -> void:
 	var frost := _hls.get_node_or_null("FrostBand") as MeshInstance3D
 
 	if _t < 8.0:
+		if not _start_rcs_logged:
+			_start_rcs_logged = true
+			_depot_rcs.fire("minus_x", "start")
+			_hls_rcs.fire("minus_x", "start")
+			audio.play_rcs_puff()
 		var u := smoothstep(0.0, 1.0, _t / 8.0)
 		var half_d := lerpf(18.0, 4.68, u)
 		_depot.position.x = -half_d
@@ -117,6 +130,9 @@ func _process(delta: float) -> void:
 		phase = "SOFT/HARD CAPTURE"
 		if not _captured_logged:
 			_captured_logged = true
+			_depot_rcs.fire("plus_x", "capture")
+			_hls_rcs.fire("plus_x", "capture")
+			audio.play_rcs_puff()
 			print("[BEAT2] CAPTURE soft=true hard=true belly_to_belly=true")
 			audio.play_callout("b2_capture", "res://audio/wave2/mc_b2_capture.wav", "Belly-to-belly soft capture confirmed. Propellant transfer underway.")
 	elif _t < 22.0:
@@ -136,6 +152,11 @@ func _process(delta: float) -> void:
 			_last_xfer_log = _t
 			print("[BEAT2] TRANSFER hls_lox=%.1f hls_ch4=%.1f depot_lox=%.1f depot_ch4=%.1f" % [hls_lox, hls_ch4, depot_lox, depot_ch4])
 	elif _t < 28.0:
+		if not _undock_rcs_logged:
+			_undock_rcs_logged = true
+			_depot_rcs.fire("plus_x", "undock")
+			_hls_rcs.fire("plus_x", "undock")
+			audio.play_rcs_puff()
 		var u := smoothstep(0.0, 1.0, (_t - 22.0) / 6.0)
 		var half_d := lerpf(4.68, 22.0, u)
 		_depot.position.x = -half_d
@@ -144,6 +165,11 @@ func _process(delta: float) -> void:
 		phase = "UNDOCK / DEPART"
 		audio.play_callout("b2_undock", "res://audio/wave2/mc_b2_undock.wav", "Transfer complete. Depot undocking and departing.")
 	else:
+		if not _stop_rcs_logged:
+			_stop_rcs_logged = true
+			_depot_rcs.fire("minus_x", "stop")
+			_hls_rcs.fire("minus_x", "stop")
+			audio.play_rcs_puff()
 		phase = "COMPLETE"
 		sep_m = 34.6
 		if not _completed:

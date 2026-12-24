@@ -9,15 +9,20 @@ signal menu_requested()
 
 var panel: BeatPanel
 var audio: MissionAudio
-var camera_anchor := Vector3(0.0, 22.0, 60.0)
+var camera_anchor := Vector3(0.0, 26.0, 100.0)
 var camera_look_at := Vector3(0.0, 22.0, 0.0)
 
 var _hls: Node3D
 var _depot: Node3D
+var _hls_rcs: RcsThrusterFx
+var _depot_rcs: RcsThrusterFx
 var _earth: MeshInstance3D
 var _t: float = 0.0
 var _completed := false
+var _start_rcs_logged := false
 var _cap_logged := false
+var _undock_rcs_logged := false
+var _stop_rcs_logged := false
 var _panel_timer: float = 0.0
 
 var hls_lox: float = 74.0
@@ -56,16 +61,19 @@ func build() -> void:
 	_depot = SpacecraftModels.build_depot_starship()
 	_depot.position = Vector3(-14.0, -5.0, 0.0)
 	add_child(_depot)
+	_depot_rcs = RcsThrusterFx.attach_to(_depot, "depot", 4.6, [12.0, 38.0])
 
 	_hls = SpacecraftModels.build_hls_starship(false, false)
 	_hls.rotation_degrees = Vector3(0.0, 180.0, 0.0)
 	_hls.position = Vector3(14.0, -5.0, 0.0)
 	add_child(_hls)
+	_hls_rcs = RcsThrusterFx.attach_to(_hls, "hls", 4.6, [12.0, 34.0])
 
 	panel = BeatPanel.new()
 	add_child(panel)
-	panel.build(960, 476, Vector2(1.92, 0.95), "spacex")
-	panel.position = Vector3(0.0, 21.05, 57.0)
+	panel.build(960, 476, Vector2(2.45, 1.21), "spacex", "beat3_panel")
+	panel.position = Vector3(0.0, 24.30, 96.4)
+	panel.rotation_degrees = Vector3(15.0, 0.0, 0.0)
 	panel.button_pressed.connect(_on_btn)
 
 	audio = MissionAudio.new()
@@ -90,6 +98,11 @@ func _process(delta: float) -> void:
 	var frost := _hls.get_node_or_null("FrostBand") as MeshInstance3D
 
 	if _t < 6.0:
+		if not _start_rcs_logged:
+			_start_rcs_logged = true
+			_depot_rcs.fire("minus_x", "start")
+			_hls_rcs.fire("minus_x", "start")
+			audio.play_rcs_puff()
 		var u := smoothstep(0.0, 1.0, _t / 6.0)
 		var hd := lerpf(14.0, 4.68, u)
 		_depot.position.x = -hd
@@ -101,6 +114,9 @@ func _process(delta: float) -> void:
 		_hls.position.x = 4.68
 		if not _cap_logged:
 			_cap_logged = true
+			_depot_rcs.fire("plus_x", "capture")
+			_hls_rcs.fire("plus_x", "capture")
+			audio.play_rcs_puff()
 			print("[BEAT3] CAPTURE confirmed=true profile=adopted_study_profile")
 		hls_lox = lerpf(74.0, 98.0, u)
 		hls_ch4 = lerpf(76.0, 98.5, u)
@@ -111,6 +127,11 @@ func _process(delta: float) -> void:
 			frost.scale = Vector3(1.0, 0.9 + 0.3 * u, 1.0)
 		phase = "HEO TRANSFER"
 	elif _t < 20.0:
+		if not _undock_rcs_logged:
+			_undock_rcs_logged = true
+			_depot_rcs.fire("plus_x", "undock")
+			_hls_rcs.fire("plus_x", "undock")
+			audio.play_rcs_puff()
 		var u := smoothstep(0.0, 1.0, (_t - 14.0) / 6.0)
 		var hd := lerpf(4.68, 20.0, u)
 		_depot.position.x = -hd
@@ -118,6 +139,11 @@ func _process(delta: float) -> void:
 		phase = "DEPARTURE"
 		audio.play_callout("b3_ready", "res://audio/wave2/mc_b3_ready.wav", "Tanks topped. HLS ready for crew rendezvous.")
 	else:
+		if not _stop_rcs_logged:
+			_stop_rcs_logged = true
+			_depot_rcs.fire("minus_x", "stop")
+			_hls_rcs.fire("minus_x", "stop")
+			audio.play_rcs_puff()
 		phase = "COMPLETE"
 		if not _completed:
 			_completed = true
@@ -128,7 +154,7 @@ func _process(delta: float) -> void:
 		_panel_timer = 0.0
 		panel.set_content({
 			"dialect": "spacex",
-			"title": "BEAT 3  ·  HEO TOP-OFF  ·  ADOPTED STUDY PROFILE",
+			"title": "BEAT 3  ·  HEO TOP-OFF",
 			"subtitle": "ADOPTED STUDY PROFILE (MIT THERMOS) — NOT NASA BASELINE CONOPS",
 			"badge": "ADOPTED STUDY PROFILE",
 			"metrics": [

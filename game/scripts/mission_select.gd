@@ -56,12 +56,12 @@ func build(computer_status_label: String = "LOCAL MODE") -> void:
 	_display_hls.position = Vector3(1.58, 0.35, -2.55)
 	add_child(_display_hls)
 
-	# Main interactive Mission Select touchscreen
+	# Main interactive Mission Select glassmorphic HUD panel (~1.4x bigger for instant legibility)
 	panel = BeatPanel.new()
 	panel.name = "MissionSelectPanel"
 	add_child(panel)
-	panel.build(960, 600, Vector2(2.05, 1.28), "spacex")
-	panel.position = Vector3(-0.32, 1.72, -2.45)
+	panel.build(960, 600, Vector2(2.65, 1.66), "spacex", "mission_select_panel")
+	panel.position = Vector3(-0.34, 1.72, -2.55)
 	panel.rotation_degrees = Vector3(0.0, 8.0, 0.0)
 	panel.button_pressed.connect(_on_button)
 

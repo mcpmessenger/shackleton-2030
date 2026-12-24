@@ -1,0 +1,41 @@
+﻿--------- beginning of main
+12-23 20:21:56.175 17798 17798 E godot   : WARNING: Property not found: 'xr/openxr/extensions/hand_tracking'.
+12-23 20:21:56.175 17798 17798 E godot   :    at: get_setting_with_override (core/config/project_settings.cpp:439)
+12-23 20:21:56.701 17798 17865 I godot   : Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+12-23 20:21:57.258 17798 17865 I godot   : OpenXR: Created instance for OpenXR 1.1.63
+12-23 20:21:57.258 17798 17865 I godot   : OpenXR: Running on OpenXR runtime:  Pico XRRuntime()   31122.0.65537
+12-23 20:21:57.413 17798 17865 I godot   : OpenGL API OpenGL ES 3.2.0 V@0772.0 (ANGLE 2.1.24130 git hash: 3254f9e8f440) - Compatibility - Using Device: Google Inc. (Qualcomm) - ANGLE Adreno (TM) 740 (Qualcomm, Vulkan 1.3.0 (AMD Radeon(TM) Graphics (0x00001638)), Qualcomm-2.0.279)
+12-23 20:21:57.466 17798 17865 I godot   : 
+12-23 20:22:00.182 17798 17865 I godot   : [W2] Loaded verify config start_mode=cabin offline=true probes=0
+12-23 20:22:00.210 17798 17865 I godot   : [W1] OpenXR initialised; viewport.use_xr = true (stereo)
+12-23 20:22:00.210 17798 17865 I godot   : [W2] ENTER_MODE mode=cabin full_run=false
+12-23 20:22:00.267 17798 17865 I godot   : [EXTERIOR] Loaded real NASA LOLA DEM res://data/shackleton_dem.bin (97x97, 16000->1600 m scaled, elev -2853..1777 m)
+12-23 20:22:00.381 17798 17865 I godot   : [EXTERIOR] Loaded real NASA GIBS Earth texture res://textures/earth_viirs_recent.jpg (disk ~2.1 deg at 1463m, elev +5.1 deg)
+12-23 20:22:00.815 17798 17865 I godot   : [VERIFY] Loaded 8 synthetic input segments from user://verify_input.json
+12-23 20:22:00.822 17798 17865 I godot   : [COMPUTER] Loaded 4 callouts from res://data/callouts_wave1.json (mode=local_scripted)
+12-23 20:22:00.823 17798 17865 I godot   : [COMPUTER] Loaded FACTS corpus res://data/facts_corpus.md (8131 bytes)
+12-23 20:22:00.823 17798 17865 I godot   : [COMPUTER] LOCAL_MODE reason=forced_offline
+12-23 20:22:00.836 17798 17865 I godot   : [W1] Shackleton 2030 ready | rails=20 displays=3 xr=yes
+12-23 20:22:00.848 17798 17865 I godot   : [W1] OpenXR session begun
+12-23 20:22:01.215 17798 17865 I godot   : [FLOAT] Recentered spawn (hmd_local=(0.09,1.45,-1.67) hmd_yaw=-2.6 deg) -> head=(0.00,1.80,1.85)
+12-23 20:22:01.219 17798 17865 I godot   : [COMPUTER] FIRE id=local_mode_notice trigger=offline_notice display=disp_mid_port dist=2.67m (disp_mid_port=2.67m, disp_win_stbd=4.99m, disp_aft_hatch=2.70m) caption="LOCAL MODE ACTIVE · SERVING TELEMETRY & SCRIPTED CALLOUTS" line="Local mode active. Serving onboard telemetry and scripted callouts."
+12-23 20:22:02.280 17798 17865 I godot   : [COMPUTER] VOICE wav=res://audio/wave2/hls_local_mode.wav
+12-23 20:22:02.873 17798 17865 I godot   : [W1] t=1.0 fps=15.8 eng_fps=1 ft=63.3ms draws=423 prims=45670 pos=(0.00,1.80,1.85) vel=0.00 drift=false idle=0.9s xr=stereo
+12-23 20:22:03.901 17798 17865 I godot   : [FLOAT] AMBIENT_DRIFT kick=1 speed=0.22 dir=(-0.000,0.113,-0.994)
+12-23 20:22:03.902 17798 17865 I godot   : [W1] t=2.0 fps=19.8 eng_fps=18 ft=50.4ms draws=423 prims=45670 pos=(0.00,1.80,1.85) vel=0.22 drift=true idle=1.9s xr=stereo
+12-23 20:22:04.908 17798 17865 I godot   : [W1] t=3.0 fps=35.7 eng_fps=21 ft=28.0ms draws=400 prims=44546 pos=(0.00,1.83,1.63) vel=0.22 drift=true idle=2.9s xr=stereo
+12-23 20:22:05.909 17798 17865 I godot   : [W1] t=4.0 fps=37.0 eng_fps=36 ft=27.1ms draws=376 prims=43218 pos=(0.00,1.85,1.41) vel=0.22 drift=true idle=3.9s xr=stereo
+12-23 20:22:06.926 17798 17865 I godot   : [W1] t=5.0 fps=37.4 eng_fps=39 ft=26.7ms draws=343 prims=42496 pos=(0.00,1.88,1.19) vel=0.22 drift=true idle=4.9s xr=stereo
+12-23 20:22:07.299 17798 17865 I godot   : [COMPUTER] FIRE id=w1_spawn trigger=on_first_spawn display=disp_mid_port dist=2.04m (disp_mid_port=2.04m, disp_win_stbd=4.34m, disp_aft_hatch=3.03m) caption="WELCOME ABOARD. GRAB A RAIL AND PUSH OFF — I'VE GOT THE SHIP." line="Welcome aboard. Grab a rail and push off — I've got the ship."
+12-23 20:22:07.532 17798 17865 I godot   : [COMPUTER] VOICE wav=res://audio/placeholders/w1_spawn.wav
+12-23 20:22:07.945 17798 17865 I godot   : [W1] t=6.1 fps=26.5 eng_fps=37 ft=37.8ms draws=321 prims=41896 pos=(0.00,1.90,0.96) vel=0.22 drift=true idle=5.9s xr=stereo
+12-23 20:22:08.958 17798 17865 I godot   : [W1] t=7.1 fps=36.6 eng_fps=27 ft=27.3ms draws=300 prims=40328 pos=(0.00,1.93,0.74) vel=0.22 drift=true idle=6.9s xr=stereo
+12-23 20:22:09.976 17798 17865 I godot   : [W1] t=8.1 fps=36.7 eng_fps=36 ft=27.2ms draws=275 prims=38040 pos=(0.00,1.95,0.52) vel=0.22 drift=true idle=7.9s xr=stereo
+12-23 20:22:10.975 17798 17865 I godot   : [W1] t=9.1 fps=35.8 eng_fps=36 ft=27.9ms draws=261 prims=37872 pos=(0.00,1.98,0.30) vel=0.22 drift=true idle=8.9s xr=stereo
+12-23 20:22:11.976 17798 17865 I godot   : [W1] t=10.1 fps=33.8 eng_fps=37 ft=29.6ms draws=255 prims=37800 pos=(0.00,2.00,0.08) vel=0.22 drift=true idle=10.0s xr=stereo
+12-23 20:22:13.049 17798 17865 I godot   : [W1] t=11.1 fps=32.9 eng_fps=34 ft=30.4ms draws=253 prims=37776 pos=(0.00,2.03,-0.14) vel=0.22 drift=true idle=11.0s xr=stereo
+12-23 20:22:14.009 17798 17865 I godot   : [W1] t=12.1 fps=34.9 eng_fps=29 ft=28.6ms draws=251 prims=37752 pos=(0.00,2.05,-0.36) vel=0.22 drift=true idle=12.0s xr=stereo
+12-23 20:22:15.010 17798 17865 I godot   : [W1] t=13.1 fps=34.7 eng_fps=38 ft=28.8ms draws=239 prims=37628 pos=(0.00,2.08,-0.58) vel=0.22 drift=true idle=13.0s xr=stereo
+12-23 20:22:16.027 17798 17865 I godot   : [W1] t=14.1 fps=37.8 eng_fps=35 ft=26.5ms draws=221 prims=36900 pos=(0.00,2.10,-0.80) vel=0.22 drift=true idle=14.0s xr=stereo
+12-23 20:22:17.026 17798 17865 I godot   : [W1] t=15.1 fps=34.9 eng_fps=36 ft=28.7ms draws=203 prims=35836 pos=(0.00,2.13,-1.02) vel=0.22 drift=true idle=15.0s xr=stereo
+12-23 20:22:18.030 17798 17865 I godot   : [W1] t=16.2 fps=33.8 eng_fps=36 ft=29.6ms draws=181 prims=34900 pos=(0.00,2.15,-1.24) vel=0.22 drift=true idle=16.0s xr=stereo

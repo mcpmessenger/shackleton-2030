@@ -1,0 +1,84 @@
+﻿--------- beginning of main
+12-23 20:22:22.831 18178 18178 E godot   : WARNING: Property not found: 'xr/openxr/extensions/hand_tracking'.
+12-23 20:22:22.831 18178 18178 E godot   :    at: get_setting_with_override (core/config/project_settings.cpp:439)
+12-23 20:22:23.450 18178 18254 I godot   : Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+12-23 20:22:23.975 18178 18254 I godot   : OpenXR: Created instance for OpenXR 1.1.63
+12-23 20:22:23.976 18178 18254 I godot   : OpenXR: Running on OpenXR runtime:  Pico XRRuntime()   31122.0.65537
+12-23 20:22:24.165 18178 18254 I godot   : OpenGL API OpenGL ES 3.2.0 V@0772.0 (ANGLE 2.1.24130 git hash: 3254f9e8f440) - Compatibility - Using Device: Google Inc. (Qualcomm) - ANGLE Adreno (TM) 740 (Qualcomm, Vulkan 1.3.0 (AMD Radeon(TM) Graphics (0x00001638)), Qualcomm-2.0.279)
+12-23 20:22:24.210 18178 18254 I godot   : 
+12-23 20:22:26.781 18178 18254 I godot   : [W2] Loaded verify config start_mode=beat5 offline=true probes=0
+12-23 20:22:26.800 18178 18254 I godot   : [W1] OpenXR initialised; viewport.use_xr = true (stereo)
+12-23 20:22:26.800 18178 18254 I godot   : [W2] ENTER_MODE mode=beat5 full_run=false
+12-23 20:22:27.090 18178 18254 I godot   : [MC] CALLOUT key=b5_tli caption="HLS Raptors lit. Translunar injection burn underway."
+12-23 20:22:27.093 18178 18254 I godot   : [FARFIELD] beat=beat5 body=earth real_r_km=6371.0 scene_r_m=360.0 dist_m=860.0 scale=1:17697
+12-23 20:22:27.093 18178 18254 I godot   : [FARFIELD] beat=beat5 body=moon real_r_km=1737.4 scene_r_m=24.0 dist_m=905.0 scale=1:72392
+12-23 20:22:27.115 18178 18254 I godot   : [W1] OpenXR session begun
+12-23 20:22:27.189 18178 18254 I godot   : rcs_puff vehicle=hls side=plus_z reason=start
+12-23 20:22:27.189 18178 18254 I godot   : rcs_puff vehicle=orion side=minus_z reason=start
+12-23 20:22:29.203 18178 18254 I godot   : [W2] beat=beat5 t=1.0 fps=23.6 eng_fps=4 ft=42.4ms draws=62 prims=15432 xr=stereo
+12-23 20:22:30.189 18178 18254 I godot   : [W2] beat=beat5 t=2.0 fps=53.5 eng_fps=41 ft=18.7ms draws=62 prims=15432 xr=stereo
+12-23 20:22:31.189 18178 18254 I godot   : [W2] beat=beat5 t=3.0 fps=60.0 eng_fps=60 ft=16.7ms draws=62 prims=15432 xr=stereo
+12-23 20:22:32.196 18178 18254 I godot   : [W2] beat=beat5 t=4.0 fps=59.1 eng_fps=60 ft=16.9ms draws=62 prims=15432 xr=stereo
+12-23 20:22:33.213 18178 18254 I godot   : [W2] beat=beat5 t=5.1 fps=59.5 eng_fps=60 ft=16.8ms draws=62 prims=15432 xr=stereo
+12-23 20:22:34.210 18178 18254 I godot   : [W2] beat=beat5 t=6.1 fps=60.0 eng_fps=58 ft=16.7ms draws=109 prims=16218 xr=stereo
+12-23 20:22:35.213 18178 18254 I godot   : [W2] beat=beat5 t=7.1 fps=60.0 eng_fps=61 ft=16.7ms draws=62 prims=15432 xr=stereo
+12-23 20:22:36.213 18178 18254 I godot   : [W2] beat=beat5 t=8.1 fps=60.0 eng_fps=60 ft=16.7ms draws=62 prims=15432 xr=stereo
+12-23 20:22:37.162 18178 18254 I godot   : rcs_puff vehicle=hls side=minus_z reason=stop
+12-23 20:22:37.162 18178 18254 I godot   : rcs_puff vehicle=orion side=plus_z reason=stop
+12-23 20:22:37.210 18178 18254 I godot   : [W2] beat=beat5 t=9.1 fps=60.0 eng_fps=60 ft=16.7ms draws=63 prims=15598 xr=stereo
+12-23 20:22:38.214 18178 18254 I godot   : [W2] beat=beat5 t=10.1 fps=55.5 eng_fps=56 ft=18.0ms draws=60 prims=15238 xr=stereo
+12-23 20:22:39.232 18178 18254 I godot   : [W2] beat=beat5 t=11.1 fps=60.0 eng_fps=60 ft=16.7ms draws=60 prims=15238 xr=stereo
+12-23 20:22:40.250 18178 18254 I godot   : [W2] beat=beat5 t=12.1 fps=60.0 eng_fps=60 ft=16.7ms draws=60 prims=15238 xr=stereo
+12-23 20:22:41.265 18178 18254 I godot   : [W2] beat=beat5 t=13.1 fps=60.0 eng_fps=60 ft=16.7ms draws=60 prims=15238 xr=stereo
+12-23 20:22:42.280 18178 18254 I godot   : [W2] beat=beat5 t=14.1 fps=60.0 eng_fps=60 ft=16.7ms draws=60 prims=15238 xr=stereo
+12-23 20:22:43.297 18178 18254 I godot   : [W2] beat=beat5 t=15.1 fps=60.0 eng_fps=60 ft=16.7ms draws=62 prims=15432 xr=stereo
+12-23 20:22:43.397 18178 18254 I godot   : rcs_puff vehicle=hls side=plus_z reason=undock
+12-23 20:22:43.398 18178 18254 I godot   : rcs_puff vehicle=orion side=minus_z reason=undock
+12-23 20:22:43.398 18178 18254 I godot   : [FARFIELD] beat=beat5 body=earth real_r_km=6371.0 scene_r_m=43.2 dist_m=860.0 scale=1:147477
+12-23 20:22:43.398 18178 18254 I godot   : [FARFIELD] beat=beat5 body=moon real_r_km=1737.4 scene_r_m=420.0 dist_m=905.0 scale=1:4137
+12-23 20:22:43.399 18178 18254 I godot   : [BEAT5] LOI_COMPLETE alt_km=100.0
+12-23 20:22:43.399 18178 18254 I godot   : [MC] CALLOUT key=b5_loi caption="Lunar orbit insertion complete. Altitude 100 kilometers. Cleared for crew transfer."
+12-23 20:22:44.314 18178 18254 I godot   : [W2] beat=beat5 t=16.2 fps=59.5 eng_fps=59 ft=16.8ms draws=62 prims=15432 xr=stereo
+12-23 20:22:45.163 18178 18254 I godot   : [BEAT5] COMPLETE -> HANDOFF_TO_WAVE1_CABIN
+12-23 20:22:45.163 18178 18254 I godot   : [W2] ENTER_MODE mode=cabin full_run=false
+12-23 20:22:45.195 18178 18254 I godot   : [EXTERIOR] Loaded real NASA LOLA DEM res://data/shackleton_dem.bin (97x97, 16000->1600 m scaled, elev -2853..1777 m)
+12-23 20:22:45.205 18178 18254 I godot   : [EXTERIOR] Loaded real NASA GIBS Earth texture res://textures/earth_viirs_recent.jpg (disk ~2.1 deg at 1463m, elev +5.1 deg)
+12-23 20:22:45.509 18178 18254 I godot   : [VERIFY] Loaded 5 synthetic input segments from user://verify_input.json
+12-23 20:22:45.529 18178 18254 I godot   : [TRANSFER] ORION_INTERIOR_READY capture=true orion_hatch=false hls_hatch=false
+12-23 20:22:45.534 18178 18254 I godot   : [COMPUTER] Loaded 4 callouts from res://data/callouts_wave1.json (mode=local_scripted)
+12-23 20:22:45.535 18178 18254 I godot   : [COMPUTER] Loaded FACTS corpus res://data/facts_corpus.md (8131 bytes)
+12-23 20:22:45.535 18178 18254 I godot   : [COMPUTER] LOCAL_MODE reason=forced_offline
+12-23 20:22:45.547 18178 18254 I godot   : [W1] Shackleton 2030 ready | rails=24 displays=3 xr=yes
+12-23 20:22:45.796 18178 18254 E godot   : WARNING: Viewport marked with use_xr but current camera is not an XRCamera3D
+12-23 20:22:45.796 18178 18254 E godot   :    at: _draw_viewport (servers/rendering/renderer_viewport.cpp:395)
+12-23 20:22:45.797 18178 18254 E godot   : ERROR: Condition "rb->get_view_count() != p_camera_data->view_count" is true.
+12-23 20:22:45.797 18178 18254 E godot   :    at: render_scene (drivers/gles3/rasterizer_scene_gles3.cpp:2454)
+12-23 20:22:45.810 18178 18254 I godot   : [FLOAT] Recentered spawn (hmd_local=(0.09,1.45,-1.67) hmd_yaw=-2.6 deg) -> head=(0.00,1.95,6.75)
+12-23 20:22:45.815 18178 18254 I godot   : [COMPUTER] FIRE id=local_mode_notice trigger=offline_notice display=disp_aft_hatch dist=4.74m (disp_mid_port=7.40m, disp_win_stbd=9.64m, disp_aft_hatch=4.74m) caption="LOCAL MODE ACTIVE · SERVING TELEMETRY & SCRIPTED CALLOUTS" line="Local mode active. Serving onboard telemetry and scripted callouts."
+12-23 20:22:46.551 18178 18254 I godot   : [COMPUTER] VOICE wav=res://audio/wave2/hls_local_mode.wav
+12-23 20:22:47.147 18178 18254 I godot   : [TRANSFER] ORION_HATCH state=OPEN
+12-23 20:22:47.148 18178 18254 I godot   : [W1] t=1.0 fps=17.9 eng_fps=4 ft=56.0ms draws=930 prims=76800 pos=(0.00,1.95,6.75) vel=0.00 drift=false idle=0.9s xr=stereo
+12-23 20:22:48.166 18178 18254 I godot   : [FLOAT] AMBIENT_DRIFT kick=1 speed=0.22 dir=(-0.000,0.113,-0.994)
+12-23 20:22:48.166 18178 18254 I godot   : [W1] t=2.0 fps=30.5 eng_fps=29 ft=32.8ms draws=930 prims=76800 pos=(0.00,1.95,6.75) vel=0.22 drift=true idle=1.9s xr=stereo
+12-23 20:22:49.169 18178 18254 I godot   : [W1] t=3.0 fps=30.9 eng_fps=31 ft=32.4ms draws=930 prims=76800 pos=(0.00,1.98,6.53) vel=0.22 drift=true idle=2.9s xr=stereo
+12-23 20:22:50.179 18178 18254 I godot   : [W1] t=4.0 fps=30.8 eng_fps=33 ft=32.4ms draws=930 prims=76800 pos=(0.00,2.00,6.31) vel=0.22 drift=true idle=3.9s xr=stereo
+12-23 20:22:51.187 18178 18254 I godot   : [W1] t=5.0 fps=31.6 eng_fps=29 ft=31.7ms draws=928 prims=76560 pos=(0.00,2.03,6.09) vel=0.22 drift=true idle=4.9s xr=stereo
+12-23 20:22:51.669 18178 18254 I godot   : [TRANSFER] HLS_HATCH state=OPEN
+12-23 20:22:52.213 18178 18254 I godot   : [W1] t=6.1 fps=22.5 eng_fps=27 ft=44.4ms draws=908 prims=73282 pos=(0.00,2.05,5.86) vel=0.22 drift=true idle=5.9s xr=stereo
+12-23 20:22:53.216 18178 18254 I godot   : [W1] t=7.1 fps=29.9 eng_fps=25 ft=33.5ms draws=901 prims=73198 pos=(0.00,2.08,5.64) vel=0.22 drift=true idle=6.9s xr=stereo
+12-23 20:22:53.981 18178 18254 I godot   : [TRANSFER] ENTERED_NDS_TUNNEL z=5.48
+12-23 20:22:54.220 18178 18254 I godot   : [W1] t=8.1 fps=23.8 eng_fps=28 ft=42.0ms draws=897 prims=72874 pos=(0.00,2.10,5.42) vel=0.22 drift=true idle=7.9s xr=stereo
+12-23 20:22:55.239 18178 18254 I godot   : [W1] t=9.1 fps=26.9 eng_fps=24 ft=37.2ms draws=893 prims=72826 pos=(0.00,2.13,5.20) vel=0.22 drift=true idle=8.9s xr=stereo
+12-23 20:22:56.251 18178 18254 I godot   : [W1] t=10.1 fps=29.2 eng_fps=28 ft=34.3ms draws=890 prims=72514 pos=(0.00,2.15,4.98) vel=0.22 drift=true idle=10.0s xr=stereo
+12-23 20:22:57.269 18178 18254 I godot   : [W1] t=11.1 fps=28.8 eng_fps=31 ft=34.8ms draws=882 prims=72418 pos=(0.00,2.18,4.76) vel=0.22 drift=true idle=11.0s xr=stereo
+12-23 20:22:58.271 18178 18254 I godot   : [W1] t=12.1 fps=29.7 eng_fps=29 ft=33.7ms draws=865 prims=64046 pos=(0.00,2.16,4.60) vel=0.15 drift=true idle=12.0s xr=stereo
+12-23 20:22:59.301 18178 18254 I godot   : [W1] t=13.1 fps=21.6 eng_fps=29 ft=46.3ms draws=857 prims=63950 pos=(0.00,2.14,4.44) vel=0.15 drift=true idle=13.0s xr=stereo
+12-23 20:23:00.305 18178 18254 I godot   : [W1] t=14.2 fps=31.8 eng_fps=22 ft=31.5ms draws=837 prims=63374 pos=(0.00,2.12,4.28) vel=0.15 drift=true idle=14.0s xr=stereo
+12-23 20:23:01.316 18178 18254 I godot   : [W1] t=15.2 fps=27.9 eng_fps=31 ft=35.9ms draws=799 prims=60918 pos=(0.00,2.11,4.13) vel=0.15 drift=true idle=15.0s xr=stereo
+12-23 20:23:02.322 18178 18254 I godot   : [W1] t=16.2 fps=30.4 eng_fps=30 ft=32.9ms draws=767 prims=60110 pos=(0.00,2.09,3.98) vel=0.15 drift=true idle=16.0s xr=stereo
+12-23 20:23:03.371 18178 18254 I godot   : [W1] t=17.2 fps=26.1 eng_fps=28 ft=38.3ms draws=732 prims=58590 pos=(0.00,2.07,3.82) vel=0.15 drift=true idle=17.1s xr=stereo
+12-23 20:23:04.386 18178 18254 I godot   : [W1] t=18.2 fps=29.5 eng_fps=28 ft=33.9ms draws=716 prims=57866 pos=(0.00,2.05,3.66) vel=0.15 drift=true idle=18.1s xr=stereo
+12-23 20:23:05.382 18178 18254 I godot   : [W1] t=19.2 fps=31.6 eng_fps=29 ft=31.6ms draws=700 prims=57674 pos=(0.00,2.04,3.51) vel=0.15 drift=true idle=19.1s xr=stereo
+12-23 20:23:06.410 18178 18254 I godot   : [W1] t=20.3 fps=32.3 eng_fps=33 ft=31.0ms draws=674 prims=55226 pos=(0.00,2.02,3.35) vel=0.15 drift=true idle=20.1s xr=stereo
+12-23 20:23:06.432 18178 18254 I godot   : [TRANSFER] ARRIVED_IN_CABIN z=3.35 vel=0.15
+12-23 20:23:06.433 18178 18254 I godot   : [COMPUTER] FIRE id=w2_b5_arrival trigger=on_beat5_arrival display=disp_aft_hatch dist=2.62m (disp_mid_port=4.08m, disp_win_stbd=6.37m, disp_aft_hatch=2.62m) caption="TRANSFER COMPLETE · SHACKLETON BENEATH US · DESCENT IS NEXT" line="Transfer complete. Welcome aboard the HLS. Shackleton crater is beneath us — powered descent is next."

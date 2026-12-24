@@ -19,14 +19,15 @@ var _dirty_frames := 3   # Ensure GLES3 renders initial frames reliably
 
 
 class _CrewDisplayCanvas extends Control:
-	const BG := Color(0.024, 0.035, 0.058)
-	const LINE_DIM := Color(0.16, 0.22, 0.29)
-	const LINE_BRIGHT := Color(0.84, 0.89, 0.94)
-	const TEXT_DIM := Color(0.52, 0.59, 0.67)
-	const TEXT_MAIN := Color(0.90, 0.94, 0.98)
+	const BG := Color(0.018, 0.032, 0.058, 0.78)
+	const LINE_DIM := Color(0.22, 0.30, 0.40, 0.72)
+	const LINE_EDGE := Color(0.62, 0.74, 0.88, 0.42)
+	const LINE_BRIGHT := Color(0.88, 0.93, 0.98)
+	const TEXT_DIM := Color(0.62, 0.70, 0.78)
+	const TEXT_MAIN := Color(0.95, 0.97, 1.0)
 	const ACCENT := Color(0.306, 0.537, 0.769)      # Single muted blue accent
-	const ACCENT_BG := Color(0.06, 0.11, 0.17)
-	const ACCENT_FLASH := Color(0.18, 0.34, 0.52)
+	const ACCENT_BG := Color(0.06, 0.12, 0.20, 0.65)
+	const ACCENT_FLASH := Color(0.18, 0.34, 0.52, 0.82)
 
 	const RCS_MODES := ["FINE", "NOMINAL", "HOLD"]
 	const LIGHT_MODES := ["NOMINAL", "LOW", "NIGHT"]
@@ -165,25 +166,25 @@ class _CrewDisplayCanvas extends Control:
 	func _draw_button(rect: Rect2, label: String, value_txt: String, ctrl_id: String, active_tint: bool = false, compact: bool = false) -> void:
 		var hovered := hovered_ctrl_id == ctrl_id
 		var flashed := (last_pressed_id == ctrl_id) and (Time.get_ticks_msec() - last_press_ms < 260)
-		var fill := ACCENT_FLASH if flashed else (ACCENT_BG if (active_tint or hovered) else Color(0.04, 0.055, 0.088))
-		var border := ACCENT if (hovered or active_tint or flashed) else LINE_DIM
-		var bw := 2.0 if (hovered or active_tint or flashed) else 1.0
+		var fill := ACCENT_FLASH if flashed else (ACCENT_BG if (active_tint or hovered) else Color(0.04, 0.065, 0.11, 0.52))
+		var border := ACCENT if (hovered or active_tint or flashed) else LINE_EDGE
+		var bw := 2.0 if (hovered or active_tint or flashed) else 1.2
 		draw_rect(rect, fill, true)
 		draw_rect(rect, border, false, bw)
 		if compact:
 			var disp_txt := label if value_txt.is_empty() else ("%s: %s" % [label, value_txt])
-			_text(Vector2(rect.position.x, rect.position.y + rect.size.y * 0.5 + 5.0), disp_txt, 12, TEXT_MAIN if (hovered or active_tint) else TEXT_DIM, HORIZONTAL_ALIGNMENT_CENTER, rect.size.x)
+			_text(Vector2(rect.position.x, rect.position.y + rect.size.y * 0.5 + 5.5), disp_txt, 15, TEXT_MAIN if (hovered or active_tint) else TEXT_DIM, HORIZONTAL_ALIGNMENT_CENTER, rect.size.x)
 		else:
 			if value_txt.is_empty():
-				_text(Vector2(rect.position.x, rect.position.y + rect.size.y * 0.5 + 6.0), label, 16, TEXT_MAIN if (hovered or active_tint) else LINE_BRIGHT, HORIZONTAL_ALIGNMENT_CENTER, rect.size.x)
+				_text(Vector2(rect.position.x, rect.position.y + rect.size.y * 0.5 + 6.5), label, 18, TEXT_MAIN if (hovered or active_tint) else LINE_BRIGHT, HORIZONTAL_ALIGNMENT_CENTER, rect.size.x)
 			else:
-				_text(Vector2(rect.position.x + 18, rect.position.y + rect.size.y * 0.5 + 6.0), label, 15, TEXT_DIM)
-				_text(Vector2(rect.position.x, rect.position.y + rect.size.y * 0.5 + 6.0), value_txt, 16, ACCENT if active_tint else TEXT_MAIN, HORIZONTAL_ALIGNMENT_RIGHT, rect.size.x - 18)
+				_text(Vector2(rect.position.x + 18, rect.position.y + rect.size.y * 0.5 + 6.5), label, 17, TEXT_DIM)
+				_text(Vector2(rect.position.x, rect.position.y + rect.size.y * 0.5 + 6.5), value_txt, 18, ACCENT if active_tint else TEXT_MAIN, HORIZONTAL_ALIGNMENT_RIGHT, rect.size.x - 18)
 
-	func _bar(rect: Rect2, pct: float, label: String, val_txt: String, label_px: int = 14) -> void:
+	func _bar(rect: Rect2, pct: float, label: String, val_txt: String, label_px: int = 16) -> void:
 		_text(Vector2(rect.position.x, rect.position.y - 6), label, label_px, TEXT_DIM)
 		_text(Vector2(rect.position.x, rect.position.y - 6), val_txt, label_px, TEXT_MAIN, HORIZONTAL_ALIGNMENT_RIGHT, rect.size.x)
-		draw_rect(rect, Color(0.09, 0.12, 0.16), true)
+		draw_rect(rect, Color(0.08, 0.12, 0.18, 0.65), true)
 		var fill_w := rect.size.x * clampf(pct / 100.0, 0.0, 1.0)
 		draw_rect(Rect2(rect.position, Vector2(fill_w, rect.size.y)), ACCENT, true)
 		draw_rect(rect, LINE_DIM, false, 1.0)
@@ -193,8 +194,8 @@ class _CrewDisplayCanvas extends Control:
 		var frac := clampf((deg_val + 10.0) / 20.0, 0.0, 1.0)
 		var end_ang := lerpf(-PI * 1.15, PI * 0.15, frac)
 		draw_arc(center, radius, -PI * 0.5, end_ang, 20, ACCENT, 3.0, true)
-		_text(Vector2(center.x - radius, center.y - radius - 9), label, 11, TEXT_DIM, HORIZONTAL_ALIGNMENT_CENTER, radius * 2.0)
-		_text(Vector2(center.x - radius, center.y + 7), deg_str + "°", 16, TEXT_MAIN, HORIZONTAL_ALIGNMENT_CENTER, radius * 2.0)
+		_text(Vector2(center.x - radius, center.y - radius - 9), label, 13, TEXT_DIM, HORIZONTAL_ALIGNMENT_CENTER, radius * 2.0)
+		_text(Vector2(center.x - radius, center.y + 7), deg_str + "°", 18, TEXT_MAIN, HORIZONTAL_ALIGNMENT_CENTER, radius * 2.0)
 
 	func _draw_dome(cx: float, y_edge: float, y_apex: float, hw: float, col: Color, width: float = 1.2) -> void:
 		var pts := PackedVector2Array()
@@ -334,69 +335,69 @@ class _CrewDisplayCanvas extends Control:
 
 	func _draw_overview_tab() -> void:
 		draw_line(Vector2(300, 108), Vector2(300, 434), LINE_DIM, 1.0)
-		_text(Vector2(28, 126), "PROPELLANT", 12, ACCENT)
-		_text(Vector2(130, 126), "HDR 100%", 11, TEXT_DIM, HORIZONTAL_ALIGNMENT_RIGHT, 144.0)
+		_text(Vector2(26, 128), "PROPELLANT", 15, ACCENT)
+		_text(Vector2(130, 128), "HDR 100%", 14, TEXT_DIM, HORIZONTAL_ALIGNMENT_RIGHT, 152.0)
 		var lox_str := str(telemetry.get("lox_pct", "78.4"))
 		var ch4_str := str(telemetry.get("ch4_pct", "82.1"))
-		_bar(Rect2(28, 154, 246, 11), float(ch4_str), "CH4 (UPPER)", ch4_str + "%", 13)
-		_bar(Rect2(28, 192, 246, 12), float(lox_str), "LOX (LOWER)", lox_str + "%", 13)
-		_text(Vector2(28, 224), "PRESS", 12, TEXT_DIM)
-		_text(Vector2(130, 224), _format_press_val(), 13, TEXT_MAIN, HORIZONTAL_ALIGNMENT_RIGHT, 144.0)
-		_text(Vector2(28, 244), "TEMP", 12, TEXT_DIM)
-		_text(Vector2(130, 244), _format_temp_val(), 13, TEXT_MAIN, HORIZONTAL_ALIGNMENT_RIGHT, 144.0)
+		_bar(Rect2(26, 156, 256, 13), float(ch4_str), "CH4 (UPPER)", ch4_str + "%", 16)
+		_bar(Rect2(26, 196, 256, 14), float(lox_str), "LOX (LOWER)", lox_str + "%", 16)
+		_text(Vector2(26, 229), "PRESS", 15, TEXT_DIM)
+		_text(Vector2(130, 229), _format_press_val(), 16, TEXT_MAIN, HORIZONTAL_ALIGNMENT_RIGHT, 152.0)
+		_text(Vector2(26, 250), "TEMP", 15, TEXT_DIM)
+		_text(Vector2(130, 250), _format_temp_val(), 16, TEXT_MAIN, HORIZONTAL_ALIGNMENT_RIGHT, 152.0)
 
-		draw_line(Vector2(28, 260), Vector2(274, 260), LINE_DIM, 1.0)
-		_text(Vector2(28, 280), "POWER", 12, ACCENT)
+		draw_line(Vector2(26, 265), Vector2(282, 265), LINE_DIM, 1.0)
+		_text(Vector2(26, 285), "POWER", 15, ACCENT)
 		var b1 := str(telemetry.get("batt1_pct", "98.2"))
 		var b2 := str(telemetry.get("batt2_pct", "97.6"))
-		_bar(Rect2(28, 306, 246, 9), float(b1), "BATT 1", b1 + "%", 13)
-		_bar(Rect2(28, 342, 246, 9), float(b2), "BATT 2", b2 + "%", 13)
+		_bar(Rect2(26, 312, 256, 11), float(b1), "BATT 1", b1 + "%", 16)
+		_bar(Rect2(26, 348, 256, 11), float(b2), "BATT 2", b2 + "%", 16)
 
-		draw_line(Vector2(28, 364), Vector2(274, 364), LINE_DIM, 1.0)
-		_text(Vector2(28, 386), "CABIN  %s KPA  ·  O2 %s%%  ·  %s °C" % [
+		draw_line(Vector2(26, 369), Vector2(282, 369), LINE_DIM, 1.0)
+		_text(Vector2(26, 390), "CABIN %s KPA · O2 %s%% · %s°C" % [
 			str(telemetry.get("cabin_pressure_kpa", "101.2")),
 			str(telemetry.get("cabin_o2_pct", "21.4")),
 			str(telemetry.get("cabin_temp_c", "21.4")),
-		], 12, TEXT_MAIN)
-		_text(Vector2(28, 408), "HATCH  %s   ·   %s" % [
+		], 14, TEXT_MAIN)
+		_text(Vector2(26, 412), "HATCH %s · %s" % [
 			str(telemetry.get("hatch_status", "SEALED")),
 			str(telemetry.get("target_site", "SHACKLETON RIM")),
-		], 11, TEXT_DIM)
-		_text(Vector2(28, 428), "DIAG: %s" % diag_note, 11, ACCENT if diag_note != "STANDBY" else TEXT_DIM)
+		], 13, TEXT_DIM)
+		_text(Vector2(26, 432), "DIAG: %s" % diag_note, 13, ACCENT if diag_note != "STANDBY" else TEXT_DIM)
 
 		_draw_hls_wireframe(478.0, 244.0)
 		_draw_button(Rect2(322, 396, 152, 34), "UNITS", "PSI/K" if prop_units_imperial else "KPA/C", "btn_units", prop_units_imperial, true)
 		_draw_button(Rect2(486, 396, 156, 34), "SYS CHECK", "", "btn_diag", diag_note != "STANDBY", true)
 
 		draw_line(Vector2(660, 108), Vector2(660, 434), LINE_DIM, 1.0)
-		_text(Vector2(684, 126), "ATTITUDE", 12, ACCENT)
+		_text(Vector2(680, 128), "ATTITUDE", 15, ACCENT)
 		var p_str := str(telemetry.get("pitch_deg", "-2.4"))
 		var r_str := str(telemetry.get("roll_deg", "+1.1"))
 		var y_str := str(telemetry.get("yaw_deg", "-0.6"))
-		_att_dial(Vector2(724, 180), 31.0, "PITCH", p_str, float(p_str))
+		_att_dial(Vector2(722, 180), 31.0, "PITCH", p_str, float(p_str))
 		_att_dial(Vector2(812, 180), 31.0, "ROLL", r_str, float(r_str))
-		_att_dial(Vector2(900, 180), 31.0, "YAW", y_str, float(y_str))
+		_att_dial(Vector2(902, 180), 31.0, "YAW", y_str, float(y_str))
 
-		draw_line(Vector2(684, 228), Vector2(932, 228), LINE_DIM, 1.0)
-		_text(Vector2(684, 248), "ORBIT / NAVIGATION", 12, ACCENT)
-		_text(Vector2(684, 270), "ALT", 12, TEXT_DIM)
-		_text(Vector2(760, 270), "%s KM" % str(telemetry.get("altitude_km", "100.0")), 14, TEXT_MAIN, HORIZONTAL_ALIGNMENT_RIGHT, 172.0)
-		_text(Vector2(684, 291), "ORB VEL", 12, TEXT_DIM)
-		_text(Vector2(760, 291), "%s M/S" % str(telemetry.get("orbital_vel_ms", "1633")), 14, TEXT_MAIN, HORIZONTAL_ALIGNMENT_RIGHT, 172.0)
-		_text(Vector2(684, 312), "INCL", 12, TEXT_DIM)
-		_text(Vector2(760, 312), "%s°" % str(telemetry.get("inclination_deg", "89.9")), 14, TEXT_MAIN, HORIZONTAL_ALIGNMENT_RIGHT, 172.0)
+		draw_line(Vector2(680, 228), Vector2(936, 228), LINE_DIM, 1.0)
+		_text(Vector2(680, 249), "ORBIT / NAVIGATION", 15, ACCENT)
+		_text(Vector2(680, 272), "ALT", 15, TEXT_DIM)
+		_text(Vector2(750, 272), "%s KM" % str(telemetry.get("altitude_km", "100.0")), 17, TEXT_MAIN, HORIZONTAL_ALIGNMENT_RIGHT, 186.0)
+		_text(Vector2(680, 294), "ORB VEL", 15, TEXT_DIM)
+		_text(Vector2(750, 294), "%s M/S" % str(telemetry.get("orbital_vel_ms", "1633")), 17, TEXT_MAIN, HORIZONTAL_ALIGNMENT_RIGHT, 186.0)
+		_text(Vector2(680, 316), "INCL", 15, TEXT_DIM)
+		_text(Vector2(750, 316), "%s°" % str(telemetry.get("inclination_deg", "89.9")), 17, TEXT_MAIN, HORIZONTAL_ALIGNMENT_RIGHT, 186.0)
 
-		draw_line(Vector2(684, 332), Vector2(932, 332), LINE_DIM, 1.0)
-		_text(Vector2(684, 352), "CREW MOBILITY", 12, ACCENT)
-		_text(Vector2(684, 374), "STATE", 12, TEXT_DIM)
-		_text(Vector2(760, 374), str(rig_status.get("mode", "STATIONARY")), 14, TEXT_MAIN, HORIZONTAL_ALIGNMENT_RIGHT, 172.0)
-		_text(Vector2(684, 396), "DRIFT", 12, TEXT_DIM)
-		_text(Vector2(760, 396), "%.2f M/S" % float(rig_status.get("speed", 0.0)), 14, TEXT_MAIN, HORIZONTAL_ALIGNMENT_RIGHT, 172.0)
-		_text(Vector2(684, 418), "PERF", 12, TEXT_DIM)
-		_text(Vector2(760, 418), "%d FPS  ·  %s" % [
+		draw_line(Vector2(680, 333), Vector2(936, 333), LINE_DIM, 1.0)
+		_text(Vector2(680, 354), "CREW MOBILITY", 15, ACCENT)
+		_text(Vector2(680, 377), "STATE", 15, TEXT_DIM)
+		_text(Vector2(750, 377), str(rig_status.get("mode", "STATIONARY")), 16, TEXT_MAIN, HORIZONTAL_ALIGNMENT_RIGHT, 186.0)
+		_text(Vector2(680, 399), "DRIFT", 15, TEXT_DIM)
+		_text(Vector2(750, 399), "%.2f M/S" % float(rig_status.get("speed", 0.0)), 16, TEXT_MAIN, HORIZONTAL_ALIGNMENT_RIGHT, 186.0)
+		_text(Vector2(680, 421), "PERF", 15, TEXT_DIM)
+		_text(Vector2(750, 421), "%d FPS · %s" % [
 			int(rig_status.get("fps", 0)),
 			str(rig_status.get("rail", "NO RAIL")),
-		], 12, TEXT_MAIN, HORIZONTAL_ALIGNMENT_RIGHT, 172.0)
+		], 15, TEXT_MAIN, HORIZONTAL_ALIGNMENT_RIGHT, 186.0)
 
 	func _draw_propulsion_tab() -> void:
 		draw_line(Vector2(482, 114), Vector2(482, 430), LINE_DIM, 1.0)
@@ -493,21 +494,27 @@ class _CrewDisplayCanvas extends Control:
 
 	func _draw() -> void:
 		draw_rect(Rect2(0, 0, VP_W, VP_H), BG, true)
-		draw_rect(Rect2(2, 2, VP_W - 4, VP_H - 4), ACCENT if is_fullscreen else LINE_DIM, false, 2.0 if is_fullscreen else 1.5)
+		var sheen := PackedVector2Array([
+			Vector2(0, 0), Vector2(VP_W * 0.50, 0),
+			Vector2(VP_W * 0.20, VP_H), Vector2(0, VP_H)
+		])
+		draw_colored_polygon(sheen, Color(0.75, 0.86, 1.0, 0.05))
+		draw_rect(Rect2(0, 0, VP_W, 28), Color(0.80, 0.90, 1.0, 0.045), true)
+		draw_rect(Rect2(2, 2, VP_W - 4, VP_H - 4), ACCENT if is_fullscreen else LINE_EDGE, false, 2.5 if is_fullscreen else 1.5)
 
 		# Header bar
 		draw_line(Vector2(20, 60), Vector2(VP_W - 20, 60), LINE_DIM, 1.0)
 		draw_rect(Rect2(20, 18, 4, 28), ACCENT, true)
-		_text(Vector2(36, 37), "SHACKLETON 2030", 23, TEXT_MAIN)
-		_text(Vector2(36, 53), "HLS CREW DISPLAY  ·  %s" % role_title, 11, TEXT_DIM)
+		_text(Vector2(36, 38), "SHACKLETON 2030", 25, TEXT_MAIN)
+		_text(Vector2(36, 55), "HLS CREW DISPLAY  ·  %s" % role_title, 13, TEXT_DIM)
 
 		var met := str(telemetry.get("met", "T+02:14:38"))
-		_text(Vector2(350, 37), met, 21, TEXT_MAIN, HORIZONTAL_ALIGNMENT_CENTER, 220.0)
-		_text(Vector2(350, 53), "MISSION ELAPSED", 10, TEXT_DIM, HORIZONTAL_ALIGNMENT_CENTER, 220.0)
+		_text(Vector2(350, 38), met, 23, TEXT_MAIN, HORIZONTAL_ALIGNMENT_CENTER, 220.0)
+		_text(Vector2(350, 55), "MISSION ELAPSED", 12, TEXT_DIM, HORIZONTAL_ALIGNMENT_CENTER, 220.0)
 
 		draw_circle(Vector2(VP_W - 294, 32), 4.5, ACCENT)
-		_text(Vector2(VP_W - 282, 37), "%s MODE" % str(telemetry.get("computer_mode", "LOCAL")), 13, TEXT_MAIN)
-		_text(Vector2(VP_W - 282, 52), "LLO %s KM" % str(telemetry.get("altitude_km", "100.0")), 10, TEXT_DIM)
+		_text(Vector2(VP_W - 282, 37), "%s MODE" % str(telemetry.get("computer_mode", "LOCAL")), 15, TEXT_MAIN)
+		_text(Vector2(VP_W - 282, 54), "LLO %s KM" % str(telemetry.get("altitude_km", "100.0")), 12, TEXT_DIM)
 
 		_draw_button(
 			Rect2(VP_W - 134, 14, 114, 38),
@@ -602,33 +609,20 @@ func build(id: String, role: String, p_screen_size: Vector2 = Vector2(1.06, 0.66
 	_canvas.role_title = role_title
 	_viewport.add_child(_canvas)
 
-	# Anodized dark bezel frame
-	var bezel := MeshInstance3D.new()
-	var bezel_mesh := BoxMesh.new()
-	bezel_mesh.size = Vector3(screen_size.x + 0.06, screen_size.y + 0.06, 0.042)
-	var bezel_mat := StandardMaterial3D.new()
-	bezel_mat.albedo_color = Color(0.10, 0.12, 0.15)
-	bezel_mat.roughness = 0.48
-	bezel_mat.metallic = 0.55
-	bezel.mesh = bezel_mesh
-	bezel.material_override = bezel_mat
-	bezel.position = Vector3(0.0, 0.0, -0.022)
-	add_child(bezel)
-
 	# Thin metallic mounting post stub behind display
 	var mount := MeshInstance3D.new()
 	var mount_mesh := BoxMesh.new()
-	mount_mesh.size = Vector3(0.14, 0.14, 0.22)
+	mount_mesh.size = Vector3(0.14, 0.14, 0.18)
 	var mount_mat := StandardMaterial3D.new()
 	mount_mat.albedo_color = Color(0.28, 0.31, 0.36)
 	mount_mat.roughness = 0.45
 	mount_mat.metallic = 0.72
 	mount.mesh = mount_mesh
 	mount.material_override = mount_mat
-	mount.position = Vector3(0.0, 0.0, -0.14)
+	mount.position = Vector3(0.0, 0.0, -0.11)
 	add_child(mount)
 
-	# Unshaded screen quad facing +Z in local space
+	# Unshaded glassmorphic screen quad facing +Z in local space (sheen & edge rendered in canvas)
 	var quad := QuadMesh.new()
 	quad.size = screen_size
 	var scr_mat := StandardMaterial3D.new()
@@ -641,8 +635,6 @@ func build(id: String, role: String, p_screen_size: Vector2 = Vector2(1.06, 0.66
 	_screen_mesh.material_override = scr_mat
 	_screen_mesh.position = Vector3(0.0, 0.0, 0.002)
 	add_child(_screen_mesh)
-
-	_build_glass_and_lip()
 
 
 # Visual Pass (0.2.1): display glass + proper bezel. Visual only — the screen texture,
@@ -689,6 +681,10 @@ func _build_glass_and_lip() -> void:
 		mi.position = st[1]
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(mi)
+
+
+func get_screen_size() -> Vector2:
+	return screen_size
 
 
 func get_viewport_texture() -> ViewportTexture:

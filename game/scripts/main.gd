@@ -18,6 +18,7 @@ var menu_origin: XROrigin3D
 var menu_cam: XRCamera3D
 var menu_right: XRController3D
 var menu_laser: MeshInstance3D
+var menu_overlay: GlassMonitorOverlay
 
 var active_mode := "mission_select"
 var full_run := false
@@ -36,6 +37,7 @@ var exterior: ExteriorView
 var rig: ZeroGRig
 var computer: ShipComputer
 var comms_ui: ShipComputerUI
+var orion_tunnel: OrionNdsTunnel
 var displays: Array[CrewDisplay] = []
 
 var _elapsed: float = 0.0
@@ -57,6 +59,11 @@ var _verify_probes: Array = []
 var _verify_fired_probes: Dictionary = {}
 var _force_offline := false
 var _relay_override := ""
+var _verify_menu_opened := false
+var _verify_menu_tapped := false
+var _verify_menu_closed := false
+var _verify_orion_hatch_opened := false
+var _verify_hls_hatch_opened := false
 
 
 func _ready() -> void:
@@ -118,6 +125,10 @@ func _build_menu_rig() -> void:
 	menu_laser.visible = false
 	menu_right.add_child(menu_laser)
 
+	menu_overlay = GlassMonitorOverlay.new()
+	menu_origin.add_child(menu_overlay)
+	menu_overlay.build(menu_cam)
+
 
 func _start_xr() -> void:
 	xr_interface = XRServer.find_interface("OpenXR")
@@ -155,7 +166,10 @@ func _clear_active() -> void:
 	handrail_registry = null
 	computer = null
 	comms_ui = null
+	orion_tunnel = null
 	displays.clear()
+	if menu_overlay and menu_overlay.is_open():
+		menu_overlay.close("mode_switch")
 
 
 func _align_menu_camera(anchor: Vector3, look_tgt: Vector3) -> void:
@@ -183,6 +197,11 @@ func _enter_mode(mode: String, is_full_run: bool, from_beat5: bool = false) -> v
 	_frames_in_window = 0
 	_controls_hint_cleared = false
 	_verify_fired_probes.clear()
+	_verify_menu_opened = false
+	_verify_menu_tapped = false
+	_verify_menu_closed = false
+	_verify_orion_hatch_opened = false
+	_verify_hls_hatch_opened = false
 	print("[W2] ENTER_MODE mode=%s full_run=%s" % [mode, str(full_run)])
 
 	if mode == "cabin":
@@ -284,9 +303,16 @@ func _enter_cabin(from_beat5: bool) -> void:
 
 	rig = ZeroGRig.new()
 	rig.name = "ZeroGRig"
+	if from_beat5:
+		rig.spawn_head_override = Vector3(0.0, 1.95, 6.75)
 	cabin_root.add_child(rig)
 	rig.build(handrail_registry, all_colliders)
-	rig.set_displays(displays)
+
+	if from_beat5:
+		orion_tunnel = OrionNdsTunnel.new()
+		cabin_root.add_child(orion_tunnel)
+		orion_tunnel.build(rig, cabin, handrail_registry)
+
 	rig.rail_grabbed.connect(_on_rail_grabbed)
 	rig.player_input_activity.connect(_on_player_activity)
 	rig.set_desktop_fallback(not (xr_active and get_viewport().use_xr))
@@ -309,19 +335,30 @@ func _enter_cabin(from_beat5: bool) -> void:
 		comms_ui.build(computer, ship_state)
 		comms_ui.menu_requested.connect(func(): _enter_mode("mission_select", false))
 
+	var all_monitors: Array = []
+	for d in displays:
+		all_monitors.append(d)
+	if comms_ui and comms_ui.panel:
+		all_monitors.append(comms_ui.panel)
+	if orion_tunnel and orion_tunnel.get_panel():
+		all_monitors.append(orion_tunnel.get_panel())
+	rig.set_displays(all_monitors)
+
 	for d in displays:
 		d.set_controls_hint(SPAWN_CONTROLS_HINT)
 	_refresh_displays()
 
-	if from_beat5:
-		# Wave 2 Beat 5 closing arrival callout pointing directly at Wave 3 descent
-		computer.speak_line(
-			"w2_b5_arrival",
-			"on_beat5_arrival",
-			"Transfer complete. Welcome aboard the HLS. Shackleton crater is beneath us — powered descent is next.",
-			"TRANSFER COMPLETE · SHACKLETON BENEATH US · DESCENT IS NEXT",
-			"res://audio/wave2/hls_b5_arrival.wav",
-			6.8
+	if orion_tunnel:
+		orion_tunnel.arrived_in_cabin.connect(func():
+			if computer:
+				computer.speak_line(
+					"w2_b5_arrival",
+					"on_beat5_arrival",
+					"Transfer complete. Welcome aboard the HLS. Shackleton crater is beneath us — powered descent is next.",
+					"TRANSFER COMPLETE · SHACKLETON BENEATH US · DESCENT IS NEXT",
+					"res://audio/wave2/hls_b5_arrival.wav",
+					6.8
+				)
 		)
 
 	print("[W1] Shackleton 2030 ready | rails=%d displays=%d xr=%s" % [
@@ -333,9 +370,9 @@ func _enter_cabin(from_beat5: bool) -> void:
 
 func _build_displays() -> void:
 	var specs := [
-		{"id": "disp_mid_port", "role": "CABIN OPS", "pos": Vector3(-1.12, 1.82, -0.55), "look_at": Vector3(0.0, 1.82, 1.85), "size": Vector2(0.96, 0.60)},
-		{"id": "disp_win_stbd", "role": "GUIDANCE", "pos": Vector3(2.12, 1.82, -2.75), "look_at": Vector3(0.0, 1.82, -1.00), "size": Vector2(1.02, 0.64)},
-		{"id": "disp_aft_hatch", "role": "SYSTEMS", "pos": Vector3(2.65, 1.85, 2.85), "look_at": Vector3(0.0, 1.85, 0.50), "size": Vector2(0.96, 0.60)},
+		{"id": "disp_mid_port", "role": "CABIN OPS", "pos": Vector3(-1.18, 1.82, -0.55), "look_at": Vector3(0.0, 1.82, 1.85), "size": Vector2(1.36, 0.85)},
+		{"id": "disp_win_stbd", "role": "GUIDANCE", "pos": Vector3(2.15, 1.82, -2.65), "look_at": Vector3(0.0, 1.82, -1.00), "size": Vector2(1.40, 0.88)},
+		{"id": "disp_aft_hatch", "role": "SYSTEMS", "pos": Vector3(2.55, 1.85, 2.75), "look_at": Vector3(0.0, 1.85, 0.50), "size": Vector2(1.36, 0.85)},
 	]
 	for sp in specs:
 		var d := CrewDisplay.new()
@@ -423,14 +460,40 @@ func _process_menu_interaction() -> void:
 		if Input.is_joy_button_pressed(joy, JOY_BUTTON_A):
 			pressed = true
 
-	var hit := panel.raycast_uv(ray_orig, ray_dir, 12.0)
+	if menu_overlay and menu_overlay.is_open():
+		menu_overlay.update_transform()
+
+	var hit: Dictionary = menu_overlay.raycast_uv(ray_orig, ray_dir, 12.0) if (menu_overlay and menu_overlay.is_open()) else panel.raycast_uv(ray_orig, ray_dir, 12.0)
 	if bool(hit.get("hit", false)):
-		panel.update_hover(hit["uv"])
+		panel.set_hover_uv(hit["uv"])
 		if pressed and not _prev_menu_click:
-			panel.handle_tap(hit["uv"])
+			if menu_overlay and menu_overlay.is_open():
+				var res: Dictionary = panel.handle_tap(hit["uv"], true)
+				if str(res.get("action", "")) == "close":
+					menu_overlay.close(str(res.get("ctrl", "close_btn")))
+			elif menu_overlay:
+				panel.handle_tap(hit["uv"], false)
+				menu_overlay.open(panel, "xr_ray" if r_active else "mouse")
 	else:
 		panel.clear_hover()
+		if pressed and not _prev_menu_click and menu_overlay and menu_overlay.is_open():
+			menu_overlay.close("tap_outside")
 	_prev_menu_click = pressed
+
+	# Opt-in automated menu fullscreen probe (if verify_input.json requests it)
+	var mp: Variant = _verify_cfg.get("menu_probe", null)
+	if mp is Dictionary and menu_overlay:
+		var mpd: Dictionary = mp
+		if not _verify_menu_opened and _mode_elapsed >= float(mpd.get("open_t", 999.0)):
+			_verify_menu_opened = true
+			menu_overlay.open(panel, "verify_probe")
+		if not _verify_menu_tapped and mpd.has("tap_uv") and _mode_elapsed >= float(mpd.get("tap_t", 999.0)):
+			_verify_menu_tapped = true
+			var tuv: Array = mpd["tap_uv"]
+			panel.handle_tap(Vector2(float(tuv[0]), float(tuv[1])), true)
+		if not _verify_menu_closed and _mode_elapsed >= float(mpd.get("close_t", 999.0)):
+			_verify_menu_closed = true
+			menu_overlay.close("verify_probe")
 
 
 func _process(delta: float) -> void:
@@ -469,9 +532,19 @@ func _process(delta: float) -> void:
 	else:
 		_idle_seconds += delta
 
-	if comms_ui:
-		var r_down := _lmb_down or (rig.right_ctrl.get_is_active() and rig.right_ctrl.is_button_pressed(&"trigger_click"))
-		comms_ui.check_ray_tap(rig.camera.global_position, -rig.camera.global_basis.z, r_down)
+	if Input.is_key_pressed(KEY_ESCAPE) and menu_overlay and menu_overlay.is_open():
+		menu_overlay.close("esc")
+
+	# Opt-in automated Ship's Computer & Orion tunnel transfer probes
+	var ts: Variant = _verify_cfg.get("transfer_script", null)
+	if ts is Dictionary and orion_tunnel:
+		var tsd: Dictionary = ts
+		if not _verify_orion_hatch_opened and _mode_elapsed >= float(tsd.get("orion_hatch_t", 999.0)):
+			_verify_orion_hatch_opened = true
+			orion_tunnel.set_orion_hatch(true)
+		if not _verify_hls_hatch_opened and _mode_elapsed >= float(tsd.get("hls_hatch_t", 999.0)):
+			_verify_hls_hatch_opened = true
+			orion_tunnel.set_hls_hatch(true)
 
 	# Opt-in automated Ship's Computer probes (only active when verify_input.json provides them)
 	for i in range(_verify_probes.size()):
@@ -482,8 +555,9 @@ func _process(delta: float) -> void:
 			_verify_fired_probes[i] = true
 			computer.ask_question(str(pr.get("question", "")), str(pr.get("via", "probe")))
 
-	# Wave 1 scripted callouts (skip spawn callout only if arriving via Beat 5? Keep spawn callout harmless or gated by _verify_probes)
-	if _verify_probes.is_empty():
+	# Wave 1 scripted callouts (muted on Orion side until player arrives inside HLS cabin)
+	var in_hls_cabin := (orion_tunnel == null or orion_tunnel.traversed)
+	if _verify_probes.is_empty() and in_hls_cabin:
 		if _elapsed >= SPAWN_CALLOUT_DELAY and not computer.has_fired("on_first_spawn"):
 			computer.trigger_event("on_first_spawn")
 		var dist_to_window := head_pos.distance_to(cabin.window_center_world)
