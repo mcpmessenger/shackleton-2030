@@ -357,13 +357,21 @@ func _build_hull_and_window() -> void:
 			"WindowMullion_%+d" % int(m_deg)
 		)
 
-	# Outer rim cap ring around hull top & bottom to eliminate any light leaks
-	var outer_cap_top := _add_cyl(hull, CABIN_RADIUS + 0.32, 0.18, Vector3(0.0, CABIN_HEIGHT + 0.09, 0.0), _mat_white_soft, SEGMENTS)
-	outer_cap_top.name = "RoofCap"
+	# Outer annular roof deck around the 0.88 m axial ceiling hatch opening (r=0.44..4.22)
+	var roof_ring := Node3D.new()
+	roof_ring.name = "RoofCap"
+	hull.add_child(roof_ring)
+	var r_in := 0.44
+	var r_out := CABIN_RADIUS + 0.32
+	var r_mid := (r_in + r_out) * 0.5
+	var r_depth := r_out - r_in
+	for i in range(SEGMENTS):
+		var a := (float(i) + 0.5) * TAU / float(SEGMENTS)
+		var seg_w := 2.0 * r_out * tan(PI / float(SEGMENTS)) + 0.04
+		var seg := _add_box(roof_ring, Vector3(seg_w, 0.18, r_depth), Vector3(sin(a) * r_mid, CABIN_HEIGHT + 0.09, -cos(a) * r_mid), _mat_white_soft, Vector3(0.0, -rad_to_deg(a), 0.0))
+		seg.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var outer_cap_bot := _add_cyl(hull, CABIN_RADIUS + 0.32, 0.18, Vector3(0.0, -0.09, 0.0), _mat_deck, SEGMENTS)
 	outer_cap_bot.name = "DeckSlab"
-	# 0.2.1: the caps sit coplanar with deck/ceiling — never shadow casters (avoids deck self-occlusion)
-	outer_cap_top.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	outer_cap_bot.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
@@ -402,9 +410,7 @@ func _build_deck_and_ceiling() -> void:
 		_add_box(dc, Vector3(0.026, 0.05, 0.032), pos + Vector3(-0.16, -0.022, 0.0), _mat_dark_trim)
 		_add_box(dc, Vector3(0.026, 0.05, 0.032), pos + Vector3(0.16, -0.022, 0.0), _mat_dark_trim)
 
-	# Ceiling hub + 8 radial structural ribs + 4 clean linear LED light bars
-	_add_cyl(dc, 0.72, 0.08, Vector3(0.0, CABIN_HEIGHT - 0.04, 0.0), _mat_white_soft, 24)
-	_add_cyl(dc, 0.50, 0.095, Vector3(0.0, CABIN_HEIGHT - 0.048, 0.0), _mat_dark_trim, 24)
+	# 8 radial structural ribs framing the overhead axial hatch collar + 4 clean linear LED light bars
 	for i in range(8):
 		var deg := float(i) * 45.0
 		var rad := deg_to_rad(deg)
@@ -665,35 +671,50 @@ func _build_crew_seats() -> void:
 
 
 func _build_orion_hatch() -> void:
-	# Aft docking tunnel connection (+Z wall) reading unmistakably as the Orion androgynous docking hatch.
+	# Plain sealed aft bulkhead panel where the old side hatch used to be
+	var aft_panel := Node3D.new()
+	aft_panel.name = "AftBulkheadPanel"
+	aft_panel.position = Vector3(0.0, 1.95, 3.68)
+	add_child(aft_panel)
+	_add_box(aft_panel, Vector3(2.15, 2.35, 0.34), Vector3(0.0, 0.0, 0.16), _mat_white_soft)
+
+	# Overhead axial Orion docking hatch at the top of the cabin deck (0.0, CABIN_HEIGHT, 0.0)
 	var hatch := Node3D.new()
 	hatch.name = "OrionDockingHatch"
-	hatch.position = Vector3(0.0, 1.95, 3.68)
+	hatch.position = Vector3(0.0, CABIN_HEIGHT, 0.0)
 	add_child(hatch)
 
-	# Heavy rectangular pressure bulkhead mounting frame into curved wall
-	_add_box(hatch, Vector3(2.15, 2.35, 0.34), Vector3(0.0, 0.0, 0.16), _mat_white_soft)
-	# Recessed docking tunnel collar (cylinder aligned along Z)
-	_add_cyl(hatch, 0.88, 0.36, Vector3(0.0, 0.0, -0.02), _mat_white, 32, Vector3(90.0, 0.0, 0.0))
-	_add_cyl(hatch, 0.72, 0.40, Vector3(0.0, 0.0, -0.01), _mat_dark_trim, 32, Vector3(90.0, 0.0, 0.0))
-	# Recessed pressure hatch door face
-	_add_cyl(hatch, 0.64, 0.08, Vector3(0.0, 0.0, 0.06), _mat_white, 28, Vector3(90.0, 0.0, 0.0))
-	# Subtle muted-blue seal verification status ring (no logos/text)
-	_add_cyl(hatch, 0.66, 0.02, Vector3(0.0, 0.0, -0.175), _mat_accent, 32, Vector3(90.0, 0.0, 0.0))
-	_add_cyl(hatch, 0.625, 0.025, Vector3(0.0, 0.0, -0.176), _mat_dark_trim, 32, Vector3(90.0, 0.0, 0.0))
-	_add_cyl(hatch, 0.59, 0.026, Vector3(0.0, 0.0, -0.177), _mat_white, 28, Vector3(90.0, 0.0, 0.0))
-	# 12 radial androgynous docking capture lugs around the ring
+	# Cylindrical collar ring framing the 0.88 m clear opening
+	for i in range(24):
+		var a := float(i) * TAU / 24.0
+		_add_box(hatch, Vector3(0.16, 0.12, 0.14), Vector3(cos(a) * 0.51, -0.04, sin(a) * 0.51), _mat_dark_trim, Vector3(0.0, -rad_to_deg(a), 0.0))
+
+	# Subtle muted-blue seal verification status ring around overhead hatch
+	var seal_ring := MeshInstance3D.new()
+	var srm := TorusMesh.new()
+	srm.inner_radius = 0.44
+	srm.outer_radius = 0.47
+	seal_ring.mesh = srm
+	seal_ring.position = Vector3(0.0, -0.08, 0.0)
+	seal_ring.material_override = _mat_accent
+	seal_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	hatch.add_child(seal_ring)
+
+	# 12 radial androgynous docking capture lugs around the overhead ring
 	for i in range(12):
 		var a := float(i) * (TAU / 12.0)
-		var lx := cos(a) * 0.79
-		var ly := sin(a) * 0.79
-		_add_box(hatch, Vector3(0.08, 0.06, 0.14), Vector3(lx, ly, -0.15), _mat_metal, Vector3(0.0, 0.0, rad_to_deg(a)))
-	# Center recessed hatch viewport bezel + latch operating bar
-	_add_cyl(hatch, 0.14, 0.05, Vector3(0.0, 0.18, 0.005), _mat_dark_trim, 20, Vector3(90.0, 0.0, 0.0))
-	_add_cyl(hatch, 0.095, 0.055, Vector3(0.0, 0.18, 0.003), _mat_metal, 20, Vector3(90.0, 0.0, 0.0))
-	_add_box(hatch, Vector3(0.46, 0.04, 0.055), Vector3(0.0, -0.14, -0.02), _mat_metal)
-	_add_box(hatch, Vector3(0.05, 0.05, 0.10), Vector3(-0.19, -0.14, 0.02), _mat_dark_trim)
-	_add_box(hatch, Vector3(0.05, 0.05, 0.10), Vector3(0.19, -0.14, 0.02), _mat_dark_trim)
+		var lx := cos(a) * 0.54
+		var lz := sin(a) * 0.54
+		_add_box(hatch, Vector3(0.08, 0.10, 0.06), Vector3(lx, -0.06, lz), _mat_metal, Vector3(0.0, -rad_to_deg(a), 0.0))
+
+	# Animated overhead pressure hatch door (hinged on -X edge, swings down into cabin when opened)
+	var door := Node3D.new()
+	door.name = "CeilingHatchDoor"
+	door.position = Vector3(-0.44, -0.05, 0.0)
+	hatch.add_child(door)
+	_add_cyl(door, 0.43, 0.06, Vector3(0.44, 0.0, 0.0), _mat_white, 28)
+	_add_cyl(door, 0.10, 0.065, Vector3(0.44, -0.005, 0.14), _mat_dark_trim, 18)
+	_add_box(door, Vector3(0.36, 0.04, 0.05), Vector3(0.44, -0.04, -0.10), _mat_metal)
 
 
 func _build_lighting() -> void:

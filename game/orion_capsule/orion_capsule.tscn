@@ -1,0 +1,68 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://orion_capsule/scripts/orion_capsule.gd" id="1"]
+
+[node name="OrionCapsule" type="Node3D"]
+script = ExtResource("1")
+
+[node name="SeatCommander" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.02, 1.16, -0.04)
+
+[node name="SeatPilot" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.34, 1.16, -0.04)
+
+[node name="SeatPlayer" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.34, 1.16, -0.04)
+
+[node name="SeatSpecialist" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.02, 1.16, -0.04)
+
+[node name="HatchForward" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.5, -2)
+
+[node name="HatchSide" type="Node3D" parent="."]
+transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, -1.92, 1.103, 0.4)
+
+[node name="SpawnFloat" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.72, 0.55)
+
+[node name="WindowReveal" type="Node3D" parent="."]
+transform = Transform3D(0.977098, -0.08095, -0.196793, 0, 0.924814, -0.380421, 0.212792, 0.371708, 0.903633, 0.755201, 1.89807, -0.992765)
+
+[node name="Lights" type="Node3D" parent="."]
+
+[node name="CabinFore" type="OmniLight3D" parent="Lights"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.82, -0.35)
+light_energy = 0.85
+omni_range = 3.2
+omni_attenuation = 0.8
+
+[node name="CabinAft" type="OmniLight3D" parent="Lights"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.95, 0.65)
+light_energy = 0.85
+omni_range = 3.2
+omni_attenuation = 0.8
+
+[node name="PanelGlow" type="OmniLight3D" parent="Lights"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, -0.52)
+light_color = Color(0.55, 0.75, 1, 1)
+light_energy = 0.22
+omni_range = 1.1
+
+[node name="ForwardBay" type="OmniLight3D" parent="Lights"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.9, -1.55)
+light_color = Color(0.9, 0.93, 1, 1)
+light_energy = 0.3
+omni_range = 1.3
+
+[node name="SunShaft" type="SpotLight3D" parent="Lights"]
+transform = Transform3D(0, 0.434966, -0.900447, 0, 0.900447, 0.434966, 1, -0, 0, -1.5, 1.75, 0.1)
+light_color = Color(1, 0.95, 0.86, 1)
+light_energy = 0.7
+spot_range = 4.0
+spot_angle = 24.0
+
+[node name="ClickPlayer" type="AudioStreamPlayer3D" parent="."]
+unit_size = 2.0
+max_distance = 6.0
+volume_db = -8.0

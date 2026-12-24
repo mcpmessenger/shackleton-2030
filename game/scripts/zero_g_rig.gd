@@ -109,6 +109,8 @@ var tunnel_bounds_enabled := false
 var tunnel_orion_hatch_open := false
 var tunnel_hls_hatch_open := false
 var spawn_head_override: Variant = null
+var _capsule_ref: Node3D = null
+var _held_capsule_ctrl := ""
 
 var _prev_lmb_tap := false
 var _prev_r_trig_tap := false
@@ -199,6 +201,16 @@ func set_tunnel_traverse(enabled: bool, orion_open: bool, hls_open: bool) -> voi
 	tunnel_bounds_enabled = enabled
 	tunnel_orion_hatch_open = orion_open
 	tunnel_hls_hatch_open = hls_open
+
+
+func set_axial_tunnel_state(enabled: bool, orion_open: bool, hls_open: bool) -> void:
+	tunnel_bounds_enabled = enabled
+	tunnel_orion_hatch_open = orion_open
+	tunnel_hls_hatch_open = hls_open
+
+
+func set_capsule_ref(cap: Node3D) -> void:
+	_capsule_ref = cap
 
 
 func _build_fullscreen_overlay() -> void:
@@ -1115,6 +1127,9 @@ func _step_locomotion(delta: float, inp: Dictionary) -> void:
 
 	if not raw_lmb:
 		_display_consumed_lmb = false
+		if not _held_capsule_ctrl.is_empty() and _capsule_ref and _capsule_ref.has_method("release_control"):
+			_capsule_ref.call("release_control", _held_capsule_ctrl)
+			_held_capsule_ctrl = ""
 	if not raw_r_trig:
 		_display_consumed_r_trig = false
 	if not raw_l_trig:
@@ -1126,16 +1141,18 @@ func _step_locomotion(delta: float, inp: Dictionary) -> void:
 		_close_fullscreen_display("esc")
 
 	for tap_spec in [
-		["r_trig", r_trig_edge, r_disp_hit, r_ctrl_ray, "xr_ray"],
-		["l_trig", l_trig_edge, l_disp_hit, l_ctrl_ray, "xr_ray"],
-		["lmb", lmb_edge, ptr_disp_hit, ray_query, "mouse"],
-		["pad_a", pad_a_edge, pad_disp_hit, {"hit": false}, "gamepad_a"],
+		["r_trig", r_trig_edge, r_disp_hit, r_ctrl_ray, "xr_ray", right_ctrl.global_position, -right_ctrl.global_basis.z],
+		["l_trig", l_trig_edge, l_disp_hit, l_ctrl_ray, "xr_ray", left_ctrl.global_position, -left_ctrl.global_basis.z],
+		["lmb", lmb_edge, ptr_disp_hit, ray_query, "mouse", ray["origin"], ray["dir"]],
+		["pad_a", pad_a_edge, pad_disp_hit, {"hit": false}, "gamepad_a", cam_center_ray["origin"], cam_center_ray["dir"]],
 	]:
 		var tk: String = tap_spec[0]
 		var is_edge: bool = tap_spec[1]
 		var d_hit: Dictionary = tap_spec[2]
 		var r_hit: Dictionary = tap_spec[3]
 		var via: String = tap_spec[4]
+		var c_orig: Vector3 = tap_spec[5]
+		var c_dir: Vector3 = tap_spec[6]
 		if not is_edge:
 			continue
 		var consumed := false
@@ -1153,6 +1170,12 @@ func _step_locomotion(delta: float, inp: Dictionary) -> void:
 				var d_node: Node = d_hit["display"]
 				d_node.handle_tap(d_hit["uv"], false)
 				_open_fullscreen_display(d_node, via)
+				consumed = true
+		elif _capsule_ref != null and _capsule_ref.has_method("raycast_control"):
+			var cid := str(_capsule_ref.call("raycast_control", c_orig, c_dir, 4.0))
+			if not cid.is_empty():
+				_capsule_ref.call("press_control", cid)
+				_held_capsule_ctrl = cid
 				consumed = true
 		if consumed:
 			if tk == "lmb":
@@ -1567,42 +1590,72 @@ func _enforce_cabin_bounds(is_anchored: bool = false) -> void:
 
 	if tunnel_bounds_enabled:
 		var h0 := camera.global_position
-		if h0.z <= 3.35:
-			tunnel_bounds_enabled = false
-		else:
+		if h0.y >= 4.20:
+			# Inside Orion capsule (y >= 6.40) or vertical NDS tunnel (4.20 <= y < 6.40)
 			for _tp in range(2):
-				var head_t := camera.global_position
-				# Hatch barriers (cannot pass closed hatch)
-				if not tunnel_orion_hatch_open and head_t.z < 5.75:
-					var v_in := velocity
-					origin.position.z += (5.75 - head_t.z) + pad
-					if is_anchored: velocity = Vector3.ZERO
-					elif v_in.z < 0.0: _bounce_velocity(Vector3.BACK, false)
-					head_t = camera.global_position
-				if not tunnel_hls_hatch_open and head_t.z < 3.88:
-					var v_in := velocity
-					origin.position.z += (3.88 - head_t.z) + pad
-					if is_anchored: velocity = Vector3.ZERO
-					elif v_in.z < 0.0: _bounce_velocity(Vector3.BACK, false)
-					head_t = camera.global_position
-				if head_t.z > 7.55:
-					var v_in := velocity
-					origin.position.z -= (head_t.z - 7.55) + pad
-					if is_anchored: velocity = Vector3.ZERO
-					elif v_in.z > 0.0: _bounce_velocity(Vector3.FORWARD, false)
-					head_t = camera.global_position
-				# Radial containment around tunnel axis (x=0, y=1.95)
-				var max_tr := 0.80 if head_t.z >= 5.65 else 0.23
-				var off := Vector2(head_t.x, head_t.y - 1.95)
-				var tr := off.length()
-				if tr > max_tr:
-					var n2 := off / tr
-					var push_t := (tr - max_tr) + pad
-					var inward := Vector3(-n2.x, -n2.y, 0.0)
-					var v_in := velocity
-					origin.position += inward * push_t
-					if is_anchored: velocity = Vector3.ZERO
-					elif v_in.dot(inward) < 0.0: _bounce_velocity(inward, false)
+				var ht := camera.global_position
+				if ht.y >= 6.40:
+					# Orion interior volume: keep inside capsule and enforce forward hatch at y = 6.40
+					if not tunnel_orion_hatch_open and ht.y < 6.66:
+						var v_in := velocity
+						origin.position.y += (6.66 - ht.y) + pad
+						if is_anchored: velocity = Vector3.ZERO
+						elif v_in.y < 0.0: _bounce_velocity(Vector3.UP, false)
+						ht = camera.global_position
+					elif tunnel_orion_hatch_open and ht.y < 6.45:
+						var off_h := Vector2(ht.x, ht.z)
+						if off_h.length() > 0.24:
+							var nh := off_h.normalized()
+							origin.position += Vector3((nh.x * 0.24 - ht.x), 0.0, (nh.y * 0.24 - ht.z))
+							ht = camera.global_position
+					if ht.y > 9.35:
+						var v_in := velocity
+						origin.position.y -= (ht.y - 9.35) + pad
+						if is_anchored: velocity = Vector3.ZERO
+						elif v_in.y > 0.0: _bounce_velocity(Vector3.DOWN, false)
+						ht = camera.global_position
+					var off_c := Vector2(ht.x, ht.z - 0.15)
+					if off_c.length() > 1.25:
+						var nc := off_c.normalized()
+						var push_c := (off_c.length() - 1.25) + pad
+						var inward_c := Vector3(-nc.x, 0.0, -nc.y)
+						var v_in := velocity
+						origin.position += inward_c * push_c
+						if is_anchored: velocity = Vector3.ZERO
+						elif v_in.dot(inward_c) < 0.0: _bounce_velocity(inward_c, false)
+				else:
+					# Cylindrical NDS tunnel (4.20 <= y < 6.40): enforce both hatches + 0.44m cylinder radius
+					if not tunnel_orion_hatch_open and ht.y > 6.18:
+						var v_in := velocity
+						origin.position.y -= (ht.y - 6.18) + pad
+						if is_anchored: velocity = Vector3.ZERO
+						elif v_in.y > 0.0: _bounce_velocity(Vector3.DOWN, false)
+						ht = camera.global_position
+					if not tunnel_hls_hatch_open and ht.y < 4.42:
+						var v_in := velocity
+						origin.position.y += (4.42 - ht.y) + pad
+						if is_anchored: velocity = Vector3.ZERO
+						elif v_in.y < 0.0: _bounce_velocity(Vector3.UP, false)
+						ht = camera.global_position
+					var off_t := Vector2(ht.x, ht.z)
+					if off_t.length() > 0.24:
+						var nt := off_t.normalized()
+						var push_t := (off_t.length() - 0.24) + pad
+						var inward_t := Vector3(-nt.x, 0.0, -nt.y)
+						var v_in := velocity
+						origin.position += inward_t * push_t
+						if is_anchored: velocity = Vector3.ZERO
+						elif v_in.dot(inward_t) < 0.0: _bounce_velocity(inward_t, false)
+			return
+		# Inside HLS cabin (y < 4.20): enforce closed ceiling hatch if player floats up toward (0, 4.20, 0)
+		if not tunnel_hls_hatch_open and h0.y > max_y and Vector2(h0.x, h0.z).length() < 0.55:
+			var v_in := velocity
+			origin.position.y -= (h0.y - max_y) + pad
+			if is_anchored: velocity = Vector3.ZERO
+			elif v_in.y > 0.0: _bounce_velocity(Vector3.DOWN, false)
+			return
+		elif tunnel_hls_hatch_open and Vector2(h0.x, h0.z).length() < 0.36 and h0.y > max_y:
+			# Allow smooth upward entry from cabin into open ceiling hatch!
 			return
 
 	for _pass in range(2):

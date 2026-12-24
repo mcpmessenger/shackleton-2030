@@ -9,12 +9,12 @@
       "id": "AST-0001",
       "type": "model",
       "name": "hls_cabin_hull_shell",
-      "work_order": "WO-W1-0001",
+      "work_order": "WO-W2-WAVE24",
       "generator": "antigravity-placeholder",
       "prompt_or_source": "procedural BoxMesh/CylinderMesh 24-segment cabin hull (7.8m dia x 4.2m H), white aerospace finish, 1.83m ring seams, no logos",
-      "model_version": "wave1-builder-placeholder",
+      "model_version": "0.2.4-wave2-orion-axial",
       "params_hash": "1ed1e21a25ca6ce0",
-      "output_sha256": "faef96d0c90581fdc5c0f84f735744f4fa51d06dcff8670fa5d8c882944a5517",
+      "output_sha256": "e5c4f25e35ffd961b2d6630275413a050a4d6e8edde3d9e470a76af924051f8e",
       "style_ref": "anchors/nasa-hls-on-surface.jpg (reference-only; see ANCHORS.md)",
       "file": "game/scripts/cabin_builder.gd",
       "format": "gdscript",
@@ -26,18 +26,25 @@
       "license": "original",
       "cost_usd": 0.0,
       "seconds": 0,
-      "gate_records": []
+      "gate_records": [
+        {
+          "gate": "W2-WAVE24",
+          "result": "partial",
+          "evidence": "Wave 2.4 emulator evidence: evidence/wave24-beat4-logcat.txt, evidence/wave24-two-way-traverse-logcat.txt, evidence/wave24-cabin-fps-logcat.txt; summary: WAVE24-REPORT.md. No separate work-order or PRD file was present in pipeline/ or the repository root. Interpreted the latest Wave 2.4 source/evidence set as WO-W2-WAVE24; scope is the real Orion capsule flight, overhead Orion-to-HLS tunnel, and axial cabin hatch integration.",
+          "ts": "2026-12-24T06:30:00Z"
+        }
+      ]
     },
     {
       "id": "AST-0002",
       "type": "model",
       "name": "hls_cabin_window_bay",
-      "work_order": "WO-W1-0002",
+      "work_order": "WO-W2-WAVE24",
       "generator": "antigravity-placeholder",
       "prompt_or_source": "procedural 3-bay panoramic forward observation window (-45..+45 deg, y=1.15..2.85m), beveled pressure frames, clear glazing",
-      "model_version": "wave1-builder-placeholder",
+      "model_version": "0.2.4-wave2-orion-axial",
       "params_hash": "249c55d6fb59f13c",
-      "output_sha256": "faef96d0c90581fdc5c0f84f735744f4fa51d06dcff8670fa5d8c882944a5517",
+      "output_sha256": "e5c4f25e35ffd961b2d6630275413a050a4d6e8edde3d9e470a76af924051f8e",
       "style_ref": "anchors/nasa-hls-on-surface.jpg (reference-only; see ANCHORS.md)",
       "file": "game/scripts/cabin_builder.gd",
       "format": "gdscript",
@@ -49,18 +56,25 @@
       "license": "original",
       "cost_usd": 0.0,
       "seconds": 0,
-      "gate_records": []
+      "gate_records": [
+        {
+          "gate": "W2-WAVE24",
+          "result": "partial",
+          "evidence": "Wave 2.4 emulator evidence: evidence/wave24-beat4-logcat.txt, evidence/wave24-two-way-traverse-logcat.txt, evidence/wave24-cabin-fps-logcat.txt; summary: WAVE24-REPORT.md. No separate work-order or PRD file was present in pipeline/ or the repository root. Interpreted the latest Wave 2.4 source/evidence set as WO-W2-WAVE24; scope is the real Orion capsule flight, overhead Orion-to-HLS tunnel, and axial cabin hatch integration.",
+          "ts": "2026-12-24T06:30:00Z"
+        }
+      ]
     },
     {
       "id": "AST-0003",
       "type": "model",
       "name": "hls_cabin_handrails",
-      "work_order": "WO-W1-0003",
+      "work_order": "WO-W2-WAVE24",
       "generator": "antigravity-placeholder",
       "prompt_or_source": "procedural anodized handrail network (hatch, corridor stanchions, window sill/brow, side bulkheads, overhead spines) with muted-blue end collars",
-      "model_version": "wave1-builder-placeholder",
+      "model_version": "0.2.4-wave2-orion-axial",
       "params_hash": "8bceca06ded37f61",
-      "output_sha256": "faef96d0c90581fdc5c0f84f735744f4fa51d06dcff8670fa5d8c882944a5517",
+      "output_sha256": "e5c4f25e35ffd961b2d6630275413a050a4d6e8edde3d9e470a76af924051f8e",
       "style_ref": "anchors/nasa-hls-on-surface.jpg (reference-only; see ANCHORS.md)",
       "file": "game/scripts/cabin_builder.gd",
       "format": "gdscript",
@@ -72,18 +86,25 @@
       "license": "original",
       "cost_usd": 0.0,
       "seconds": 0,
-      "gate_records": []
+      "gate_records": [
+        {
+          "gate": "W2-WAVE24",
+          "result": "partial",
+          "evidence": "Wave 2.4 emulator evidence: evidence/wave24-beat4-logcat.txt, evidence/wave24-two-way-traverse-logcat.txt, evidence/wave24-cabin-fps-logcat.txt; summary: WAVE24-REPORT.md. No separate work-order or PRD file was present in pipeline/ or the repository root. Interpreted the latest Wave 2.4 source/evidence set as WO-W2-WAVE24; scope is the real Orion capsule flight, overhead Orion-to-HLS tunnel, and axial cabin hatch integration.",
+          "ts": "2026-12-24T06:30:00Z"
+        }
+      ]
     },
     {
       "id": "AST-0004",
       "type": "model",
       "name": "hls_cabin_stowage_lockers",
-      "work_order": "WO-W1-0004",
+      "work_order": "WO-W2-WAVE24",
       "generator": "antigravity-placeholder",
       "prompt_or_source": "procedural modular stowage locker banks (3x2 port & starboard) with recessed doors, metallic latches, elastic cord cues, zero markings",
-      "model_version": "wave1-builder-placeholder",
+      "model_version": "0.2.4-wave2-orion-axial",
       "params_hash": "afa6c55a5286cc71",
-      "output_sha256": "faef96d0c90581fdc5c0f84f735744f4fa51d06dcff8670fa5d8c882944a5517",
+      "output_sha256": "e5c4f25e35ffd961b2d6630275413a050a4d6e8edde3d9e470a76af924051f8e",
       "style_ref": "anchors/nasa-hls-on-surface.jpg (reference-only; see ANCHORS.md)",
       "file": "game/scripts/cabin_builder.gd",
       "format": "gdscript",
@@ -95,18 +116,25 @@
       "license": "original",
       "cost_usd": 0.0,
       "seconds": 0,
-      "gate_records": []
+      "gate_records": [
+        {
+          "gate": "W2-WAVE24",
+          "result": "partial",
+          "evidence": "Wave 2.4 emulator evidence: evidence/wave24-beat4-logcat.txt, evidence/wave24-two-way-traverse-logcat.txt, evidence/wave24-cabin-fps-logcat.txt; summary: WAVE24-REPORT.md. No separate work-order or PRD file was present in pipeline/ or the repository root. Interpreted the latest Wave 2.4 source/evidence set as WO-W2-WAVE24; scope is the real Orion capsule flight, overhead Orion-to-HLS tunnel, and axial cabin hatch integration.",
+          "ts": "2026-12-24T06:30:00Z"
+        }
+      ]
     },
     {
       "id": "AST-0005",
       "type": "model",
       "name": "hls_cabin_crew_seats",
-      "work_order": "WO-W1-0005",
+      "work_order": "WO-W2-WAVE24",
       "generator": "antigravity-placeholder",
       "prompt_or_source": "procedural dual crew seats (white contoured shell, charcoal cushions, pedestals, side restraints, footrests)",
-      "model_version": "wave1-builder-placeholder",
+      "model_version": "0.2.4-wave2-orion-axial",
       "params_hash": "16f80e2a2d313ae1",
-      "output_sha256": "faef96d0c90581fdc5c0f84f735744f4fa51d06dcff8670fa5d8c882944a5517",
+      "output_sha256": "e5c4f25e35ffd961b2d6630275413a050a4d6e8edde3d9e470a76af924051f8e",
       "style_ref": "anchors/nasa-hls-on-surface.jpg (reference-only; see ANCHORS.md)",
       "file": "game/scripts/cabin_builder.gd",
       "format": "gdscript",
@@ -118,18 +146,25 @@
       "license": "original",
       "cost_usd": 0.0,
       "seconds": 0,
-      "gate_records": []
+      "gate_records": [
+        {
+          "gate": "W2-WAVE24",
+          "result": "partial",
+          "evidence": "Wave 2.4 emulator evidence: evidence/wave24-beat4-logcat.txt, evidence/wave24-two-way-traverse-logcat.txt, evidence/wave24-cabin-fps-logcat.txt; summary: WAVE24-REPORT.md. No separate work-order or PRD file was present in pipeline/ or the repository root. Interpreted the latest Wave 2.4 source/evidence set as WO-W2-WAVE24; scope is the real Orion capsule flight, overhead Orion-to-HLS tunnel, and axial cabin hatch integration.",
+          "ts": "2026-12-24T06:30:00Z"
+        }
+      ]
     },
     {
       "id": "AST-0006",
       "type": "model",
       "name": "hls_orion_docking_hatch",
-      "work_order": "WO-W1-0006",
+      "work_order": "WO-W2-WAVE24",
       "generator": "antigravity-placeholder",
       "prompt_or_source": "procedural aft Orion docking tunnel bulkhead & circular pressure hatch with 12 androgynous capture lugs and muted-blue seal ring",
-      "model_version": "wave1-builder-placeholder",
+      "model_version": "0.2.4-wave2-orion-axial",
       "params_hash": "db0329cf897cf2ef",
-      "output_sha256": "faef96d0c90581fdc5c0f84f735744f4fa51d06dcff8670fa5d8c882944a5517",
+      "output_sha256": "e5c4f25e35ffd961b2d6630275413a050a4d6e8edde3d9e470a76af924051f8e",
       "style_ref": "anchors/nasa-hls-on-surface.jpg (reference-only; see ANCHORS.md)",
       "file": "game/scripts/cabin_builder.gd",
       "format": "gdscript",
@@ -141,7 +176,14 @@
       "license": "original",
       "cost_usd": 0.0,
       "seconds": 0,
-      "gate_records": []
+      "gate_records": [
+        {
+          "gate": "W2-WAVE24",
+          "result": "partial",
+          "evidence": "Wave 2.4 emulator evidence: evidence/wave24-beat4-logcat.txt, evidence/wave24-two-way-traverse-logcat.txt, evidence/wave24-cabin-fps-logcat.txt; summary: WAVE24-REPORT.md. No separate work-order or PRD file was present in pipeline/ or the repository root. Interpreted the latest Wave 2.4 source/evidence set as WO-W2-WAVE24; scope is the real Orion capsule flight, overhead Orion-to-HLS tunnel, and axial cabin hatch integration.",
+          "ts": "2026-12-24T06:30:00Z"
+        }
+      ]
     },
     {
       "id": "AST-0007",
@@ -611,12 +653,12 @@
       "id": "AST-0024",
       "type": "scene",
       "name": "wave2_beat4_orion_ride",
-      "work_order": "WO-W2-0008",
+      "work_order": "WO-W2-WAVE24",
       "generator": "antigravity-procedural",
       "prompt_or_source": "Beat 4 Orion ride: SLS launch -> SRB sep 02:12 -> MECO -> HLS reveal in window -> docking",
-      "model_version": "wave2-0.2.0",
+      "model_version": "0.2.4-wave2-orion-axial",
       "params_hash": "be792318966d3611",
-      "output_sha256": "8bd79f67f94d50b0974f62a57efcad9e458c8903c84d0fbedf110fff7928c231",
+      "output_sha256": "410242191a7126607cb626eb847632f6caf3f5d6332462b7e47b24eae8a76bd1",
       "style_ref": "anchors/nasa-hls-on-surface.jpg (reference-only; see ANCHORS.md)",
       "file": "game/scripts/beat4_orion.gd",
       "format": "gdscript",
@@ -634,6 +676,12 @@
           "result": "integrated",
           "evidence": "SHA-256 recorded at build time (2026-12-23T23:09:09Z)",
           "ts": "2026-12-23T23:09:09Z"
+        },
+        {
+          "gate": "W2-WAVE24",
+          "result": "partial",
+          "evidence": "Wave 2.4 emulator evidence: evidence/wave24-beat4-logcat.txt, evidence/wave24-two-way-traverse-logcat.txt, evidence/wave24-cabin-fps-logcat.txt; summary: WAVE24-REPORT.md. No separate work-order or PRD file was present in pipeline/ or the repository root. Interpreted the latest Wave 2.4 source/evidence set as WO-W2-WAVE24; scope is the real Orion capsule flight, overhead Orion-to-HLS tunnel, and axial cabin hatch integration.",
+          "ts": "2026-12-24T06:30:00Z"
         }
       ]
     },
@@ -1347,12 +1395,12 @@
       "id": "AST-0049",
       "type": "script",
       "name": "OrionNdsTunnel",
-      "work_order": "WO-W2-UIBATCH",
+      "work_order": "WO-W2-WAVE24",
       "generator": "antigravity-gdscript",
       "prompt_or_source": "Physical Orion interior to NDS docking tunnel traverse",
-      "model_version": "0.2.2-wave2-uibatch",
+      "model_version": "0.2.4-wave2-orion-axial",
       "params_hash": "",
-      "output_sha256": "122b5090ce83dcc7ebeb3dbcd137b109b1a5d18cd6d7fae0e0c418e93a8e2c60",
+      "output_sha256": "2e30950392be538d24bc62759169732448ff90875a7c5be51c247ef801579733",
       "style_ref": "SpaceX UI + NASA NDS",
       "file": "game/scripts/orion_nds_tunnel.gd",
       "format": "gdscript",
@@ -1364,7 +1412,110 @@
       "license": "project-internal",
       "cost_usd": 0.0,
       "seconds": 0.0,
-      "gate_records": []
+      "gate_records": [
+        {
+          "gate": "W2-WAVE24",
+          "result": "partial",
+          "evidence": "Wave 2.4 emulator evidence: evidence/wave24-beat4-logcat.txt, evidence/wave24-two-way-traverse-logcat.txt, evidence/wave24-cabin-fps-logcat.txt; summary: WAVE24-REPORT.md. No separate work-order or PRD file was present in pipeline/ or the repository root. Interpreted the latest Wave 2.4 source/evidence set as WO-W2-WAVE24; scope is the real Orion capsule flight, overhead Orion-to-HLS tunnel, and axial cabin hatch integration.",
+          "ts": "2026-12-24T06:30:00Z"
+        }
+      ]
+    },
+    {
+      "id": "AST-0050",
+      "type": "script",
+      "name": "null_safe_handrail_hover",
+      "work_order": "WO-W2-WAVE24",
+      "generator": "project-gdscript",
+      "prompt_or_source": "Skips missing rail meshes during hover material updates.",
+      "model_version": "0.2.4-wave2-orion-axial",
+      "params_hash": "",
+      "output_sha256": "0534fd550608a80e2be5150b4942a5a97dedb91761d16c841bb19505cbf4cecf",
+      "style_ref": "Wave 2 Orion / axial transfer experience",
+      "file": "game/scripts/handrail_registry.gd",
+      "format": "gdscript",
+      "status": "integrated",
+      "used_in": [
+        "game/main.tscn"
+      ],
+      "source_kind": "procedural-gdscript",
+      "license": "project-internal",
+      "cost_usd": 0.0,
+      "seconds": 0.0,
+      "gate_records": [
+        {
+          "gate": "W2-WAVE24",
+          "result": "partial",
+          "evidence": "Wave 2.4 emulator evidence: evidence/wave24-beat4-logcat.txt, evidence/wave24-two-way-traverse-logcat.txt, evidence/wave24-cabin-fps-logcat.txt; summary: WAVE24-REPORT.md. No separate work-order or PRD file was present in pipeline/ or the repository root. Interpreted the latest Wave 2.4 source/evidence set as WO-W2-WAVE24; scope is the real Orion capsule flight, overhead Orion-to-HLS tunnel, and axial cabin hatch integration.",
+          "ts": "2026-12-24T06:30:00Z"
+        }
+      ]
+    },
+    {
+      "id": "AST-0051",
+      "type": "script",
+      "name": "wave24_capsule_handoff_routing",
+      "work_order": "WO-W2-WAVE24",
+      "generator": "project-gdscript",
+      "prompt_or_source": "Routes Orion control probes and initializes the overhead capsule/tunnel handoff.",
+      "model_version": "0.2.4-wave2-orion-axial",
+      "params_hash": "",
+      "output_sha256": "a1301d42d46802d1eadeb8e963b8a64d0ffc826e19d12224f571cab35bcc67ad",
+      "style_ref": "Wave 2 Orion / axial transfer experience",
+      "file": "game/scripts/main.gd",
+      "format": "gdscript",
+      "status": "integrated",
+      "used_in": [
+        "game/main.tscn"
+      ],
+      "source_kind": "procedural-gdscript",
+      "license": "project-internal",
+      "cost_usd": 0.0,
+      "seconds": 0.0,
+      "gate_records": [
+        {
+          "gate": "W2-WAVE24",
+          "result": "partial",
+          "evidence": "Wave 2.4 emulator evidence: evidence/wave24-beat4-logcat.txt, evidence/wave24-two-way-traverse-logcat.txt, evidence/wave24-cabin-fps-logcat.txt; summary: WAVE24-REPORT.md. No separate work-order or PRD file was present in pipeline/ or the repository root. Interpreted the latest Wave 2.4 source/evidence set as WO-W2-WAVE24; scope is the real Orion capsule flight, overhead Orion-to-HLS tunnel, and axial cabin hatch integration.",
+          "ts": "2026-12-24T06:30:00Z"
+        },
+        {
+          "gate": "W2-WAVE24-XR-HANDOFF-FIX",
+          "result": "implemented-unverified",
+          "evidence": "Changed cabin entry to retain the hidden menu XR camera until ZeroGRig installs its XRCamera3D, then detach the menu rig. A fresh Godot/Android runtime check was unavailable because godot and adb are not on PATH. See WAVE24-REPORT.md.",
+          "ts": "2026-12-24T06:30:00Z"
+        }
+      ]
+    },
+    {
+      "id": "AST-0052",
+      "type": "script",
+      "name": "capsule_tunnel_zero_g_rig",
+      "work_order": "WO-W2-WAVE24",
+      "generator": "project-gdscript",
+      "prompt_or_source": "Adds capsule control interaction and axial tunnel movement constraints.",
+      "model_version": "0.2.4-wave2-orion-axial",
+      "params_hash": "",
+      "output_sha256": "2ade54d230a626a86eb59e0379a1ec2f71730dca514f27f64f8a9352aa495188",
+      "style_ref": "Wave 2 Orion / axial transfer experience",
+      "file": "game/scripts/zero_g_rig.gd",
+      "format": "gdscript",
+      "status": "integrated",
+      "used_in": [
+        "game/main.tscn"
+      ],
+      "source_kind": "procedural-gdscript",
+      "license": "project-internal",
+      "cost_usd": 0.0,
+      "seconds": 0.0,
+      "gate_records": [
+        {
+          "gate": "W2-WAVE24",
+          "result": "partial",
+          "evidence": "Wave 2.4 emulator evidence: evidence/wave24-beat4-logcat.txt, evidence/wave24-two-way-traverse-logcat.txt, evidence/wave24-cabin-fps-logcat.txt; summary: WAVE24-REPORT.md. No separate work-order or PRD file was present in pipeline/ or the repository root. Interpreted the latest Wave 2.4 source/evidence set as WO-W2-WAVE24; scope is the real Orion capsule flight, overhead Orion-to-HLS tunnel, and axial cabin hatch integration.",
+          "ts": "2026-12-24T06:30:00Z"
+        }
+      ]
     }
   ]
 }

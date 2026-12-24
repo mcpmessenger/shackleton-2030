@@ -152,6 +152,8 @@ func set_hovered_rails(ids: Array[String]) -> void:
 	_hovered_ids = next_set
 	for r in _rails:
 		var mi: MeshInstance3D = r["mesh"]
+		if mi == null:
+			continue
 		if next_set.has(r["id"]):
 			mi.material_override = r["hover_mat"]
 		else:

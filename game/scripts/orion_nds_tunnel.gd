@@ -1,160 +1,156 @@
-# Physical Orion Interior -> NDS Docking Tunnel -> HLS Aft Hatch continuous traverse.
-# Mates directly onto CabinBuilder/OrionDockingHatch at (0.0, 1.95, 3.68) with zero fades or teleports.
-# - Orion interior: z = 5.65..7.70 (forward hatch at z = 5.65)
-# - NDS docking tunnel (~0.88 m ID): z = 3.74..5.65 (androgynous ring, 3 guide petals, capture-latch ring, 2 handrails)
-# - HLS aft hatch: existing CabinBuilder/OrionDockingHatch at z = 3.68 (door leaf swung open on unlatch)
+# Axial Overhead Orion Capsule -> Cylindrical NDS Docking Tunnel -> HLS Ceiling Hatch.
+# Mates capsule-local (x=0, y=1.50, z=-2.30) to world (0.0, 6.10, 0.0) and the HLS cabin
+# ceiling hatch at (0.0, 4.20, 0.0). True round cross-section, repeatable two-way traverse.
 class_name OrionNdsTunnel
 extends Node3D
 
 signal arrived_in_cabin()
 
-const AXIS_Y := 1.95
-const HLS_HATCH_Z := 3.68
-const ORION_HATCH_Z := 5.65
-const MATING_PLANE_Z := 4.70
-const ORION_AFT_Z := 7.70
+const AXIS_X := 0.0
+const AXIS_Z := 0.0
+const HLS_HATCH_Y := 4.20
+const MATING_PLANE_Y := 5.15
+const TUNNEL_TOP_Y := 6.10      # capsule-local z = -2.30
+const ORION_HATCH_Y := 6.40     # capsule-local z = -2.00
+const CAPSULE_POS := Vector3(0.0, 8.40, 1.50)
 
+var capsule: Node3D
 var capture_confirmed := true
 var orion_hatch_open := false
 var hls_hatch_open := false
-var traversed := false
+var first_cabin_arrival := false
+var current_zone := "orion"
 
-var _orion_door: Node3D
-var _hls_door_nodes: Array[Node3D] = []
-var _hls_door_orig_pos: Array[Vector3] = []
+var _hls_door: Node3D
 var _rig: ZeroGRig
 var _cabin: CabinBuilder
 var _panel: BeatPanel
-var _tunnel_entered_logged := false
-var _hls_opened_logged := false
 
 
-func build(rig: ZeroGRig, cabin: CabinBuilder, registry: HandrailRegistry) -> void:
+func build(rig: ZeroGRig, cabin: CabinBuilder, registry: HandrailRegistry, p_capsule: Node3D = null) -> void:
 	name = "OrionNdsTunnel"
 	_rig = rig
 	_cabin = cabin
 
+	if p_capsule != null:
+		capsule = p_capsule
+	else:
+		var cap_scene := preload("res://orion_capsule/orion_capsule.tscn")
+		capsule = cap_scene.instantiate() as Node3D
+		add_child(capsule)
+	capsule.position = CAPSULE_POS
+	capsule.rotation_degrees = Vector3(-90.0, 0.0, 0.0)
+	capsule.set("build_wall_collision", false)
+	if capsule.has_method("set_flight_state"):
+		capsule.call("set_flight_state", "docked")
+	if capsule.has_method("set_dock_telemetry"):
+		capsule.call("set_dock_telemetry", 0.0, 0.0, 0.0, 0.0, 0.0)
+
+	# Keep Orion's forward hatch signal synchronized with tunnel gating
+	if capsule.has_signal("hatch_forward_opened"):
+		capsule.connect("hatch_forward_opened", func():
+			orion_hatch_open = true
+			if _rig: _rig.set_axial_tunnel_state(true, orion_hatch_open, hls_hatch_open)
+			_refresh_panel()
+		)
+	if capsule.has_signal("hatch_forward_closed"):
+		capsule.connect("hatch_forward_closed", func():
+			orion_hatch_open = false
+			if _rig: _rig.set_axial_tunnel_state(true, orion_hatch_open, hls_hatch_open)
+			_refresh_panel()
+		)
+	if capsule.has_signal("button_pressed"):
+		capsule.connect("button_pressed", func(bid: String):
+			if bid == "hatch_fwd":
+				var target_open := bool(capsule.call("is_forward_hatch_open"))
+				if not target_open and _rig and absf(_rig.get_head_position().y - ORION_HATCH_Y) < 0.42:
+					print("[TRANSFER] HATCH_BLOCKED target=orion reason=player_in_hatchway")
+					capsule.call("set_forward_hatch", true)
+					return
+				orion_hatch_open = target_open
+				if _rig: _rig.set_axial_tunnel_state(true, orion_hatch_open, hls_hatch_open)
+				print("[TRANSFER] ORION_HATCH state=%s dir=%s" % ["OPEN" if orion_hatch_open else "CLOSED", current_zone])
+				_refresh_panel()
+		)
+
 	var mat_white := _make_mat(Color(0.86, 0.89, 0.93), 0.52, 0.12)
-	var mat_orion := _make_mat(Color(0.22, 0.25, 0.30), 0.68, 0.18)
 	var mat_dark := _make_mat(Color(0.10, 0.13, 0.17), 0.48, 0.45)
 	var mat_metal := _make_mat(Color(0.56, 0.60, 0.66), 0.34, 0.78)
 	var mat_accent := _make_mat(Color(0.306, 0.537, 0.769), 0.36, 0.28)
 
-	# 1. Orion forward interior shell (z = 5.65..7.70)
-	var orion_cyl := _add_cyl(self, 1.18, 1.18, 2.08, Vector3(0.0, AXIS_Y, 6.69), mat_orion, 24, Vector3(90.0, 0.0, 0.0), true)
-	orion_cyl.name = "OrionInteriorHull"
-	# Aft Orion bulkhead behind spawn
-	_add_cyl(self, 1.20, 1.20, 0.14, Vector3(0.0, AXIS_Y, ORION_AFT_Z), mat_dark, 24, Vector3(90.0, 0.0, 0.0))
-	# Forward Orion bulkhead framing the 0.88 m tunnel opening
-	_add_box(self, Vector3(2.40, 0.74, 0.14), Vector3(0.0, AXIS_Y + 0.82, ORION_HATCH_Z), mat_orion)
-	_add_box(self, Vector3(2.40, 0.74, 0.14), Vector3(0.0, AXIS_Y - 0.82, ORION_HATCH_Z), mat_orion)
-	_add_box(self, Vector3(0.74, 0.92, 0.14), Vector3(-0.82, AXIS_Y, ORION_HATCH_Z), mat_orion)
-	_add_box(self, Vector3(0.74, 0.92, 0.14), Vector3(0.82, AXIS_Y, ORION_HATCH_Z), mat_orion)
+	# True cylindrical NDS docking tunnel (0.88 m ID, y = 4.20..6.10)
+	var tunnel_len := TUNNEL_TOP_Y - HLS_HATCH_Y
+	var tunnel_mid_y := (TUNNEL_TOP_Y + HLS_HATCH_Y) * 0.5
+	var t_shell := _add_cyl(self, 0.45, 0.45, tunnel_len, Vector3(0.0, tunnel_mid_y, 0.0), mat_white, 32, Vector3.ZERO, true)
+	t_shell.name = "NdsTunnelCylinder"
 
-	var o_light := OmniLight3D.new()
-	o_light.position = Vector3(0.0, AXIS_Y + 0.75, 6.70)
-	o_light.light_color = Color(0.84, 0.90, 1.0)
-	o_light.light_energy = 1.35
-	o_light.omni_range = 4.5
-	o_light.shadow_enabled = false
-	add_child(o_light)
+	# Outer white collar sleeve so exterior view also looks clean and cylindrical
+	var t_outer := _add_cyl(self, 0.50, 0.50, tunnel_len, Vector3(0.0, tunnel_mid_y, 0.0), mat_white, 28, Vector3.ZERO, false)
+	t_outer.name = "NdsTunnelOuterSleeve"
 
-	# Orion forward hatch door (pivots open around left hinge)
-	_orion_door = Node3D.new()
-	_orion_door.name = "OrionForwardHatchDoor"
-	_orion_door.position = Vector3(-0.46, AXIS_Y, ORION_HATCH_Z + 0.08)
-	add_child(_orion_door)
-	_add_cyl(_orion_door, 0.44, 0.44, 0.06, Vector3(0.46, 0.0, 0.0), mat_metal, 24, Vector3(90.0, 0.0, 0.0))
-	_add_box(_orion_door, Vector3(0.32, 0.04, 0.08), Vector3(0.46, -0.10, 0.04), mat_accent)
-
-	# 2. NDS-pattern Docking Tunnel (~0.88 m ID, z = 3.74..5.65)
-	var tunnel_len := ORION_HATCH_Z - HLS_HATCH_Z
-	var tunnel_mid_z := (ORION_HATCH_Z + HLS_HATCH_Z) * 0.5
-	var t_shell := _add_cyl(self, 0.45, 0.45, tunnel_len, Vector3(0.0, AXIS_Y, tunnel_mid_z), mat_white, 24, Vector3(90.0, 0.0, 0.0), true)
-	t_shell.name = "NdsTunnelTube"
-
-	# Androgynous mating ring + capture-latch ring at MATING_PLANE_Z
+	# Androgynous mating ring + capture-latch indicator ring at MATING_PLANE_Y
 	var ring := MeshInstance3D.new()
 	var tm := TorusMesh.new()
 	tm.inner_radius = 0.41
 	tm.outer_radius = 0.47
 	ring.mesh = tm
-	ring.rotation_degrees = Vector3(90.0, 0.0, 0.0)
-	ring.position = Vector3(0.0, AXIS_Y, MATING_PLANE_Z)
+	ring.position = Vector3(0.0, MATING_PLANE_Y, 0.0)
 	ring.material_override = mat_dark
 	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(ring)
 
-	# Capture-latch indicator ring (muted blue)
 	var latch_ring := MeshInstance3D.new()
 	var ltm := TorusMesh.new()
 	ltm.inner_radius = 0.435
 	ltm.outer_radius = 0.455
 	latch_ring.mesh = ltm
-	latch_ring.rotation_degrees = Vector3(90.0, 0.0, 0.0)
-	latch_ring.position = Vector3(0.0, AXIS_Y, MATING_PLANE_Z - 0.08)
+	latch_ring.position = Vector3(0.0, MATING_PLANE_Y - 0.08, 0.0)
 	latch_ring.material_override = mat_accent
 	latch_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(latch_ring)
 
-	# 3 NDS guide petals (120 deg apart) protruding subtly along the mating collar
+	# 3 cylindrical-aligned NDS guide petals (120 deg apart)
 	for i in range(3):
 		var a := float(i) * TAU / 3.0 + PI * 0.5
-		var petal := _add_box(self, Vector3(0.18, 0.04, 0.24), Vector3(cos(a) * 0.41, AXIS_Y + sin(a) * 0.41, MATING_PLANE_Z), mat_metal, Vector3(0.0, 0.0, rad_to_deg(a) + 90.0))
+		var petal := _add_box(self, Vector3(0.16, 0.22, 0.04), Vector3(cos(a) * 0.41, MATING_PLANE_Y, sin(a) * 0.41), mat_metal, Vector3(0.0, -rad_to_deg(a) + 90.0, 0.0))
 		petal.name = "NdsGuidePetal_%d" % i
 
-	# Tunnel interior light
 	var t_light := OmniLight3D.new()
-	t_light.position = Vector3(0.0, AXIS_Y + 0.30, MATING_PLANE_Z)
+	t_light.position = Vector3(0.0, MATING_PLANE_Y, 0.0)
 	t_light.light_color = Color(0.86, 0.92, 1.0)
-	t_light.light_energy = 0.95
+	t_light.light_energy = 1.05
 	t_light.omni_range = 3.2
 	t_light.shadow_enabled = false
 	add_child(t_light)
 
-	# Register 2 visible handrails inside the NDS tunnel + 2 in Orion interior so player can grab & brake
+	# Register 2 vertical handrails inside the NDS tunnel + capsule's 5 grabbable handrails
 	if registry:
 		var r_base := _make_mat(Color(0.32, 0.50, 0.72), 0.35, 0.55)
 		var r_hov := _make_mat(Color(0.45, 0.74, 1.0), 0.28, 0.45)
 		r_hov.emission_enabled = true
 		r_hov.emission = Color(0.30, 0.56, 0.85)
 		r_hov.emission_energy_multiplier = 0.85
-		_add_tunnel_rail(registry, "tunnel_rail_port", "Tunnel Port Rail", Vector3(-0.36, AXIS_Y, 3.90), Vector3(-0.36, AXIS_Y, 5.50), r_base, r_hov)
-		_add_tunnel_rail(registry, "tunnel_rail_stbd", "Tunnel Stbd Rail", Vector3(0.36, AXIS_Y, 3.90), Vector3(0.36, AXIS_Y, 5.50), r_base, r_hov)
-		_add_tunnel_rail(registry, "orion_hatch_rail_l", "Orion Hatch Left", Vector3(-0.62, AXIS_Y - 0.35, 5.85), Vector3(-0.62, AXIS_Y + 0.35, 5.85), r_base, r_hov)
-		_add_tunnel_rail(registry, "orion_hatch_rail_r", "Orion Hatch Right", Vector3(0.62, AXIS_Y - 0.35, 5.85), Vector3(0.62, AXIS_Y + 0.35, 5.85), r_base, r_hov)
+		_add_tunnel_rail(registry, "tunnel_rail_port", "Tunnel Port Rail", Vector3(-0.36, HLS_HATCH_Y + 0.15, 0.0), Vector3(-0.36, TUNNEL_TOP_Y - 0.15, 0.0), r_base, r_hov)
+		_add_tunnel_rail(registry, "tunnel_rail_stbd", "Tunnel Stbd Rail", Vector3(0.36, HLS_HATCH_Y + 0.15, 0.0), Vector3(0.36, TUNNEL_TOP_Y - 0.15, 0.0), r_base, r_hov)
+		_register_capsule_rails(registry, r_base, r_hov)
 
-	# Locate existing CabinBuilder OrionDockingHatch door leaf meshes (without modifying cabin_builder.gd)
+	# Locate CabinBuilder/OrionDockingHatch/CeilingHatchDoor
 	var hatch_root := _cabin.get_node_or_null("OrionDockingHatch")
 	if hatch_root:
-		for c in hatch_root.get_children():
-			if c is Node3D:
-				var n3 := c as Node3D
-				# Door disc (z=0.06), viewport bezel (z=0.005, 0.003), latch bar (z=-0.02, 0.02)
-				if n3.position.z >= -0.025 and n3.position.y > -0.25 and n3.position.y < 0.25:
-					_hls_door_nodes.append(n3)
-					_hls_door_orig_pos.append(n3.position)
+		_hls_door = hatch_root.get_node_or_null("CeilingHatchDoor") as Node3D
 
-	# Hide the single aft hull wall panel behind OrionDockingHatch so the physical passageway is open
-	var hull_root := _cabin.get_node_or_null("HullShell")
-	if hull_root:
-		for c in hull_root.get_children():
-			if c is MeshInstance3D:
-				var mi := c as MeshInstance3D
-				if mi.position.z > 3.70 and absf(mi.position.x) < 0.80 and mi.position.y > 1.0 and mi.position.y < 3.0:
-					mi.visible = false
-
-	# Small interactive glass hatch-control panel on Orion bulkhead (also reachable via H key)
+	# Cabin-side overhead hatch control panel (mounted near ceiling rim so player can reopen/close for return trip!)
 	_panel = BeatPanel.new()
 	add_child(_panel)
-	_panel.build(640, 260, Vector2(0.56, 0.23), "nasa", "orion_hatch_panel")
-	_panel.position = Vector3(0.68, AXIS_Y + 0.22, ORION_HATCH_Z + 0.08)
-	_panel.rotation_degrees = Vector3(0.0, -24.0, 0.0)
+	_panel.build(640, 260, Vector2(0.72, 0.29), "nasa", "hls_hatch_panel", false)
+	_panel.position = Vector3(0.92, HLS_HATCH_Y - 0.55, 0.72)
+	_panel.look_at(Vector3(0.0, 2.20, 0.0), Vector3.UP)
+	_panel.rotate_object_local(Vector3.UP, PI)
 	_panel.button_pressed.connect(_on_panel_btn)
 	_refresh_panel()
 
-	_rig.set_tunnel_traverse(true, orion_hatch_open, hls_hatch_open)
-	print("[TRANSFER] ORION_INTERIOR_READY capture=%s orion_hatch=%s hls_hatch=%s" % [
+	_rig.set_axial_tunnel_state(true, orion_hatch_open, hls_hatch_open)
+	print("[TRANSFER] ORION_CAPSULE_MATED capture=%s orion_hatch=%s hls_hatch=%s" % [
 		str(capture_confirmed), str(orion_hatch_open), str(hls_hatch_open)
 	])
 
@@ -167,16 +163,16 @@ func _refresh_panel() -> void:
 	if not _panel:
 		return
 	var btns := [
-		{"id": "toggle_orion", "label": "CLOSE ORION HATCH" if orion_hatch_open else "OPEN ORION HATCH (H)", "rect": Rect2(20, 76, 290, 54), "accent": not orion_hatch_open},
-		{"id": "toggle_hls", "label": "HLS HATCH: OPEN" if hls_hatch_open else "OPEN HLS HATCH (H)", "rect": Rect2(330, 76, 290, 54), "accent": orion_hatch_open and not hls_hatch_open},
+		{"id": "toggle_hls", "label": "CLOSE HLS HATCH (H)" if hls_hatch_open else "OPEN HLS HATCH (H)", "rect": Rect2(20, 76, 290, 54), "accent": not hls_hatch_open},
+		{"id": "toggle_orion", "label": "CLOSE ORION HATCH" if orion_hatch_open else "OPEN ORION HATCH", "rect": Rect2(330, 76, 290, 54), "accent": not orion_hatch_open},
 	]
 	_panel.set_content({
 		"dialect": "nasa",
-		"title": "NDS TRANSFER ADAPTER",
-		"subtitle": "ORION FWD HATCH → 0.8M TUNNEL → HLS AFT HATCH",
-		"badge": "CAPTURED",
+		"title": "AXIAL DOCKING HATCH",
+		"subtitle": "ORION FWD HATCH ↔ NDS TUNNEL ↔ HLS CEILING HATCH",
+		"badge": "HARD DOCK",
 		"buttons": btns,
-		"caption": "Open Orion hatch (H), float through NDS tunnel, then open HLS hatch.",
+		"caption": "Two-way mated path. Open hatches (H) to float between Orion and HLS.",
 	})
 
 
@@ -188,15 +184,15 @@ func _on_panel_btn(bid: String) -> void:
 
 
 func set_orion_hatch(open: bool) -> void:
-	if not open and _rig and absf(_rig.get_head_position().z - ORION_HATCH_Z) < 0.45:
+	if not open and _rig and absf(_rig.get_head_position().y - ORION_HATCH_Y) < 0.42:
 		print("[TRANSFER] HATCH_BLOCKED target=orion reason=player_in_hatchway")
 		return
 	orion_hatch_open = open
-	if _orion_door:
-		_orion_door.rotation_degrees = Vector3(0.0, 96.0 if open else 0.0, 0.0)
+	if capsule and capsule.has_method("set_forward_hatch"):
+		capsule.call("set_forward_hatch", open)
 	if _rig:
-		_rig.set_tunnel_traverse(not traversed, orion_hatch_open, hls_hatch_open)
-	print("[TRANSFER] ORION_HATCH state=%s" % ("OPEN" if open else "CLOSED"))
+		_rig.set_axial_tunnel_state(true, orion_hatch_open, hls_hatch_open)
+	print("[TRANSFER] ORION_HATCH state=%s zone=%s" % ["OPEN" if open else "CLOSED", current_zone])
 	_refresh_panel()
 
 
@@ -204,49 +200,67 @@ func set_hls_hatch(open: bool) -> void:
 	if open and not capture_confirmed:
 		print("[TRANSFER] HATCH_BLOCKED target=hls reason=capture_not_confirmed")
 		return
-	if not open and _rig and absf(_rig.get_head_position().z - HLS_HATCH_Z) < 0.45:
+	if not open and _rig and absf(_rig.get_head_position().y - HLS_HATCH_Y) < 0.42:
 		print("[TRANSFER] HATCH_BLOCKED target=hls reason=player_in_hatchway")
 		return
 	hls_hatch_open = open
-	for i in range(_hls_door_nodes.size()):
-		var n := _hls_door_nodes[i]
-		if open:
-			n.position = _hls_door_orig_pos[i] + Vector3(-1.35, 0.0, -0.05)
-			n.visible = false
-		else:
-			n.position = _hls_door_orig_pos[i]
-			n.visible = true
+	if _hls_door:
+		_hls_door.rotation_degrees = Vector3(0.0, 0.0, -95.0 if open else 0.0)
 	if _rig:
-		_rig.set_tunnel_traverse(not traversed, orion_hatch_open, hls_hatch_open)
-	if open and not _hls_opened_logged:
-		_hls_opened_logged = true
-	print("[TRANSFER] HLS_HATCH state=%s" % ("OPEN" if open else "CLOSED"))
+		_rig.set_axial_tunnel_state(true, orion_hatch_open, hls_hatch_open)
+	print("[TRANSFER] HLS_HATCH state=%s zone=%s" % ["OPEN" if open else "CLOSED", current_zone])
 	_refresh_panel()
 
 
 func _input(event: InputEvent) -> void:
-	if traversed:
-		return
 	if event is InputEventKey and (event as InputEventKey).pressed and not (event as InputEventKey).echo:
 		if (event as InputEventKey).keycode == KEY_H:
-			if not orion_hatch_open:
-				set_orion_hatch(true)
-			elif not hls_hatch_open:
-				set_hls_hatch(true)
+			if current_zone == "orion":
+				set_orion_hatch(not orion_hatch_open)
+			elif current_zone == "tunnel":
+				if not hls_hatch_open:
+					set_hls_hatch(true)
+				elif not orion_hatch_open:
+					set_orion_hatch(true)
+			else:
+				set_hls_hatch(not hls_hatch_open)
 
 
 func _process(_delta: float) -> void:
-	if traversed or not _rig:
+	if not _rig:
 		return
-	var hz := _rig.get_head_position().z
-	if not _tunnel_entered_logged and hz < ORION_HATCH_Z - 0.15:
-		_tunnel_entered_logged = true
-		print("[TRANSFER] ENTERED_NDS_TUNNEL z=%.2f" % hz)
-	if hz <= 3.35:
-		traversed = true
-		_rig.set_tunnel_traverse(false, orion_hatch_open, hls_hatch_open)
-		print("[TRANSFER] ARRIVED_IN_CABIN z=%.2f vel=%.2f" % [hz, _rig.velocity.length()])
-		arrived_in_cabin.emit()
+	var hy := _rig.get_head_position().y
+	var next_zone := "orion" if hy >= ORION_HATCH_Y else ("tunnel" if hy > HLS_HATCH_Y else "cabin")
+	if next_zone != current_zone:
+		var prev_zone := current_zone
+		current_zone = next_zone
+		print("[TRANSFER] ZONE_CHANGE from=%s to=%s y=%.2f vel=%.2f" % [prev_zone, current_zone, hy, _rig.velocity.length()])
+		if current_zone == "cabin" and not first_cabin_arrival:
+			first_cabin_arrival = true
+			print("[TRANSFER] ARRIVED_IN_CABIN y=%.2f vel=%.2f" % [hy, _rig.velocity.length()])
+			arrived_in_cabin.emit()
+
+
+func _register_capsule_rails(registry: HandrailRegistry, r_base: StandardMaterial3D, r_hov: StandardMaterial3D) -> void:
+	if capsule == null:
+		return
+	var interior := capsule.get_node_or_null("Interior")
+	if interior == null:
+		return
+	var count := 0
+	for child in interior.get_children():
+		if child is Area3D and child.is_in_group("grabbable"):
+			var area := child as Area3D
+			var half_len := 0.35
+			if area.get_child_count() > 0 and area.get_child(0) is CollisionShape3D:
+				var cs := area.get_child(0) as CollisionShape3D
+				if cs.shape is CapsuleShape3D:
+					half_len = (cs.shape as CapsuleShape3D).height * 0.5
+			var axis := area.global_basis.y.normalized()
+			var ctr := area.global_position
+			registry.register_rail("orion_" + area.name.to_lower(), "Orion " + area.name, ctr - axis * half_len, ctr + axis * half_len, null, r_base, r_hov)
+			count += 1
+	print("[TRANSFER] Registered %d capsule grabbable rails" % count)
 
 
 func _add_tunnel_rail(registry: HandrailRegistry, id: String, label: String, a: Vector3, b: Vector3, base_mat: StandardMaterial3D, hover_mat: StandardMaterial3D) -> void:

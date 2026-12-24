@@ -65,6 +65,10 @@ var _verify_menu_tapped := false
 var _verify_menu_closed := false
 var _verify_orion_hatch_opened := false
 var _verify_hls_hatch_opened := false
+var _held_beat4_ctrl := ""
+var _verify_cap_fired: Dictionary = {}
+var _verify_tr_fired: Dictionary = {}
+var _look_window_active := false
 
 
 func _ready() -> void:
@@ -203,13 +207,13 @@ func _enter_mode(mode: String, is_full_run: bool, from_beat5: bool = false) -> v
 	_verify_menu_closed = false
 	_verify_orion_hatch_opened = false
 	_verify_hls_hatch_opened = false
+	_verify_cap_fired.clear()
+	_verify_tr_fired.clear()
+	_look_window_active = false
 	print("[W2] ENTER_MODE mode=%s full_run=%s" % [mode, str(full_run)])
 
 	if mode == "cabin":
 		menu_origin.visible = false
-		menu_cam.current = false
-		if menu_origin.get_parent():
-			remove_child(menu_origin)
 		_enter_cabin(from_beat5)
 		return
 
@@ -305,14 +309,20 @@ func _enter_cabin(from_beat5: bool) -> void:
 	rig = ZeroGRig.new()
 	rig.name = "ZeroGRig"
 	if from_beat5:
-		rig.spawn_head_override = Vector3(0.0, 1.95, 6.75)
+		rig.spawn_head_override = Vector3(0.0, 8.85, 0.0)
 	cabin_root.add_child(rig)
 	rig.build(handrail_registry, all_colliders)
+	# Keep an XR camera current throughout the handoff. Detach the hidden menu rig only
+	# after ZeroGRig has installed its XRCamera3D, avoiding a camera-less XR render frame.
+	if menu_origin and menu_origin.get_parent():
+		menu_cam.current = false
+		remove_child(menu_origin)
 
 	if from_beat5:
 		orion_tunnel = OrionNdsTunnel.new()
 		cabin_root.add_child(orion_tunnel)
 		orion_tunnel.build(rig, cabin, handrail_registry)
+		rig.set_capsule_ref(orion_tunnel.capsule)
 
 	rig.rail_grabbed.connect(_on_rail_grabbed)
 	rig.player_input_activity.connect(_on_player_activity)
@@ -487,7 +497,46 @@ func _process_menu_interaction() -> void:
 		panel.clear_hover()
 		if pressed and not _prev_menu_click and menu_overlay and menu_overlay.is_open():
 			menu_overlay.close("tap_outside")
+		elif active_scene and active_scene.get("capsule") != null:
+			var cap: Node3D = active_scene.get("capsule")
+			if pressed and not _prev_menu_click and cap.has_method("raycast_control"):
+				var cid := str(cap.call("raycast_control", ray_orig, ray_dir, 4.0))
+				if not cid.is_empty():
+					cap.call("press_control", cid)
+					_held_beat4_ctrl = cid
+			elif not pressed and not _held_beat4_ctrl.is_empty():
+				cap.call("release_control", _held_beat4_ctrl)
+				_held_beat4_ctrl = ""
 	_prev_menu_click = pressed
+
+	# Opt-in automated capsule control probes via rig raycast_control -> press_control
+	var cp: Variant = _verify_cfg.get("capsule_probes", null)
+	if cp is Array and active_scene and active_scene.get("capsule") != null:
+		var cap: Node3D = active_scene.get("capsule")
+		for idx in range((cp as Array).size()):
+			if _verify_cap_fired.has(idx):
+				continue
+			var item: Dictionary = (cp as Array)[idx]
+			if _mode_elapsed >= float(item.get("t", 999.0)):
+				_verify_cap_fired[idx] = true
+				var target_id := str(item.get("id", ""))
+				if cap.get("controls") is Dictionary and (cap.get("controls") as Dictionary).has(target_id):
+					var ctrl_node: Node3D = (cap.get("controls") as Dictionary)[target_id]
+					var aim_orig := menu_cam.global_position
+					var aim_dir := (ctrl_node.global_position - aim_orig).normalized()
+					var hit_id := str(cap.call("raycast_control", aim_orig, aim_dir, 4.0))
+					if not hit_id.is_empty():
+						cap.call("press_control", hit_id)
+						cap.call("release_control", hit_id)
+						print("[RIG_CAPSULE] raycast_hit=%s expected=%s" % [hit_id, target_id])
+				elif target_id == "look_window":
+					_look_window_active = true
+					print("[BEAT4] LOOK_WINDOW_REVEAL pos=%s" % str((cap.get_node("WindowReveal") as Node3D).global_position))
+	if _look_window_active and active_scene and active_scene.get("capsule") != null:
+		var wr := (active_scene.get("capsule") as Node3D).get_node_or_null("WindowReveal") as Node3D
+		if wr:
+			menu_origin.global_basis = wr.global_basis * menu_cam.basis.inverse()
+			menu_origin.global_position = wr.global_position - menu_origin.global_basis * menu_cam.position
 
 	# Opt-in automated menu fullscreen probe (if verify_input.json requests it)
 	var mp: Variant = _verify_cfg.get("menu_probe", null)
@@ -554,6 +603,18 @@ func _process(delta: float) -> void:
 		if not _verify_hls_hatch_opened and _mode_elapsed >= float(tsd.get("hls_hatch_t", 999.0)):
 			_verify_hls_hatch_opened = true
 			orion_tunnel.set_hls_hatch(true)
+	var ta: Variant = _verify_cfg.get("transfer_actions", null)
+	if ta is Array and orion_tunnel:
+		for idx in range((ta as Array).size()):
+			if _verify_tr_fired.has(idx):
+				continue
+			var act: Dictionary = (ta as Array)[idx]
+			if _mode_elapsed >= float(act.get("t", 999.0)):
+				_verify_tr_fired[idx] = true
+				if act.has("orion"):
+					orion_tunnel.set_orion_hatch(bool(act["orion"]))
+				if act.has("hls"):
+					orion_tunnel.set_hls_hatch(bool(act["hls"]))
 
 	# Opt-in automated Ship's Computer probes (only active when verify_input.json provides them)
 	for i in range(_verify_probes.size()):
@@ -565,7 +626,7 @@ func _process(delta: float) -> void:
 			computer.ask_question(str(pr.get("question", "")), str(pr.get("via", "probe")))
 
 	# Wave 1 scripted callouts (muted on Orion side until player arrives inside HLS cabin)
-	var in_hls_cabin := (orion_tunnel == null or orion_tunnel.traversed)
+	var in_hls_cabin := (orion_tunnel == null or orion_tunnel.first_cabin_arrival)
 	if _verify_probes.is_empty() and in_hls_cabin:
 		if _elapsed >= SPAWN_CALLOUT_DELAY and not computer.has_fired("on_first_spawn"):
 			computer.trigger_event("on_first_spawn")
