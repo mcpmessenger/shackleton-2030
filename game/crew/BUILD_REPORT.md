@@ -4,6 +4,12 @@
 `astronaut.tscn`, `scripts/astronaut.gd` (interface, posing, idle, head look),
 `scripts/suit_mesh.gd` (procedural geometry). GDScript only, no addons, no imported assets.
 
+## Second pass: helmet and gloves
+Rounded framed visor with reflective shader, sunshade lip, outer shell, lamp pods, camera,
+visor pivots, latched neck disconnect. Gloves with wrist bearing, grip pad, knuckle guard,
+jointed curled fingers and thumb; palms turn down in the seated poses. Modeled from general
+knowledge of the AxEMU look, not checked against reference photos.
+
 ## Tested (Godot 4.8 stable, Linux VM, software rendering)
 48 scripted checks, all passing:
 - triangle, material and SubViewport budgets

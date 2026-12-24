@@ -28,7 +28,7 @@ const BREATH_PERIOD := 4.0
 @export var idle_enabled: bool = true
 
 static var _suit_mat: StandardMaterial3D
-static var _visor_mat: StandardMaterial3D
+static var _visor_mat: ShaderMaterial
 
 var _accent_mat: StandardMaterial3D
 var _skeleton: Skeleton3D
@@ -103,13 +103,8 @@ func _build_nodes() -> void:
 		_suit_mat.vertex_color_use_as_albedo = true
 		_suit_mat.vertex_color_is_srgb = true
 		_suit_mat.roughness = 0.82
-		_visor_mat = StandardMaterial3D.new()
-		_visor_mat.albedo_color = Color(0.83, 0.62, 0.24)
-		_visor_mat.metallic = 0.85
-		_visor_mat.roughness = 0.22
-		# Keeps the gold readable in cabins that have no reflection probe.
-		_visor_mat.emission_enabled = true
-		_visor_mat.emission = Color(0.16, 0.11, 0.03)
+		_visor_mat = ShaderMaterial.new()
+		_visor_mat.shader = preload("visor.gdshader")
 	_accent_mat = StandardMaterial3D.new()
 	_accent_mat.albedo_color = accent_color
 	_accent_mat.roughness = 0.75
@@ -157,6 +152,7 @@ func _apply_pose(name: String) -> void:
 	var knee_pole := Vector3(0, 0, -1)
 	var boot_pitch := 0.0       # negative points the toes down
 	var hand_rot := Vector3.ZERO
+	var fingers := Vector3.ZERO  # non-zero: palms down, fingers this way
 
 	match name:
 		"seated_orion", "seated_hls":
@@ -168,7 +164,7 @@ func _apply_pose(name: String) -> void:
 			elbow_pole = Vector3(0.12, -1.0, 0.5)
 			ankle = Vector3(0.135, foot_plate_height + SuitMesh.ANKLE, -0.39)
 			knee_pole = Vector3(0, 1, -0.4)
-			hand_rot = Vector3(12, 0, 0) if orion else Vector3(8, 0, 0)
+			fingers = Vector3(0, -0.45, -1) if orion else Vector3(0, -0.12, -1)
 		"float":
 			recline = -4.0
 			wrist = Vector3(0.36, 0.95, -0.14)
@@ -197,7 +193,12 @@ func _apply_pose(name: String) -> void:
 		var arm := _two_bone(shoulder, wrist * mirror, SuitMesh.UPARM, SuitMesh.FOREARM, elbow_pole * mirror)
 		_set_rot(up, _chest_rot.inverse() * arm[0])
 		_set_rot(up + 1, arm[0].inverse() * arm[1])
-		_set_rot(up + 2, _euler_deg(hand_rot))
+		if fingers == Vector3.ZERO:
+			_set_rot(up + 2, _euler_deg(hand_rot))
+		else:
+			var y := -fingers.normalized()
+			var x: Vector3 = (Vector3.UP - y * y.y).normalized() * s  # palm faces -s*x: down
+			_set_rot(up + 2, arm[1].inverse() * Basis(x, y, x.cross(y)))
 
 		var th: int = B.THIGH_L if s < 0 else B.THIGH_R
 		var hip := hips + Vector3(SuitMesh.HIP_X * s, 0, 0)

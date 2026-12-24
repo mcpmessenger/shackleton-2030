@@ -117,6 +117,10 @@ var _seat_eye_world := Vector3.ZERO
 var _seat_forward := Vector3.FORWARD
 var _seat_glide_start := Vector3.ZERO
 var _seat_glide_t: float = 1.0
+var _tunnel_max_speed := 0.0
+var _was_in_tunnel := false
+var _tunnel_pose_timer := 0.0
+var _last_tunnel_slide_dir := 0
 
 var _prev_lmb_tap := false
 var _prev_r_trig_tap := false
@@ -215,6 +219,14 @@ func set_axial_tunnel_state(enabled: bool, orion_open: bool, hls_open: bool) -> 
 	tunnel_hls_hatch_open = hls_open
 
 
+func _in_tunnel_zone(y: float) -> bool:
+	return tunnel_bounds_enabled and y >= 4.20 and y < 6.40
+
+
+func is_on_tunnel_rail() -> bool:
+	return (_hands["left"]["grabbing"] and _hands["left"]["grab_id"] == "tunnel_center_rail") or (_hands["right"]["grabbing"] and _hands["right"]["grab_id"] == "tunnel_center_rail")
+
+
 func set_capsule_ref(cap: Node3D) -> void:
 	_capsule_ref = cap
 
@@ -236,7 +248,13 @@ func _update_fullscreen_transform() -> void:
 
 func _open_fullscreen_display(disp: Node, via: String) -> void:
 	if _fs_overlay and disp:
-		_fs_overlay.open(disp, via, velocity.length(), frictionless_drift)
+		var vel_before := velocity.length()
+		velocity = Vector3.ZERO
+		frictionless_drift = false
+		_ambient_stall_timer = 0.0
+		_ambient_drift_suppressed = true
+		print("[DISPLAY] GRAB_STOP display=%s vel_before=%.2f" % [str(disp.get("display_id")), vel_before])
+		_fs_overlay.open(disp, via, 0.0, false)
 
 
 func _close_fullscreen_display(reason: String) -> void:
@@ -309,6 +327,16 @@ func reset_to_spawn(reason: String = "manual") -> void:
 	_reset_cooldown = 0.45
 	_key_tap_timers[KEY_R] = 0.0
 	_key_tap_timers[KEY_F] = 0.0
+
+	var in_tunnel_now := _in_tunnel_zone(camera.global_position.y)
+	if in_tunnel_now:
+		var hy := camera.global_position.y
+		var near_orion := hy >= 5.30
+		var tgt_tunnel := Vector3(0.0, 6.05 if near_orion else 4.45, 0.0)
+		origin.position += (tgt_tunnel - camera.global_position)
+		_last_tunnel_slide_dir = 0
+		print("[TUNNEL] RESET_NEAREST_END side=%s y=%.2f" % ["orion" if near_orion else "hls", camera.global_position.y])
+		return
 
 	if _desktop_mode:
 		origin.position = SPAWN_ORIGIN
@@ -547,6 +575,7 @@ func _apply_human_look(yaw_delta: float, pitch_delta: float) -> void:
 	_human_look_used = true
 	if absf(yaw_delta) > 0.001 or absf(pitch_delta) > 0.001:
 		player_input_activity.emit()
+
 	if _desktop_mode:
 		_look_yaw += yaw_delta
 		_look_pitch = clampf(_look_pitch + pitch_delta, deg_to_rad(-75.0), deg_to_rad(75.0))
@@ -619,6 +648,7 @@ func _read_inputs(delta: float) -> Dictionary:
 				"right_mode": "openxr",
 				"pointer_norm": null,
 				"aim_fs_uv": null,
+				"aim_world": null,
 				"raw_lmb": false,
 				"raw_r_trig": false,
 				"raw_l_trig": false,
@@ -630,6 +660,7 @@ func _read_inputs(delta: float) -> Dictionary:
 		var v_right_mode := "openxr"
 		var v_ptr_norm: Variant = null
 		var v_aim_fs_uv: Variant = null
+		var v_aim_world: Variant = null
 		var v_raw_lmb := false
 		var v_raw_r_trig := false
 		var v_raw_l_trig := false
@@ -704,6 +735,9 @@ func _read_inputs(delta: float) -> Dictionary:
 			if seg.has("aim_fs_uv"):
 				var af: Array = seg["aim_fs_uv"]
 				v_aim_fs_uv = Vector2(float(af[0]), float(af[1]))
+			if seg.has("aim_world"):
+				var aw: Array = seg["aim_world"]
+				v_aim_world = Vector3(float(aw[0]), float(aw[1]), float(aw[2]))
 			if seg.has("lmb"):
 				use_virtual_left = true
 				v_left_mode = "mouse_ray"
@@ -800,6 +834,7 @@ func _read_inputs(delta: float) -> Dictionary:
 			"xr_laser_right": v_right_mode in ["xr_trigger", "xr_by"],
 			"pointer_norm": v_ptr_norm,
 			"aim_fs_uv": v_aim_fs_uv,
+			"aim_world": v_aim_world,
 			"raw_lmb": v_raw_lmb,
 			"raw_r_trig": v_raw_r_trig,
 			"raw_l_trig": v_raw_l_trig,
@@ -1080,6 +1115,10 @@ func _step_locomotion(delta: float, inp: Dictionary) -> void:
 	var l_laser_on: bool = bool(inp.get("xr_laser_left", false))
 	var r_laser_on: bool = bool(inp.get("xr_laser_right", false))
 	var ray := _get_pointer_ray(inp.get("pointer_norm", null))
+	var aim_world: Variant = inp.get("aim_world", null)
+	if aim_world is Vector3:
+		var aw_pt: Vector3 = aim_world
+		ray = {"origin": camera.global_position, "dir": (aw_pt - camera.global_position).normalized()}
 	var aim_fs_uv: Variant = inp.get("aim_fs_uv", null)
 	if _fs_overlay != null and _fs_overlay.is_open() and aim_fs_uv is Vector2:
 		var uv_t: Vector2 = aim_fs_uv
@@ -1214,8 +1253,9 @@ func _step_locomotion(delta: float, inp: Dictionary) -> void:
 	if _display_consumed_pad_a:
 		brake = false
 
-	var l_prox: Dictionary = registry.query_nearest_grab(inp["left_pos"], 0.34, 0.24) if registry else {"hit": false}
-	var r_prox: Dictionary = registry.query_nearest_grab(inp["right_pos"], 0.34, 0.24) if registry else {"hit": false}
+	var tunnel_reach := 0.65 if _in_tunnel_zone(camera.global_position.y) else 0.34
+	var l_prox: Dictionary = registry.query_nearest_grab(inp["left_pos"], tunnel_reach, 0.24) if registry else {"hit": false}
+	var r_prox: Dictionary = registry.query_nearest_grab(inp["right_pos"], tunnel_reach, 0.24) if registry else {"hit": false}
 
 	var l_query: Dictionary = l_prox
 	if left_mode == "xr_trigger":
@@ -1310,6 +1350,9 @@ func _step_locomotion(delta: float, inp: Dictionary) -> void:
 			if ctrl.get_is_active():
 				ctrl.trigger_haptic_pulse(&"haptic", 120.0, 0.55, 0.08, 0.0)
 			print("[FLOAT] GRAB hand=%s kind=%s id=%s via=%s arrested_speed=%.2f vel=0.00" % [side, h["grab_kind"], h["grab_id"], grab_via, pre_grab_speed])
+			if h["grab_id"] == "tunnel_center_rail":
+				_last_tunnel_slide_dir = 0
+				print("[TUNNEL] RAIL_GRAB hand=%s y=%.2f" % [side, camera.global_position.y])
 			rail_grabbed.emit(h["grab_id"], h["grab_kind"])
 		elif grip_down and h["grabbing"]:
 			var d_local: Vector3 = hand_local - h["prev_local"]
@@ -1352,21 +1395,49 @@ func _step_locomotion(delta: float, inp: Dictionary) -> void:
 				_virtual_right_offset = Vector3.ZERO
 
 	var is_grabbing: bool = _hands["left"]["grabbing"] or _hands["right"]["grabbing"]
-	var is_anchored: bool = is_grabbing or is_seated
+	var is_holding_display: bool = _fs_overlay != null and _fs_overlay.is_open()
+	var on_tunnel_rail := is_on_tunnel_rail()
+	var is_anchored: bool = is_grabbing or is_seated or is_holding_display
 	if is_anchored:
-		if is_grabbing:
+		if on_tunnel_rail:
+			# Continuous pull rail: no lateral movement; forward/back thrust slides along tunnel Y at 0.35 m/s
+			var fwd_y := (-camera.global_basis.z).y
+			var slide_axis := 0.0
+			if absf(stick.y) > STICK_DEADZONE:
+				slide_axis += stick.y * (1.0 if fwd_y >= -0.15 else -1.0)
+			if absf(vert) > STICK_DEADZONE:
+				slide_axis += vert
+			if absf(slide_axis) > 0.01:
+				var s_dir := 1 if slide_axis > 0.0 else -1
+				if s_dir != _last_tunnel_slide_dir:
+					_last_tunnel_slide_dir = s_dir
+					print("[TUNNEL] RAIL_SLIDE dir=%+d y=%.2f" % [s_dir, camera.global_position.y])
+				var min_y := 4.42 if not tunnel_hls_hatch_open else 4.05
+				var max_y := 6.18 if not tunnel_orion_hatch_open else 6.48
+				var next_y := clampf(camera.global_position.y + float(s_dir) * 0.35 * delta, min_y, max_y)
+				origin.position.y += (next_y - camera.global_position.y)
+			else:
+				_last_tunnel_slide_dir = 0
+		elif is_grabbing:
 			origin.position += pull_delta
 		velocity = Vector3.ZERO
 		frictionless_drift = false
 		_ambient_stall_timer = 0.0
 	elif released_any and was_grabbing:
-		var push_v := (release_vel * PUSH_GAIN).limit_length(PUSH_MAX_SPEED)
-		if push_v.length() > 0.08:
-			velocity = push_v
-			frictionless_drift = true
-		else:
+		if released_id == "tunnel_center_rail":
 			velocity = Vector3.ZERO
 			frictionless_drift = false
+			_ambient_stall_timer = 0.0
+			_last_tunnel_slide_dir = 0
+			print("[TUNNEL] RAIL_RELEASE y=%.2f vel=0.00" % camera.global_position.y)
+		else:
+			var push_v := (release_vel * PUSH_GAIN).limit_length(PUSH_MAX_SPEED)
+			if push_v.length() > 0.08:
+				velocity = push_v
+				frictionless_drift = true
+			else:
+				velocity = Vector3.ZERO
+				frictionless_drift = false
 		print("[FLOAT] RELEASE id=%s push_speed=%.2f v=(%.3f,%.3f,%.3f) drift=%s" % [
 			released_id, velocity.length(), velocity.x, velocity.y, velocity.z, str(frictionless_drift)
 		])
@@ -1418,7 +1489,11 @@ func _step_locomotion(delta: float, inp: Dictionary) -> void:
 			velocity = (velocity + thrust_dir * STICK_ACCEL * delta).limit_length(STICK_MAX_SPEED)
 		else:
 			# Pure ballistic float: zero drag, zero steering, zero random deflection.
-			if velocity.length() >= AMBIENT_MIN_SPEED:
+			if _in_tunnel_zone(camera.global_position.y):
+				# Never apply ambient drift inside the tunnel
+				_ambient_stall_timer = 0.0
+				frictionless_drift = velocity.length() >= 0.02
+			elif velocity.length() >= AMBIENT_MIN_SPEED:
 				frictionless_drift = true
 				_ambient_stall_timer = 0.0
 			elif not _ambient_drift_suppressed:
@@ -1431,7 +1506,31 @@ func _step_locomotion(delta: float, inp: Dictionary) -> void:
 				_ambient_stall_timer = 0.0
 				frictionless_drift = false
 
+		if _in_tunnel_zone(camera.global_position.y):
+			# Gentle radial centering spring toward tunnel axis (0, 0) + 0.45 m/s speed cap
+			var h_tun := camera.global_position
+			velocity.x = (velocity.x - h_tun.x * 1.8 * delta) * maxf(0.0, 1.0 - 2.5 * delta)
+			velocity.z = (velocity.z - h_tun.z * 1.8 * delta) * maxf(0.0, 1.0 - 2.5 * delta)
+			velocity = velocity.limit_length(0.45)
+
 		origin.position += velocity * delta
+
+	var in_tunnel_after := _in_tunnel_zone(camera.global_position.y)
+	if in_tunnel_after:
+		_tunnel_max_speed = maxf(_tunnel_max_speed, velocity.length())
+		_tunnel_pose_timer += delta
+		if _tunnel_pose_timer >= 1.0:
+			_tunnel_pose_timer = 0.0
+			var rig_up := origin.global_basis.y
+			var roll_deg := rad_to_deg(origin.rotation.z)
+			print("[TUNNEL] POSE y=%.2f roll=%.3f up=(%.3f,%.3f,%.3f)" % [
+				camera.global_position.y, roll_deg, rig_up.x, rig_up.y, rig_up.z
+			])
+	elif _was_in_tunnel:
+		print("[TUNNEL] MAX_SPEED v=%.3f" % _tunnel_max_speed)
+		_tunnel_max_speed = 0.0
+		_tunnel_pose_timer = 0.0
+	_was_in_tunnel = in_tunnel_after
 
 	# 5. Soft collision / true geometric mirror bounce (no clipping, no random angles)
 	if not is_seated:
@@ -1610,13 +1709,13 @@ func _update_aim_laser(
 		mat.albedo_color = Color(0.22, 0.42, 0.66)
 
 
-func _bounce_velocity(normal: Vector3, is_anchored: bool) -> void:
+func _bounce_velocity(normal: Vector3, is_anchored: bool, retain: float = FREE_BOUNCE_RETAIN) -> void:
 	if is_anchored:
 		velocity = Vector3.ZERO
 		return
 	var vn := velocity.dot(normal)
 	if vn < 0.0:
-		velocity = (velocity - normal * (2.0 * vn)) * FREE_BOUNCE_RETAIN
+		velocity = (velocity - normal * (2.0 * vn)) * retain
 
 
 func _resolve_box_collider(head: Vector3, col: Dictionary, pad: float) -> Dictionary:
@@ -1753,7 +1852,7 @@ func _enforce_cabin_bounds(is_anchored: bool = false) -> void:
 						var v_in := velocity
 						origin.position += inward_t * push_t
 						if is_anchored: velocity = Vector3.ZERO
-						elif v_in.dot(inward_t) < 0.0: _bounce_velocity(inward_t, false)
+						elif v_in.dot(inward_t) < 0.0: _bounce_velocity(inward_t, false, 0.30)
 			return
 		# Inside HLS cabin (y < 4.20): enforce closed ceiling hatch if player floats up toward (0, 4.20, 0)
 		if not tunnel_hls_hatch_open and h0.y > max_y and Vector2(h0.x, h0.z).length() < 0.55:

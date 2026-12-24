@@ -25,6 +25,13 @@ var _hls_door: Node3D
 var _rig: ZeroGRig
 var _cabin: CabinBuilder
 var _panel: BeatPanel
+var _tunnel_panel: BeatPanel
+var _pressure_state := "UNEQUALIZED"
+var _equalize_timer := 0.0
+var _pending_open_hatch := ""
+var _orion_hatch_blocked := false
+var _hls_hatch_blocked := false
+var _last_panel_sig := ""
 
 
 func build(rig: ZeroGRig, cabin: CabinBuilder, registry: HandrailRegistry, p_capsule: Node3D = null) -> void:
@@ -123,15 +130,14 @@ func build(rig: ZeroGRig, cabin: CabinBuilder, registry: HandrailRegistry, p_cap
 	t_light.shadow_enabled = false
 	add_child(t_light)
 
-	# Register 2 vertical handrails inside the NDS tunnel + capsule's 5 grabbable handrails
+	# Register 1 continuous centerline pull rail running the full length of the NDS tunnel + capsule's 5 grabbable handrails
 	if registry:
 		var r_base := _make_mat(Color(0.32, 0.50, 0.72), 0.35, 0.55)
 		var r_hov := _make_mat(Color(0.45, 0.74, 1.0), 0.28, 0.45)
 		r_hov.emission_enabled = true
 		r_hov.emission = Color(0.30, 0.56, 0.85)
 		r_hov.emission_energy_multiplier = 0.85
-		_add_tunnel_rail(registry, "tunnel_rail_port", "Tunnel Port Rail", Vector3(-0.36, HLS_HATCH_Y + 0.15, 0.0), Vector3(-0.36, TUNNEL_TOP_Y - 0.15, 0.0), r_base, r_hov)
-		_add_tunnel_rail(registry, "tunnel_rail_stbd", "Tunnel Stbd Rail", Vector3(0.36, HLS_HATCH_Y + 0.15, 0.0), Vector3(0.36, TUNNEL_TOP_Y - 0.15, 0.0), r_base, r_hov)
+		_add_tunnel_rail(registry, "tunnel_center_rail", "Tunnel Pull Rail", Vector3(0.0, HLS_HATCH_Y - 0.15, -0.36), Vector3(0.0, TUNNEL_TOP_Y + 0.15, -0.36), r_base, r_hov)
 		_register_capsule_rails(registry, r_base, r_hov)
 
 	# Locate CabinBuilder/OrionDockingHatch/CeilingHatchDoor
@@ -147,6 +153,14 @@ func build(rig: ZeroGRig, cabin: CabinBuilder, registry: HandrailRegistry, p_cap
 	_panel.look_at(Vector3(0.0, 2.20, 0.0), Vector3.UP)
 	_panel.rotate_object_local(Vector3.UP, PI)
 	_panel.button_pressed.connect(_on_panel_btn)
+
+	# Mid-tunnel interactive airlock control panel (mounted on +Z bore wall, facing -Z, reachable from both directions)
+	_tunnel_panel = BeatPanel.new()
+	add_child(_tunnel_panel)
+	_tunnel_panel.build(640, 400, Vector2(0.46, 0.29), "nasa", "tunnel_airlock_panel", false)
+	_tunnel_panel.position = Vector3(0.0, MATING_PLANE_Y + 0.05, 0.34)
+	_tunnel_panel.rotation_degrees = Vector3(0.0, 180.0, 0.0)
+	_tunnel_panel.button_pressed.connect(_on_tunnel_panel_btn)
 	_refresh_panel()
 
 	_rig.set_axial_tunnel_state(true, orion_hatch_open, hls_hatch_open)
@@ -179,21 +193,105 @@ func get_panel() -> BeatPanel:
 	return _panel
 
 
+func get_tunnel_panel() -> BeatPanel:
+	return _tunnel_panel
+
+
 func _refresh_panel() -> void:
-	if not _panel:
+	if _panel:
+		var btns := [
+			{"id": "toggle_hls", "label": "CLOSE HLS HATCH (H)" if hls_hatch_open else "OPEN HLS HATCH (H)", "rect": Rect2(20, 76, 290, 54), "accent": not hls_hatch_open},
+			{"id": "toggle_orion", "label": "CLOSE ORION HATCH" if orion_hatch_open else "OPEN ORION HATCH", "rect": Rect2(330, 76, 290, 54), "accent": not orion_hatch_open},
+		]
+		_panel.set_content({
+			"dialect": "nasa",
+			"title": "AXIAL DOCKING HATCH",
+			"subtitle": "ORION FWD HATCH ↔ NDS TUNNEL ↔ HLS CEILING HATCH",
+			"badge": "HARD DOCK",
+			"buttons": btns,
+			"caption": "Two-way mated path. Open hatches (H) to float between Orion and HLS.",
+		})
+	_refresh_tunnel_panel()
+
+
+func _refresh_tunnel_panel() -> void:
+	if not _tunnel_panel:
 		return
-	var btns := [
-		{"id": "toggle_hls", "label": "CLOSE HLS HATCH (H)" if hls_hatch_open else "OPEN HLS HATCH (H)", "rect": Rect2(20, 76, 290, 54), "accent": not hls_hatch_open},
-		{"id": "toggle_orion", "label": "CLOSE ORION HATCH" if orion_hatch_open else "OPEN ORION HATCH", "rect": Rect2(330, 76, 290, 54), "accent": not orion_hatch_open},
+	var on_rail := _rig != null and _rig.has_method("is_on_tunnel_rail") and bool(_rig.call("is_on_tunnel_rail"))
+	var sig := "%s|%s|%s|%s|%s|%s" % [
+		str(orion_hatch_open), str(hls_hatch_open), _pressure_state,
+		str(_orion_hatch_blocked), str(_hls_hatch_blocked), str(on_rail)
 	]
-	_panel.set_content({
+	if sig == _last_panel_sig:
+		return
+	_last_panel_sig = sig
+	var orion_txt := "BLOCKED — CLEAR THE HATCHWAY" if _orion_hatch_blocked else ("OPEN" if orion_hatch_open else "CLOSED")
+	var hls_txt := "BLOCKED — CLEAR THE HATCHWAY" if _hls_hatch_blocked else ("OPEN" if hls_hatch_open else "CLOSED")
+	var press_txt := "EQUALIZING..." if _pressure_state == "EQUALIZING" else _pressure_state
+	var guide := "GRAB THE RAIL — STICK TO SLIDE"
+	if on_rail:
+		guide = "ON RAIL"
+	elif not orion_hatch_open or not hls_hatch_open:
+		guide = "USE PANEL OR HATCH CONTROL TO OPEN"
+	var t_btns := [
+		{"id": "toggle_orion", "label": "ORION HATCH: CLOSE" if orion_hatch_open else "ORION HATCH: OPEN", "rect": Rect2(20, 178, 290, 56), "accent": not orion_hatch_open},
+		{"id": "toggle_hls", "label": "HLS HATCH: CLOSE" if hls_hatch_open else "HLS HATCH: OPEN", "rect": Rect2(330, 178, 290, 56), "accent": not hls_hatch_open},
+		{"id": "equalize", "label": "EQUALIZING..." if _pressure_state == "EQUALIZING" else "EQUALIZE PRESSURE", "rect": Rect2(20, 248, 600, 52), "accent": _pressure_state != "EQUALIZED"},
+	]
+	_tunnel_panel.set_content({
 		"dialect": "nasa",
-		"title": "AXIAL DOCKING HATCH",
-		"subtitle": "ORION FWD HATCH ↔ NDS TUNNEL ↔ HLS CEILING HATCH",
-		"badge": "HARD DOCK",
-		"buttons": btns,
-		"caption": "Two-way mated path. Open hatches (H) to float between Orion and HLS.",
+		"title": "NDS AIRLOCK CONTROL",
+		"subtitle": "TUNNEL INTERLOCK STATION",
+		"badge": "MATED",
+		"metrics": [
+			{"label": "MATE", "value": "MATED"},
+			{"label": "ORION", "value": orion_txt},
+			{"label": "HLS", "value": hls_txt},
+			{"label": "PRESSURE", "value": press_txt},
+		],
+		"buttons": t_btns,
+		"caption": guide,
 	})
+
+
+func _start_equalize_cycle(pending_hatch: String = "") -> void:
+	if not pending_hatch.is_empty():
+		_pending_open_hatch = pending_hatch
+	if _pressure_state == "EQUALIZED":
+		return
+	if _pressure_state != "EQUALIZING":
+		_pressure_state = "EQUALIZING"
+		_equalize_timer = 2.0
+		_refresh_tunnel_panel()
+
+
+func _on_tunnel_panel_btn(bid: String) -> void:
+	if bid == "equalize":
+		var res := "ok"
+		if _pressure_state == "EQUALIZED":
+			_pressure_state = "UNEQUALIZED"
+			_start_equalize_cycle("")
+		elif _pressure_state != "EQUALIZING":
+			_start_equalize_cycle("")
+		print("[AIRLOCK] PANEL control=equalize action=cycle result=%s" % res)
+	elif bid == "toggle_orion":
+		var want_open := not orion_hatch_open
+		var action := "open" if want_open else "close"
+		if want_open and _pressure_state != "EQUALIZED":
+			_start_equalize_cycle("orion")
+			print("[AIRLOCK] PANEL control=orion_hatch action=open result=ok")
+			return
+		var ok := set_orion_hatch(want_open)
+		print("[AIRLOCK] PANEL control=orion_hatch action=%s result=%s" % [action, "ok" if ok else "blocked"])
+	elif bid == "toggle_hls":
+		var want_open := not hls_hatch_open
+		var action := "open" if want_open else "close"
+		if want_open and _pressure_state != "EQUALIZED":
+			_start_equalize_cycle("hls")
+			print("[AIRLOCK] PANEL control=hls_hatch action=open result=ok")
+			return
+		var ok := set_hls_hatch(want_open)
+		print("[AIRLOCK] PANEL control=hls_hatch action=%s result=%s" % [action, "ok" if ok else "blocked"])
 
 
 func _on_panel_btn(bid: String) -> void:
@@ -203,10 +301,13 @@ func _on_panel_btn(bid: String) -> void:
 		set_hls_hatch(not hls_hatch_open)
 
 
-func set_orion_hatch(open: bool) -> void:
+func set_orion_hatch(open: bool) -> bool:
 	if not open and _rig and absf(_rig.get_head_position().y - ORION_HATCH_Y) < 0.42:
+		_orion_hatch_blocked = true
 		print("[TRANSFER] HATCH_BLOCKED target=orion reason=player_in_hatchway")
-		return
+		_refresh_panel()
+		return false
+	_orion_hatch_blocked = false
 	orion_hatch_open = open
 	if capsule and capsule.has_method("set_forward_hatch"):
 		capsule.call("set_forward_hatch", open)
@@ -214,15 +315,19 @@ func set_orion_hatch(open: bool) -> void:
 		_rig.set_axial_tunnel_state(true, orion_hatch_open, hls_hatch_open)
 	print("[TRANSFER] ORION_HATCH state=%s zone=%s" % ["OPEN" if open else "CLOSED", current_zone])
 	_refresh_panel()
+	return true
 
 
-func set_hls_hatch(open: bool) -> void:
+func set_hls_hatch(open: bool) -> bool:
 	if open and not capture_confirmed:
 		print("[TRANSFER] HATCH_BLOCKED target=hls reason=capture_not_confirmed")
-		return
+		return false
 	if not open and _rig and absf(_rig.get_head_position().y - HLS_HATCH_Y) < 0.42:
+		_hls_hatch_blocked = true
 		print("[TRANSFER] HATCH_BLOCKED target=hls reason=player_in_hatchway")
-		return
+		_refresh_panel()
+		return false
+	_hls_hatch_blocked = false
 	hls_hatch_open = open
 	if _hls_door:
 		_hls_door.rotation_degrees = Vector3(0.0, 0.0, -95.0 if open else 0.0)
@@ -230,6 +335,7 @@ func set_hls_hatch(open: bool) -> void:
 		_rig.set_axial_tunnel_state(true, orion_hatch_open, hls_hatch_open)
 	print("[TRANSFER] HLS_HATCH state=%s zone=%s" % ["OPEN" if open else "CLOSED", current_zone])
 	_refresh_panel()
+	return true
 
 
 func _input(event: InputEvent) -> void:
@@ -246,10 +352,27 @@ func _input(event: InputEvent) -> void:
 				set_hls_hatch(not hls_hatch_open)
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	if _pressure_state == "EQUALIZING":
+		_equalize_timer -= delta
+		if _equalize_timer <= 0.0:
+			_equalize_timer = 0.0
+			_pressure_state = "EQUALIZED"
+			var pend := _pending_open_hatch
+			_pending_open_hatch = ""
+			if pend == "orion":
+				set_orion_hatch(true)
+			elif pend == "hls":
+				set_hls_hatch(true)
+			else:
+				_refresh_tunnel_panel()
 	if not _rig:
 		return
 	var hy := _rig.get_head_position().y
+	if _orion_hatch_blocked and absf(hy - ORION_HATCH_Y) >= 0.46:
+		_orion_hatch_blocked = false
+	if _hls_hatch_blocked and absf(hy - HLS_HATCH_Y) >= 0.46:
+		_hls_hatch_blocked = false
 	var next_zone := "orion" if hy >= ORION_HATCH_Y else ("tunnel" if hy > HLS_HATCH_Y else "cabin")
 	if next_zone != current_zone:
 		var prev_zone := current_zone
@@ -259,6 +382,7 @@ func _process(_delta: float) -> void:
 			first_cabin_arrival = true
 			print("[TRANSFER] ARRIVED_IN_CABIN y=%.2f vel=%.2f" % [hy, _rig.velocity.length()])
 			arrived_in_cabin.emit()
+	_refresh_tunnel_panel()
 
 
 func _register_capsule_rails(registry: HandrailRegistry, r_base: StandardMaterial3D, r_hov: StandardMaterial3D) -> void:

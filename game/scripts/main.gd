@@ -82,7 +82,7 @@ func _ready() -> void:
 	if start_m == "full":
 		_enter_mode("beat1", true)
 	else:
-		_enter_mode(start_m, false)
+		_enter_mode(start_m, false, bool(_verify_cfg.get("from_beat5", false)))
 
 
 func _load_verify_cfg() -> void:
@@ -311,7 +311,10 @@ func _enter_cabin(from_beat5: bool) -> void:
 
 	rig = ZeroGRig.new()
 	rig.name = "ZeroGRig"
-	if from_beat5:
+	if _verify_cfg.has("spawn_head"):
+		var sh: Array = _verify_cfg["spawn_head"]
+		rig.spawn_head_override = Vector3(float(sh[0]), float(sh[1]), float(sh[2]))
+	elif from_beat5:
 		rig.spawn_head_override = Vector3(0.0, 8.85, 0.0)
 	cabin_root.add_child(rig)
 	rig.build(handrail_registry, all_colliders)
@@ -356,6 +359,8 @@ func _enter_cabin(from_beat5: bool) -> void:
 		all_monitors.append(comms_ui.panel)
 	if orion_tunnel and orion_tunnel.get_panel():
 		all_monitors.append(orion_tunnel.get_panel())
+	if orion_tunnel and orion_tunnel.get_tunnel_panel():
+		all_monitors.append(orion_tunnel.get_tunnel_panel())
 	rig.set_displays(all_monitors)
 
 	# Wire click-to-seat targets on the two HLS cabin crew seats (CrewSeatPort / CrewSeatStbd)
@@ -526,6 +531,7 @@ func _process_menu_interaction() -> void:
 					menu_overlay.close(str(res.get("ctrl", "close_btn")))
 			elif menu_overlay:
 				panel.handle_tap(hit["uv"], false)
+				print("[DISPLAY] GRAB_STOP display=%s vel_before=0.00" % str(panel.get("display_id")))
 				menu_overlay.open(panel, "xr_ray" if r_active else "mouse")
 	else:
 		panel.clear_hover()
@@ -581,6 +587,7 @@ func _process_menu_interaction() -> void:
 		var mpd: Dictionary = mp
 		if not _verify_menu_opened and _mode_elapsed >= float(mpd.get("open_t", 999.0)):
 			_verify_menu_opened = true
+			print("[DISPLAY] GRAB_STOP display=%s vel_before=0.00" % str(panel.get("display_id")))
 			menu_overlay.open(panel, "verify_probe")
 		if not _verify_menu_tapped and mpd.has("tap_uv") and _mode_elapsed >= float(mpd.get("tap_t", 999.0)):
 			_verify_menu_tapped = true

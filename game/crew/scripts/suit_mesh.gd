@@ -30,6 +30,11 @@ const C_JOINT := Color(0.55, 0.56, 0.58)
 const C_DARK := Color(0.17, 0.18, 0.20)
 const C_STRAP := Color(0.10, 0.11, 0.13)
 const C_METAL := Color(0.62, 0.63, 0.66)
+const C_LENS := Color(0.80, 0.90, 1.0)
+
+const VIS_AZ := 1.22       # visor half-width, radians
+const VIS_MID := 0.04
+const VIS_HALF := 0.64
 
 static var _cache: Dictionary = {}
 
@@ -96,7 +101,12 @@ func _torso() -> void:
 	# hard upper torso
 	_loft(c, SUIT, C_SHELL, [[0.12, 0.185, 0.135], [0.17, 0.212, 0.152], [0.37, 0.222, 0.155], [0.43, 0.19, 0.14], [0.46, 0.12, 0.11]], 24, 4.0)
 	# neck ring
-	_loft(c, SUIT, C_JOINT, [[0.43, 0.125, 0.125], [0.47, 0.122, 0.122]], 24, 2.0)
+	_loft(c, SUIT, C_METAL, [[0.425, 0.138, 0.138], [0.437, 0.146, 0.146], [0.456, 0.146, 0.146], [0.466, 0.138, 0.138]], 40, 2.0)
+	_loft(c, SUIT, C_DARK, [[0.464, 0.132, 0.132], [0.478, 0.130, 0.130]], 40, 2.0)
+	for k in 6:
+		var ang := TAU * (k + 0.5) / 6.0
+		var out := Vector3(sin(ang), 0, cos(ang))
+		_box(c, SUIT, C_JOINT, out * 0.147 + Vector3(0, 0.447, 0), Vector3(0.028, 0.024, 0.012), Basis(Vector3.UP, ang))
 	# chest control unit
 	_box(c, SUIT, C_SHELL, Vector3(0, 0.305, -0.182), Vector3(0.20, 0.11, 0.065))
 	_box(c, SUIT, C_DARK, Vector3(0, 0.325, -0.217), Vector3(0.11, 0.035, 0.008))
@@ -115,15 +125,73 @@ func _torso() -> void:
 
 func _helmet() -> void:
 	var h := Bone.HEAD
-	_sphere(h, SUIT, C_SHELL, Vector3.ZERO, Vector3(0.165, 0.165, 0.165), 0.0, TAU, -PI / 2, PI / 2, 28, 16)
-	# opaque visor on the -Z face, with a dark frame behind it
-	_sphere(h, SUIT, C_DARK, Vector3.ZERO, Vector3.ONE * 0.1695, -1.22, 1.22, -0.66, 0.74, 24, 12)
-	_sphere(h, VISOR, Color.WHITE, Vector3.ZERO, Vector3.ONE * VISOR_R, -1.12, 1.12, -0.57, 0.65, 24, 12)
-	# brow cover and side lamps
-	_sphere(h, SUIT, C_SHELL, Vector3.ZERO, Vector3.ONE * 0.180, -1.25, 1.25, 0.70, 1.15, 20, 5)
-	for x in [-0.168, 0.168]:
-		_box(h, SUIT, C_JOINT, Vector3(x, 0.07, -0.035), Vector3(0.035, 0.05, 0.085))
-		_disc(h, SUIT, C_DARK, Vector3(x, 0.07, -0.079), 0.014, 0.008)
+	# pressure bubble
+	_sphere(h, SUIT, C_SHELL, Vector3.ZERO, Vector3.ONE * 0.165, 0.0, TAU, -PI / 2, PI / 2, 40, 22)
+	# rounded visor: dark seal, gold face, raised frame
+	_visor_patch(SUIT, C_DARK, 0.1695, 1.02)
+	_visor_patch(VISOR, Color.WHITE, VISOR_R, 0.96)
+	_tube(h, SUIT, C_SHELL, _visor_outline(0.176, 1.03), 0.0095, 8, true)
+	_tube(h, SUIT, C_DARK, _visor_outline(0.175, 0.965), 0.0035, 6, true)
+	# sunshade lip over the brow
+	var brow: Array = []
+	for k in 25:
+		var u := lerpf(-0.92, 0.92, k / 24.0)
+		brow.append(_on_sphere(u * VIS_AZ, _visor_el(u, 1.0) + 0.09, 0.182))
+	_tube(h, SUIT, C_SHELL, brow, 0.014, 8)
+	# outer protective shell over crown and back, with a seam
+	_sphere(h, SUIT, C_SHELL, Vector3.ZERO, Vector3.ONE * 0.174, 1.55, TAU - 1.55, -0.28, 0.95, 28, 10)
+	_sphere(h, SUIT, C_SHELL, Vector3.ZERO, Vector3.ONE * 0.1745, 0.0, TAU, 0.95, PI / 2, 32, 5)
+	var seam: Array = []
+	for k in 21:
+		var el := lerpf(0.75, PI - 0.1, k / 20.0)
+		seam.append(Vector3(0, sin(el), -cos(el)) * 0.176)
+	_tube(h, SUIT, C_JOINT, seam, 0.004, 6)
+	for x in [-1.0, 1.0]:
+		# visor pivot
+		_tube(h, SUIT, C_JOINT, [Vector3(x * 0.160, 0.005, 0.01), Vector3(x * 0.188, 0.005, 0.01)], 0.030, 16)
+		_tube(h, SUIT, C_METAL, [Vector3(x * 0.186, 0.005, 0.01), Vector3(x * 0.194, 0.005, 0.01)], 0.013, 12)
+		# lamp pod with lens
+		_tube(h, SUIT, C_SHELL, [Vector3(x * 0.172, 0.086, 0.035), Vector3(x * 0.178, 0.088, -0.075)], 0.027, 14)
+		_tube(h, SUIT, C_DARK, [Vector3(x * 0.178, 0.088, -0.070), Vector3(x * 0.1782, 0.088, -0.088)], 0.023, 14)
+		_tube(h, SUIT, C_LENS, [Vector3(x * 0.178, 0.088, -0.096), Vector3(x * 0.178, 0.088, -0.101)], 0.015, 14)
+	# camera on the wearer's right
+	_box(h, SUIT, C_JOINT, Vector3(0.120, 0.132, -0.025), Vector3(0.050, 0.038, 0.070))
+	_box(h, SUIT, C_JOINT, Vector3(0.148, 0.108, -0.010), Vector3(0.022, 0.040, 0.034))
+	_tube(h, SUIT, C_DARK, [Vector3(0.120, 0.132, -0.055), Vector3(0.120, 0.132, -0.078)], 0.015, 12)
+
+
+func _on_sphere(az: float, el: float, r: float) -> Vector3:
+	return Vector3(sin(az) * cos(el), sin(el), -cos(az) * cos(el)) * r
+
+
+## Elevation of the visor's top (top = 1) or bottom (top = -1) edge at u in [-1, 1].
+func _visor_el(u: float, top: float) -> float:
+	var half := pow(maxf(1.0 - pow(absf(u), 3.2), 0.0), 0.42)
+	return VIS_MID + top * VIS_HALF * half
+
+
+func _visor_outline(r: float, grow: float) -> Array:
+	var pts: Array = []
+	for top in [1.0, -1.0]:
+		for k in 28:
+			var u: float = cos(PI * k / 28.0) * top
+			var el := VIS_MID + (_visor_el(u, top) - VIS_MID) * grow
+			pts.append(_on_sphere(u * VIS_AZ * grow, el, r))
+	return pts
+
+
+func _visor_patch(surf: int, col: Color, r: float, grow: float) -> void:
+	var ids: Array = []
+	for j in 15:
+		var v := lerpf(-1.0, 1.0, j / 14.0)
+		var row: Array[int] = []
+		for k in 33:
+			var u := -cos(PI * k / 32.0)  # denser at the rounded ends
+			var el := VIS_MID + (_visor_el(u, 1.0) - VIS_MID) * v * grow
+			var p := _on_sphere(u * VIS_AZ * grow, el, r)
+			row.append(_vert(Bone.HEAD, surf, col, p, p))
+		ids.append(row)
+	_grid(surf, ids)
 
 
 func _arm(s: float) -> void:
@@ -136,10 +204,43 @@ func _arm(s: float) -> void:
 	_sphere(fo, SUIT, C_JOINT, Vector3.ZERO, Vector3.ONE * 0.072, 0.0, TAU, -PI / 2, PI / 2, 16, 10)
 	_loft(fo, SUIT, C_FABRIC, [[-FOREARM + 0.02, 0.052, 0.052], [-0.15, 0.064, 0.064], [-0.02, 0.066, 0.066]], 18, 2.0)
 	_loft(fo, SUIT, C_METAL, [[-FOREARM - 0.005, 0.056, 0.056], [-FOREARM + 0.03, 0.056, 0.056]], 18, 2.0)
-	# glove: palm, curled fingers, thumb
-	_loft(ha, SUIT, C_JOINT, [[-0.085, 0.030, 0.045], [-0.04, 0.036, 0.052], [0.0, 0.035, 0.042]], 14, 3.0)
-	_loft(ha, SUIT, C_DARK, [[-0.14, 0.020, 0.036], [-0.115, 0.027, 0.046], [-0.08, 0.029, 0.045]], 14, 3.0, Vector3(-s * 0.014, 0, 0))
-	_box(ha, SUIT, C_DARK, Vector3(-s * 0.018, -0.06, -0.052), Vector3(0.034, 0.07, 0.030))
+	_glove(ha, s)
+
+
+## Pressurised EVA glove. Fingers point -Y, the palm faces the body (-s on X),
+## the thumb sits on the -Z side.
+func _glove(ha: int, s: float) -> void:
+	var into := Vector3(-s, 0, 0)
+	# wrist disconnect bearing and gauntlet
+	_loft(ha, SUIT, C_METAL, [[-0.012, 0.058, 0.058], [0.004, 0.061, 0.061], [0.018, 0.058, 0.058]], 24, 2.0)
+	_loft(ha, SUIT, C_DARK, [[-0.020, 0.052, 0.054], [-0.012, 0.055, 0.057]], 24, 2.0)
+	_loft(ha, SUIT, C_FABRIC, [[-0.050, 0.034, 0.047], [-0.020, 0.046, 0.053]], 20, 2.4)
+	# palm, rubber grip pad, strap and knuckle guard
+	_loft(ha, SUIT, C_JOINT, [[-0.108, 0.022, 0.050], [-0.092, 0.029, 0.054], [-0.055, 0.032, 0.050], [-0.040, 0.030, 0.042]], 22, 3.0)
+	_box(ha, SUIT, C_DARK, Vector3(-s * 0.029, -0.078, 0.0), Vector3(0.010, 0.055, 0.080))
+	_loft(ha, SUIT, C_DARK, [[-0.066, 0.034, 0.053], [-0.052, 0.034, 0.052]], 22, 3.0, Vector3.ZERO, false)
+	_tube(ha, SUIT, C_SHELL, [Vector3(s * 0.027, -0.093, -0.038), Vector3(s * 0.033, -0.093, 0.0), Vector3(s * 0.027, -0.093, 0.038)], 0.0095, 8)
+	# four curled fingers, index first
+	var lengths := [0.074, 0.082, 0.078, 0.064]
+	for f in 4:
+		var z := -0.037 + 0.0247 * f
+		var l: float = lengths[f] / 0.08
+		var base := Vector3(0, -0.102, z)
+		var mid := base + Vector3(-s * 0.007, -0.033 * l, 0)
+		var far := mid + Vector3(-s * 0.019 * l, -0.023 * l, 0)
+		var tip := far + Vector3(-s * 0.019 * l, -0.008 * l, 0)
+		_tube(ha, SUIT, C_JOINT, [base, mid], 0.0122, 10)
+		_tube(ha, SUIT, C_FABRIC, [mid, far], 0.0116, 10)
+		_tube(ha, SUIT, C_DARK, [far, tip], 0.0110, 10)
+		_tube(ha, SUIT, C_DARK, [mid + Vector3(0, 0.003, 0), mid - Vector3(0, 0.003, 0)], 0.0128, 10)
+	# thumb, opposed toward the fingers
+	var t0 := Vector3(-s * 0.012, -0.050, -0.040)
+	var t1 := t0 + Vector3(-s * 0.012, -0.030, -0.022)
+	var t2 := t1 + into * 0.012 + Vector3(0, -0.030, -0.004)
+	var t3 := t2 + into * 0.008 + Vector3(0, -0.018, 0.004)
+	_tube(ha, SUIT, C_JOINT, [t0, t1], 0.0180, 12)
+	_tube(ha, SUIT, C_FABRIC, [t1, t2], 0.0150, 10)
+	_tube(ha, SUIT, C_DARK, [t2, t3], 0.0135, 10)
 
 
 func _leg(s: float) -> void:
@@ -270,6 +371,54 @@ func _loft(bone: int, surf: int, col: Color, rings: Array, sides: int, power: fl
 			rim.append(_vert(bone, surf, col, pos[end][k], up))
 		for k in sides:
 			_tri(surf, centre, rim[k], rim[k + 1])
+
+
+## Round tube along a path, with domed ends (or closed into a loop).
+func _tube(bone: int, surf: int, col: Color, path: Array, radius: float, sides: int, closed := false) -> void:
+	var pts: Array = path.duplicate()
+	var radii: Array = []
+	radii.resize(pts.size())
+	radii.fill(radius)
+	if closed:
+		pts.append(pts[0])
+		radii.append(radius)
+	else:
+		var d0: Vector3 = (pts[0] - pts[1]).normalized()
+		var d1: Vector3 = (pts[-1] - pts[-2]).normalized()
+		pts.push_front(pts[0] + d0 * radius * 0.45)
+		radii.push_front(radius * 0.65)
+		pts.append(pts[-1] + d1 * radius * 0.45)
+		radii.append(radius * 0.65)
+	var n := pts.size()
+	var side := Vector3.ZERO
+	var ids: Array = []
+	var dirs: Array = []
+	for i in n:
+		var prev: Vector3 = pts[i - 1] if i > 0 else (pts[n - 2] if closed else pts[0])
+		var next: Vector3 = pts[i + 1] if i < n - 1 else (pts[1] if closed else pts[n - 1])
+		var t := (next - prev).normalized()
+		if side == Vector3.ZERO:
+			side = t.cross(Vector3.UP if absf(t.y) < 0.9 else Vector3.RIGHT)
+		side = (side - t * side.dot(t)).normalized()
+		var up := t.cross(side)
+		var row: Array[int] = []
+		for k in sides + 1:
+			var a := TAU * (k % sides) / sides
+			var nrm := side * cos(a) + up * sin(a)
+			row.append(_vert(bone, surf, col, pts[i] + nrm * radii[i], nrm))
+		ids.append(row)
+		dirs.append(t)
+	_grid(surf, ids)
+	if closed:
+		return
+	for end in [0, n - 1]:
+		var t: Vector3 = dirs[end] * (1.0 if end > 0 else -1.0)
+		var centre := _vert(bone, surf, col, pts[end] + t * radius * 0.12, t)
+		for k in sides:
+			var d: Dictionary = _data[surf]
+			var a := _vert(bone, surf, col, d.v[ids[end][k]] - _rest[bone], t)
+			var b := _vert(bone, surf, col, d.v[ids[end][k + 1]] - _rest[bone], t)
+			_tri(surf, centre, a, b)
 
 
 ## Ellipsoid patch. Azimuth 0 faces -Z.
