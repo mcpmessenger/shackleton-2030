@@ -2,7 +2,7 @@
   "schema_version": "1.0",
   "project": "Shackleton 2030",
   "wave": "3B",
-  "generated_at": "2026-12-25T05:22:13Z",
+  "generated_at": "2026-12-25T05:32:35Z",
   "style_ref": "anchors/nasa-hls-on-surface.jpg (reference-only; see ANCHORS.md)",
   "assets": [
     {
@@ -2142,9 +2142,9 @@
       "work_order": "WO-W3B-SURFACE",
       "generator": "project-gdscript",
       "prompt_or_source": "Wave 3B Surface & EVA scene (35m elevator, 1/6-g walking, O2/power/dust/frost HUD, EVA-1 near field, EVA-3 shadow run + ice + Orion pass, LTV rover driving + EVA-2 deploy)",
-      "model_version": "0.5.0",
+      "model_version": "0.5.1",
       "params_hash": "",
-      "output_sha256": "37381f02b48df464cc12cc3a9273b057f7529e4f37c681e34f5fdefc54f37944",
+      "output_sha256": "da31210f0f09a10d412afc65002b9139e180a0f9dcb95da7fb089ffb624b7dfe",
       "style_ref": "SURFACE-ACT.md \u00a72-\u00a73",
       "file": "game/scripts/surface_scene.gd",
       "format": "gdscript",
@@ -2162,6 +2162,12 @@
           "result": "passed",
           "evidence": "Verified on emulator-5554 (0.5.0, versionCode=23): ELEVATOR_DOWN(49.6s)->SURFACE_START->EVA-1 stops/samples/flag->SHADOW_ENTER/ICE_SAMPLE/SHADOW_EXIT->ROVER BOARD/SEATED/DRIVE_START->EVA-2 DEPLOY->ELEVATOR_UP(49.5s); 59.66 FPS mean (n=64, min=46.5), 0 errors.",
           "ts": "2026-12-25T05:22:13Z"
+        },
+        {
+          "gate": "W3B-ELEVATOR-RESPAWN-FIX-0.5.1",
+          "result": "passed",
+          "evidence": "Continuous no-teleport verification on emulator-5554 (0.5.1, versionCode=24): walk onto top platform -> ELEVATOR_DOWN(49.5s) -> walk off bottom (ELEVATOR_EXIT z=6.36 -> 9.7m) -> walk back on -> ELEVATOR_UP(49.5s) -> walk into airlock (z=3.0m) -> key_r & fall_recovery RESPAWN anchor=airlock (0.00,35.00,3.85), 59.27 FPS mean (n=58), 0 errors.",
+          "ts": "2026-12-25T05:32:35Z"
         }
       ]
     },

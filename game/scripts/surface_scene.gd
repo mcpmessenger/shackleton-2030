@@ -35,6 +35,8 @@ const ROVER_TRIS := 23502
 # --- Tuning Constants (disclosed in WAVE3B-REPORT.md) ---
 const ELEVATOR_TOP_Y := 35.0
 const ELEVATOR_BOTTOM_Y := 0.35
+const ELEVATOR_Z := 5.4
+const AIRLOCK_DECK_POS := Vector3(0.0, ELEVATOR_TOP_Y, 3.85)
 const ELEVATOR_SPEED := 0.70            # m/s stately 35 m ride (~49.5 s)
 const WALK_SPEED := 1.20                # m/s suited EVA pace
 const ROVER_MAX_SPEED := 3.00           # m/s jogging-pace cap per SURFACE-ACT
@@ -51,8 +53,8 @@ const LOOK_SENS := 0.0028
 
 enum Mode { ELEVATOR, WALKING, DRIVING }
 
-var camera_anchor := Vector3(0.0, ELEVATOR_TOP_Y + 1.65, 5.4)
-var camera_look_at := Vector3(0.0, ELEVATOR_TOP_Y + 1.65, -20.0)
+var camera_anchor := Vector3(0.0, ELEVATOR_TOP_Y + 1.65, 3.85)
+var camera_look_at := Vector3(0.0, ELEVATOR_TOP_Y + 1.65, 8.0)
 var panel: BeatPanel
 var extra_monitors: Array = []
 
@@ -125,6 +127,8 @@ var _low_o2_warned := false
 var _empty_o2_warned := false
 var _bound_warned := false
 var _surface_started := false
+var _on_airlock_deck := true
+var _was_on_platform := false
 var _orion_radio_fired := false
 var _rover_boarded_once := false
 var _rover_drive_logged := false
@@ -168,8 +172,8 @@ func build(verify_cfg: Dictionary = {}) -> void:
 	if ss is Array:
 		_script_events = ss
 
-	_sync_player_on_elevator()
-	_say("airlock_exit", "Airlock cycled. Board the elevator platform — ride down to Shackleton rim.")
+	respawn_at_airlock("spawn", false)
+	_say("airlock_exit", "Airlock cycled. Walk onto the elevator platform to ride down to Shackleton rim.")
 	_refresh_hud(true)
 
 
@@ -521,15 +525,39 @@ func _build_landed_ships() -> void:
 
 
 func _build_elevator() -> void:
-	_elevator_group = Node3D.new()
-	_elevator_group.name = "HlsElevatorPlatform"
-	_elevator_group.position = Vector3(0.0, ELEVATOR_TOP_Y, 5.4)
-	add_child(_elevator_group)
+	# Enclosed HLS Airlock Deck & Hatch at y = 35.0 m (z = 2.85..4.50 m) opening onto elevator at z = 5.4 m
+	var airlock_deck := Node3D.new()
+	airlock_deck.name = "HlsAirlockDeck"
+	airlock_deck.position = Vector3(0.0, ELEVATOR_TOP_Y, 3.65)
+	add_child(airlock_deck)
 
 	var m_deck := StandardMaterial3D.new()
 	m_deck.albedo_color = Color(0.24, 0.28, 0.33); m_deck.metallic = 0.6; m_deck.roughness = 0.42
 	var m_rail := StandardMaterial3D.new()
 	m_rail.albedo_color = Color(0.58, 0.68, 0.78); m_rail.metallic = 0.65; m_rail.roughness = 0.28
+	var m_wall := StandardMaterial3D.new()
+	m_wall.albedo_color = Color(0.82, 0.85, 0.89); m_wall.roughness = 0.50
+	var m_hatch := StandardMaterial3D.new()
+	m_hatch.albedo_color = Color(0.16, 0.20, 0.26); m_hatch.metallic = 0.5; m_hatch.roughness = 0.38
+
+	for spec in [
+		{"sz": Vector3(2.8, 0.14, 1.8), "pos": Vector3(0.0, -0.07, 0.0), "mat": m_deck},    # Airlock floor
+		{"sz": Vector3(2.8, 2.5, 0.16), "pos": Vector3(0.0, 1.25, -0.85), "mat": m_wall},   # Aft bulkhead
+		{"sz": Vector3(1.2, 2.0, 0.12), "pos": Vector3(0.0, 1.05, -0.74), "mat": m_hatch},  # Airlock hatch door
+		{"sz": Vector3(0.14, 2.5, 1.8), "pos": Vector3(-1.33, 1.25, 0.0), "mat": m_wall},   # Port wall
+		{"sz": Vector3(0.14, 2.5, 1.8), "pos": Vector3(1.33, 1.25, 0.0), "mat": m_wall},    # Stbd wall
+		{"sz": Vector3(2.8, 0.14, 1.8), "pos": Vector3(0.0, 2.48, 0.0), "mat": m_wall},     # Overhead brow
+	]:
+		var mi := MeshInstance3D.new()
+		var bm := BoxMesh.new(); bm.size = spec["sz"]
+		mi.mesh = bm; mi.material_override = spec["mat"]; mi.position = spec["pos"]
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		airlock_deck.add_child(mi)
+
+	_elevator_group = Node3D.new()
+	_elevator_group.name = "HlsElevatorPlatform"
+	_elevator_group.position = Vector3(0.0, ELEVATOR_TOP_Y, ELEVATOR_Z)
+	add_child(_elevator_group)
 
 	# Platform floor (2.4 m x 1.8 m)
 	var floor_m := MeshInstance3D.new()
@@ -539,7 +567,7 @@ func _build_elevator() -> void:
 	floor_m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_elevator_group.add_child(floor_m)
 
-	# Perimeter handrail bars + posts (grab rail for the 35 m ride)
+	# Side handrails along X = +/-1.12 m, leaving BOTH -Z (airlock) and +Z (surface) wide open (1.4 m central gap)!
 	for px in [-1.12, 1.12]:
 		for pz in [-0.82, 0.82]:
 			var post := MeshInstance3D.new()
@@ -548,22 +576,32 @@ func _build_elevator() -> void:
 			post.position = Vector3(px, 0.52, pz)
 			post.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			_elevator_group.add_child(post)
-	for pz in [-0.82, 0.82]:
-		var bar := MeshInstance3D.new()
-		var bm := CylinderMesh.new(); bm.top_radius = 0.022; bm.bottom_radius = 0.022; bm.height = 2.28
-		bar.mesh = bm; bar.material_override = m_rail
-		bar.rotation_degrees = Vector3(0.0, 0.0, 90.0)
-		bar.position = Vector3(0.0, 1.02, pz)
-		bar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		_elevator_group.add_child(bar)
+		var side_bar := MeshInstance3D.new()
+		var sbm := CylinderMesh.new(); sbm.top_radius = 0.022; sbm.bottom_radius = 0.022; sbm.height = 1.66
+		side_bar.mesh = sbm; side_bar.material_override = m_rail
+		side_bar.rotation_degrees = Vector3(90.0, 0.0, 0.0)
+		side_bar.position = Vector3(px, 1.02, 0.0)
+		side_bar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_elevator_group.add_child(side_bar)
 
-	# Elevator controls panel mounted on the front handrail
+	# Short corner return stub rails framing the 1.4 m central walk-through gap at both ends
+	for pz in [-0.82, 0.82]:
+		for sx in [-0.91, 0.91]:
+			var stub := MeshInstance3D.new()
+			var stm := CylinderMesh.new(); stm.top_radius = 0.020; stm.bottom_radius = 0.020; stm.height = 0.42
+			stub.mesh = stm; stub.material_override = m_rail
+			stub.rotation_degrees = Vector3(0.0, 0.0, 90.0)
+			stub.position = Vector3(sx, 1.02, pz)
+			stub.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			_elevator_group.add_child(stub)
+
+	# Elevator controls panel mounted on the port side rail (clear of central walk-through!)
 	_elev_panel = BeatPanel.new()
 	_elev_panel.name = "ElevatorControlPanel"
 	_elevator_group.add_child(_elev_panel)
-	_elev_panel.build(480, 260, Vector2(0.68, 0.37), "spacex", "elevator_panel")
-	_elev_panel.position = Vector3(-0.62, 1.18, 0.72)
-	_elev_panel.rotation_degrees = Vector3(-12.0, 18.0, 0.0)
+	_elev_panel.build(480, 260, Vector2(0.64, 0.35), "spacex", "elevator_panel")
+	_elev_panel.position = Vector3(-0.98, 1.18, 0.15)
+	_elev_panel.rotation_degrees = Vector3(-10.0, 68.0, 0.0)
 	_elev_panel.button_pressed.connect(_on_hud_button)
 
 
@@ -793,18 +831,75 @@ func _on_hud_button(btn_id: String) -> void:
 		toggle_headlights()
 	elif btn_id == "exit_rover":
 		exit_rover()
+	elif btn_id == "reset_airlock":
+		respawn_at_airlock("hud")
 	elif btn_id == "menu":
 		menu_requested.emit()
 
 
+func _is_on_platform_footprint(pos: Vector3) -> bool:
+	return absf(pos.x) <= 1.22 and absf(pos.z - ELEVATOR_Z) <= 0.95
+
+
+func _is_on_airlock_deck_footprint(pos: Vector3) -> bool:
+	return absf(pos.x) <= 1.28 and pos.z >= 2.85 and pos.z <= 4.52
+
+
+func respawn_at_airlock(reason: String = "manual", announce: bool = true) -> void:
+	if mode == Mode.DRIVING and _rover:
+		rover_speed = 0.0
+		_rover.set_speed_mps(0.0)
+	_audio.stop_all()
+	mode = Mode.WALKING
+	elev_y = ELEVATOR_TOP_Y
+	elev_dir = 0
+	if _elevator_group:
+		_elevator_group.position = Vector3(0.0, ELEVATOR_TOP_Y, ELEVATOR_Z)
+	_on_airlock_deck = true
+	_was_on_platform = false
+	player_pos = AIRLOCK_DECK_POS
+	look_yaw = PI  # Facing +Z out of airlock onto the open elevator platform
+	look_pitch = -0.05
+	o2_pct = 100.0
+	power_pct = 100.0
+	in_shadow = false
+	headlights_on = false
+	_low_o2_warned = false
+	_empty_o2_warned = false
+	_bound_warned = false
+	if _headlamp:
+		_headlamp.visible = false
+	if _frost_quad:
+		_frost_quad.visible = false
+	if _companion and not _script_cam_override:
+		if _companion.get_parent() != self:
+			_companion.get_parent().remove_child(_companion)
+			add_child(_companion)
+		_companion.position = Vector3(0.62, ELEVATOR_TOP_Y, 3.85)
+		_companion.rotation_degrees = Vector3(0.0, 180.0, 0.0)
+		_companion.call("set_pose", "stand")
+	print("[EVA] RESPAWN anchor=airlock reason=%s pos=(%.2f,%.2f,%.2f)" % [
+		reason, player_pos.x, player_pos.y, player_pos.z
+	])
+	if announce:
+		_say("respawn_airlock", "Returned to HLS airlock deck. Suit O2 and power restored.")
+	_refresh_hud(true)
+
+
 func start_elevator(dir: int) -> void:
+	if dir == 0:
+		return
 	if mode != Mode.ELEVATOR:
-		# Board elevator from bottom
-		var p_ground := Vector3(0.0, sample_terrain_y(0.0, 5.4), 5.4)
-		if player_pos.distance_to(p_ground) > 12.0:
+		# Allow boarding from either end when standing on or right beside the platform
+		var at_top := (elev_y >= ELEVATOR_TOP_Y - 0.8 and (_is_on_platform_footprint(player_pos) or _is_on_airlock_deck_footprint(player_pos)))
+		var at_bot := (elev_y <= ELEVATOR_BOTTOM_Y + 0.8 and player_pos.distance_to(Vector3(0.0, sample_terrain_y(0.0, ELEVATOR_Z), ELEVATOR_Z)) <= 4.5)
+		if dir < 0 and not at_top:
+			return
+		if dir > 0 and not at_bot:
 			return
 		mode = Mode.ELEVATOR
-		elev_y = ELEVATOR_BOTTOM_Y
+		elev_y = ELEVATOR_TOP_Y if dir < 0 else ELEVATOR_BOTTOM_Y
+		_on_airlock_deck = false
 	elev_dir = dir
 	elev_ride_timer = 0.0
 	_audio.set_elevator(true)
@@ -813,10 +908,11 @@ func start_elevator(dir: int) -> void:
 
 
 func _step_off_elevator() -> void:
-	if mode != Mode.ELEVATOR or elev_y > ELEVATOR_BOTTOM_Y + 0.6:
+	if elev_y > ELEVATOR_BOTTOM_Y + 0.6:
 		return
 	mode = Mode.WALKING
 	elev_dir = 0
+	_on_airlock_deck = false
 	_audio.set_elevator(false)
 	var ground_p := Vector3(0.0, sample_terrain_y(0.0, 7.6), 7.6)
 	player_pos = ground_p
@@ -885,24 +981,22 @@ func _sync_companion_in_rover() -> void:
 
 func _interact_nearest() -> void:
 	if mode == Mode.ELEVATOR:
-		if elev_y <= ELEVATOR_BOTTOM_Y + 0.6 and elev_dir == 0:
-			_step_off_elevator()
-		elif elev_y >= ELEVATOR_TOP_Y - 0.6 and elev_dir == 0:
-			start_elevator(-1)
 		return
 
+	# Check boarding/starting elevator when standing on or near platform at either end
+	if mode == Mode.WALKING:
+		if elev_y >= ELEVATOR_TOP_Y - 0.8 and (_is_on_platform_footprint(player_pos) or _is_on_airlock_deck_footprint(player_pos)):
+			start_elevator(-1)
+			return
+		if elev_y <= ELEVATOR_BOTTOM_Y + 0.8 and (_is_on_platform_footprint(player_pos) or player_pos.distance_to(Vector3(0.0, sample_terrain_y(0.0, ELEVATOR_Z), ELEVATOR_Z)) <= 3.8):
+			start_elevator(1)
+			return
+
 	# Check boarding rover if walking nearby
-	if mode == Mode.WALKING and _rover:
+	if mode == Mode.WALKING and _rover and not _on_airlock_deck:
 		var deck_w := _rover.to_global((_rover.get_node("DeckBoard") as Node3D).position)
 		if player_pos.distance_to(deck_w) <= 4.0 or player_pos.distance_to(rover_pos) <= 4.2:
 			board_rover()
-			return
-
-	# Check boarding elevator from bottom if walking nearby
-	if mode == Mode.WALKING:
-		var elev_bot := Vector3(0.0, sample_terrain_y(0.0, 5.4), 5.4)
-		if player_pos.distance_to(elev_bot) <= 3.8:
-			start_elevator(1)
 			return
 
 	# Check EVA stops
@@ -968,13 +1062,7 @@ func _input(event: InputEvent) -> void:
 		elif kc == KEY_L:
 			toggle_headlights()
 		elif kc == KEY_R:
-			# Reset to elevator top
-			mode = Mode.ELEVATOR
-			elev_y = ELEVATOR_TOP_Y
-			elev_dir = 0
-			_audio.stop_all()
-			_sync_player_on_elevator()
-			_refresh_hud(true)
+			respawn_at_airlock("key_r")
 
 
 func _process_script_events() -> void:
@@ -1028,6 +1116,12 @@ func _process_script_events() -> void:
 			if bool(ev.get("clear_cam_override", false)):
 				_fit_driver_dummy.visible = false
 				_script_cam_override = false
+			if bool(ev.get("respawn", false)):
+				respawn_at_airlock(str(ev.get("reason", "script")))
+			if bool(ev.get("trigger_oob", false)):
+				mode = Mode.WALKING
+				_on_airlock_deck = false
+				player_pos = Vector3(0.0, sample_terrain_y(0.0, 0.0) - 10.0, 0.0)
 			if ev.has("probe_tag"):
 				print("[EVA] PROBE tag=%s t=%.2f mode=%d pos=(%.1f,%.1f,%.1f) elev_y=%.1f o2=%.1f" % [
 					str(ev["probe_tag"]), _total_t, mode, player_pos.x, player_pos.y, player_pos.z, elev_y, o2_pct
@@ -1041,7 +1135,7 @@ func _process(delta: float) -> void:
 
 	_process_script_events()
 
-	# Gamepad look
+	# Gamepad look + Start button rescue -> always airlock
 	for joy in Input.get_connected_joypads():
 		var rx := Input.get_joy_axis(joy, JOY_AXIS_RIGHT_X)
 		var ry := Input.get_joy_axis(joy, JOY_AXIS_RIGHT_Y)
@@ -1049,6 +1143,8 @@ func _process(delta: float) -> void:
 			look_yaw = wrapf(look_yaw - rx * 1.4 * dt, -PI, PI)
 		if absf(ry) > 0.16:
 			look_pitch = clampf(look_pitch - ry * 1.1 * dt, -1.15, 1.05)
+		if Input.is_joy_button_pressed(joy, JOY_BUTTON_START):
+			respawn_at_airlock("gamepad_start")
 
 	match mode:
 		Mode.ELEVATOR:
@@ -1075,26 +1171,44 @@ func _tick_elevator(dt: float) -> void:
 			elev_y = ELEVATOR_BOTTOM_Y
 			elev_dir = 0
 			_audio.set_elevator(false)
+			# Disengage platform carry immediately on arrival — player walks freely off onto surface!
+			mode = Mode.WALKING
+			_on_airlock_deck = false
+			_was_on_platform = true
+			if _elevator_group:
+				_elevator_group.position = Vector3(0.0, elev_y, ELEVATOR_Z)
+			player_pos = Vector3(0.0, ELEVATOR_BOTTOM_Y, ELEVATOR_Z)
 			print("[EVA] ELEVATOR_DOWN dur=%.1fs" % elev_ride_timer)
-			_say("elev_bottom", "Elevator at surface. Step off onto Shackleton rim.")
+			_say("elev_bottom", "Elevator at surface. Walk forward off the platform onto Shackleton rim.")
+			_refresh_hud(true)
+			return
 		elif elev_dir > 0 and elev_y >= ELEVATOR_TOP_Y:
 			elev_y = ELEVATOR_TOP_Y
 			elev_dir = 0
 			_audio.set_elevator(false)
+			# Disengage platform carry immediately on arrival — player walks freely into airlock!
+			mode = Mode.WALKING
+			_on_airlock_deck = true
+			_was_on_platform = true
+			if _elevator_group:
+				_elevator_group.position = Vector3(0.0, elev_y, ELEVATOR_Z)
+			player_pos = Vector3(0.0, ELEVATOR_TOP_Y, ELEVATOR_Z)
 			print("[EVA] ELEVATOR_UP dur=%.1fs" % elev_ride_timer)
-			_say("elev_top", "Returned to airlock deck. EVA complete.")
+			_say("elev_top", "Returned to airlock deck. Walk forward into the airlock.")
+			_refresh_hud(true)
+			return
 	_sync_player_on_elevator()
 
 
 func _sync_player_on_elevator() -> void:
 	if _elevator_group:
-		_elevator_group.position = Vector3(0.0, elev_y, 5.4)
-	player_pos = Vector3(-0.38, elev_y, 5.4)
+		_elevator_group.position = Vector3(0.0, elev_y, ELEVATOR_Z)
+	player_pos = Vector3(-0.35, elev_y, ELEVATOR_Z)
 	if _companion and not _script_cam_override:
 		if _companion.get_parent() != self:
 			_companion.get_parent().remove_child(_companion)
 			add_child(_companion)
-		_companion.position = Vector3(0.55, elev_y, 5.25)
+		_companion.position = Vector3(0.55, elev_y, ELEVATOR_Z - 0.15)
 		_companion.rotation_degrees = Vector3(0.0, 195.0, 0.0)
 		_companion.call("set_pose", "stand")
 
@@ -1120,8 +1234,32 @@ func _tick_walking(dt: float) -> void:
 	else:
 		walk_bob_phase = move_toward(walk_bob_phase, 0.0, dt * 4.0)
 
-	# Soft playable perimeter (no invisible wall)
+	# Upper-deck / elevator continuity at y = 35.0 m (airlock deck <-> elevator platform)
+	var on_plat := _is_on_platform_footprint(player_pos)
+	var on_airlock := _is_on_airlock_deck_footprint(player_pos)
+	if _on_airlock_deck or (elev_y >= ELEVATOR_TOP_Y - 0.8 and on_plat):
+		# Keep player safely inside airlock deck + top elevator footprint (no 35 m fall off edge)
+		player_pos.x = clampf(player_pos.x, -1.08, 1.08)
+		player_pos.z = clampf(player_pos.z, 2.95, ELEVATOR_Z + 0.78)
+		player_pos.y = ELEVATOR_TOP_Y
+		_on_airlock_deck = true
+		var now_plat := _is_on_platform_footprint(player_pos)
+		if now_plat and not _was_on_platform:
+			print("[EVA] ELEVATOR_BOARD end=top pos=(%.2f,%.2f,%.2f)" % [player_pos.x, player_pos.y, player_pos.z])
+		elif not now_plat and _was_on_platform:
+			print("[EVA] ELEVATOR_EXIT end=top pos=(%.2f,%.2f,%.2f)" % [player_pos.x, player_pos.y, player_pos.z])
+		_was_on_platform = now_plat
+		if _companion and not _script_cam_override:
+			var ctgt := Vector3(0.55, ELEVATOR_TOP_Y, clampf(player_pos.z - 0.25, 3.2, ELEVATOR_Z + 0.4))
+			_companion.position = _companion.position.lerp(ctgt, clampf(dt * 3.0, 0.0, 1.0))
+			_companion.call("set_look_target", player_pos + Vector3(0.0, 1.65, 0.0))
+		return
+
+	# Surface level: soft playable perimeter & out-of-bounds rescue
 	var dist_lz := Vector2(player_pos.x, player_pos.z).length()
+	if dist_lz > SOFT_BOUND_RADIUS + 40.0:
+		respawn_at_airlock("out_of_bounds")
+		return
 	if dist_lz > SOFT_BOUND_RADIUS:
 		if not _bound_warned:
 			_bound_warned = true
@@ -1131,7 +1269,24 @@ func _tick_walking(dt: float) -> void:
 	elif dist_lz < SOFT_BOUND_RADIUS - 20.0:
 		_bound_warned = false
 
-	player_pos.y = sample_terrain_y(player_pos.x, player_pos.z)
+	var ground_y := sample_terrain_y(player_pos.x, player_pos.z)
+	if player_pos.y < ground_y - 4.0:
+		respawn_at_airlock("fall_recovery")
+		return
+
+	# Smoothly blend deck height when walking on/off bottom elevator platform
+	if on_plat and elev_y <= ELEVATOR_BOTTOM_Y + 0.8:
+		player_pos.y = maxf(ground_y, elev_y)
+		if not _was_on_platform:
+			print("[EVA] ELEVATOR_BOARD end=bottom pos=(%.2f,%.2f,%.2f)" % [player_pos.x, player_pos.y, player_pos.z])
+	else:
+		player_pos.y = ground_y
+		if _was_on_platform:
+			print("[EVA] ELEVATOR_EXIT end=bottom pos=(%.2f,%.2f,%.2f)" % [player_pos.x, player_pos.y, player_pos.z])
+		if not _surface_started:
+			_surface_started = true
+			print("[EVA] SURFACE_START pos=(%.1f,%.1f,%.1f)" % [player_pos.x, player_pos.y, player_pos.z])
+	_was_on_platform = on_plat
 
 	# Companion follows at 2.6 m trailing offset
 	if _companion:
@@ -1295,25 +1450,29 @@ func sync_camera_origin(menu_origin: XROrigin3D, menu_cam: XRCamera3D) -> void:
 func _refresh_hud(_force: bool) -> void:
 	if panel:
 		var mode_names := ["ELEVATOR", "EVA WALK", "LTV DRIVE"]
-		var mode_lbl: String = mode_names[mode]
+		var mode_lbl: String = "AIRLOCK" if (mode == Mode.WALKING and _on_airlock_deck) else mode_names[mode]
 		var btns: Array = []
 		if mode == Mode.ELEVATOR:
-			if elev_y <= ELEVATOR_BOTTOM_Y + 0.6:
-				btns.append({"id": "step_off", "label": "F · STEP OFF ONTO RIM", "rect": Rect2(22, 232, 340, 54), "accent": true})
-			else:
-				btns.append({"id": "elev_down", "label": "RIDE DOWN (35 M)", "rect": Rect2(22, 232, 340, 54), "accent": true})
-			btns.append({"id": "menu", "label": "M · MENU", "rect": Rect2(378, 232, 340, 54)})
+			btns = [
+				{"id": "reset_airlock", "label": "R · AIRLOCK RESPAWN", "rect": Rect2(22, 232, 340, 54)},
+				{"id": "menu", "label": "M · MENU", "rect": Rect2(378, 232, 340, 54)},
+			]
 		elif mode == Mode.DRIVING:
 			btns = [
 				{"id": "headlights", "label": "L · LIGHTS (%s)" % ("ON" if headlights_on else "OFF"), "rect": Rect2(22, 232, 224, 54)},
 				{"id": "interact", "label": "F · STOP/DEPLOY", "rect": Rect2(258, 232, 224, 54), "accent": true},
 				{"id": "exit_rover", "label": "STEP DOWN", "rect": Rect2(494, 232, 224, 54)},
 			]
+		elif _on_airlock_deck:
+			btns = [
+				{"id": "elev_down", "label": "F · RIDE DOWN (35 M)", "rect": Rect2(22, 232, 340, 54), "accent": true},
+				{"id": "menu", "label": "M · MENU", "rect": Rect2(378, 232, 340, 54)},
+			]
 		else:
 			btns = [
-				{"id": "interact", "label": "F · INTERACT / BOARD", "rect": Rect2(22, 232, 340, 54), "accent": true},
-				{"id": "headlights", "label": "L · LAMP (%s)" % ("ON" if headlights_on else "OFF"), "rect": Rect2(378, 232, 165, 54)},
-				{"id": "menu", "label": "M · MENU", "rect": Rect2(553, 232, 165, 54)},
+				{"id": "interact", "label": "F · INTERACT / BOARD", "rect": Rect2(22, 232, 300, 54), "accent": true},
+				{"id": "headlights", "label": "L · LAMP (%s)" % ("ON" if headlights_on else "OFF"), "rect": Rect2(334, 232, 185, 54)},
+				{"id": "reset_airlock", "label": "R · AIRLOCK", "rect": Rect2(531, 232, 187, 54)},
 			]
 
 		panel.set_content({
