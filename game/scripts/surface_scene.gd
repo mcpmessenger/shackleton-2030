@@ -1,0 +1,1352 @@
+# Shackleton 2030 — Wave 3B: The Surface (0.5.0).
+# Implements SURFACE-ACT.md §2-§3 on top of 0.4.1 (cc824d6):
+# - Part 0: LTV Rover (res://ltv_rover/ verbatim) + crew_v3 fit + Cargo HLS on sunlit rim.
+# - Part 1: 35 m exterior elevator ride (DOWN / UP at 0.70 m/s, handrail, crewmate alongside).
+# - Part 2: 1/6-g surface walking (1.2 m/s) on baked Site04 DEM, SpaceX Suit HUD (O2/Power/Dust/Frost).
+# - Part 3: EVA-1 near-field (legs, ring, dustline, 2 samples, flag & plaque at pole point).
+# - Part 4: EVA-3 shadow run (permanent shadow boundary, headlamp cone, Orion overhead + crew radio, ice sample, return).
+# - Part 5: Rover driving (3.0 m/s cap, DEM terrain-following, headlights, live console) + EVA-2 rim traverse (3 stops + deploy).
+class_name SurfaceScene
+extends Node3D
+
+signal menu_requested()
+
+# --- Locked 2030-06-24T12:00Z Ephemeris (from Wave 3A Part 0) ---
+const LOCK_DATE := "2030-06-24T12:00Z"
+const LOCK_LZ_GRID_R := 40
+const LOCK_LZ_GRID_C := 38
+const LOCK_SUN_EL_DEG := 0.60
+const LOCK_EARTH_EL_DEG := 5.25
+const TERRAIN_YAW_DEG := 5.26
+
+const DEM_BIN_PATH := "res://data/shackleton_dem.bin"
+const DEM_NORM_PATH := "res://textures/shackleton_lola_normals.png"
+const EARTH_TEX_PATH := "res://textures/earth_viirs_recent.jpg"
+const ROVER_SCENE_PATH := "res://ltv_rover/ltv_rover.tscn"
+const CREW_SCENE_PATH := "res://crew/astronaut.tscn"
+const MOON_RADIUS_M := 1737400.0
+
+# --- Rover Crew-Fit Offset (verified against crew_v3 seated_hls & ltv_rover seats) ---
+# seated_hls: thighs on y=0.55 pan, PLSS back z=+0.44; ltv_rover pan y=0.88, lumbar face z=+0.24 behind anchor.
+# Offset shifts figure up +0.33 m (pan->0.88 m) and forward -0.24 m (PLSS clears lumbar by 4 cm).
+const ROVER_CREW_FIT_OFFSET := Vector3(0.0, -0.67, -0.24)  # relative to SeatDriver/SeatPassenger anchor (y=1.00 -> fig y=0.33)
+const ROVER_TRIS := 23502
+
+# --- Tuning Constants (disclosed in WAVE3B-REPORT.md) ---
+const ELEVATOR_TOP_Y := 35.0
+const ELEVATOR_BOTTOM_Y := 0.35
+const ELEVATOR_SPEED := 0.70            # m/s stately 35 m ride (~49.5 s)
+const WALK_SPEED := 1.20                # m/s suited EVA pace
+const ROVER_MAX_SPEED := 3.00           # m/s jogging-pace cap per SURFACE-ACT
+const ROVER_ACCEL := 2.40               # m/s^2
+const ROVER_TURN_RATE := 1.15           # rad/s
+const O2_DRAIN_PER_SEC := 0.14          # %/s slow EVA drain
+const O2_REFILL_PER_SEC := 4.5          # %/s near ship
+const POWER_DRAIN_PER_SEC := 0.08       # %/s
+const POWER_HEADLIGHT_EXTRA := 0.06     # %/s
+const SHIP_REFILL_RADIUS := 16.0        # m around HLS
+const SOFT_BOUND_RADIUS := 330.0        # m playable rim soft perimeter
+const SHADOW_ENTER_X := 220.0           # m east toward crater floor -> permanent shadow
+const LOOK_SENS := 0.0028
+
+enum Mode { ELEVATOR, WALKING, DRIVING }
+
+var camera_anchor := Vector3(0.0, ELEVATOR_TOP_Y + 1.65, 5.4)
+var camera_look_at := Vector3(0.0, ELEVATOR_TOP_Y + 1.65, -20.0)
+var panel: BeatPanel
+var extra_monitors: Array = []
+
+# Terrain & environment
+var _dem_n := 0
+var _dem_tile_m := 16000.0
+var _dem_elevs := PackedFloat32Array()
+var _lz_raw_x := 0.0
+var _lz_raw_y := 0.0
+var _lz_raw_z := 0.0
+var _terrain_yaw_rad := deg_to_rad(TERRAIN_YAW_DEG)
+var _terrain_mat: ShaderMaterial
+var _skirt_mat: ShaderMaterial
+var _sun_light: DirectionalLight3D
+var _env: Environment
+var _earth_mesh: MeshInstance3D
+
+# Vehicles & crew
+var _hls_main: Node3D
+var _hls_cargo: Node3D
+var _hull_dust_band: MeshInstance3D
+var _hull_dust_mat: StandardMaterial3D
+var _elevator_group: Node3D
+var _elev_panel: BeatPanel
+var _rover: LTVRover
+var _companion: Node3D
+var _fit_driver_dummy: Node3D
+var _orion_pass: MeshInstance3D
+var _orion_pass_t := 0.0
+
+# Player rig (camera-coupled head, headlamp, frost visor, suit HUD)
+var _head_rig: Node3D
+var _headlamp: SpotLight3D
+var _frost_quad: MeshInstance3D
+var _frost_mat: ShaderMaterial
+var _audio: SurfaceAudio
+
+# Interactive waypoints & markers
+var _stops: Array[Dictionary] = []
+var _completed_stops: Dictionary = {}
+var _flag_group: Node3D
+var _deploy_pkg: Node3D
+var _shadow_beacons: Array[MeshInstance3D] = []
+
+# Live state
+var mode: int = Mode.ELEVATOR
+var elev_y: float = ELEVATOR_TOP_Y
+var elev_dir: int = 0          # -1 down, +1 up, 0 stopped
+var elev_ride_timer: float = 0.0
+var elev_speed_mult: float = 1.0
+var player_pos := Vector3(0.0, ELEVATOR_TOP_Y, 5.5)
+var player_vel := Vector3.ZERO
+var walk_bob_phase: float = 0.0
+var step_audio_timer: float = 0.0
+var look_yaw := 0.0
+var look_pitch := -0.05
+
+var rover_pos := Vector3(-22.0, 0.0, -28.0)
+var rover_yaw := 0.25          # facing ~NNW along the sunlit rim toward Cargo HLS
+var rover_speed := 0.0
+var rover_steer := 0.0
+var rover_headlights := false
+
+var o2_pct := 100.0
+var power_pct := 100.0
+var dust_pct := 8.0
+var in_shadow := false
+var headlights_on := false
+var _low_o2_warned := false
+var _empty_o2_warned := false
+var _bound_warned := false
+var _surface_started := false
+var _orion_radio_fired := false
+var _rover_boarded_once := false
+var _rover_drive_logged := false
+var _current_caption := ""
+var _hud_timer := 0.0
+var _total_t := 0.0
+
+# Input & verification script
+var _mouse_dragging := false
+var _last_mouse_pos := Vector2.ZERO
+var _verify_cfg: Dictionary = {}
+var _script_events: Array = []
+var _script_fired: Dictionary = {}
+var _script_walk := Vector2.ZERO
+var _script_drive := Vector2.ZERO
+var _script_cam_override := false
+var _script_cam_pos := Vector3.ZERO
+var _script_cam_look := Vector3.ZERO
+
+
+func build(verify_cfg: Dictionary = {}) -> void:
+	name = "SurfaceScene"
+	_verify_cfg = verify_cfg
+
+	_audio = SurfaceAudio.new()
+	_audio.name = "SurfaceAudio"
+	add_child(_audio)
+
+	_build_environment()
+	_build_starfield()
+	_load_and_build_terrain()
+	_build_earth_viirs()
+	_build_landed_ships()
+	_build_elevator()
+	_build_rover_and_crew()
+	_build_player_rig()
+	_build_eva_stops_and_routes()
+	_build_orion_pass()
+
+	var ss: Variant = _verify_cfg.get("surface_script", null)
+	if ss is Array:
+		_script_events = ss
+
+	_sync_player_on_elevator()
+	_say("airlock_exit", "Airlock cycled. Board the elevator platform — ride down to Shackleton rim.")
+	_refresh_hud(true)
+
+
+func _build_environment() -> void:
+	_env = Environment.new()
+	_env.background_mode = Environment.BG_COLOR
+	_env.background_color = Color(0.0015, 0.002, 0.0045)
+	_env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	_env.ambient_light_color = Color(0.68, 0.74, 0.85)
+	_env.ambient_light_energy = 0.42
+	_env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
+	VisualGrade.apply(_env)
+	var we := WorldEnvironment.new()
+	we.name = "SurfaceEnvironment"
+	we.environment = _env
+	add_child(we)
+
+	_sun_light = DirectionalLight3D.new()
+	_sun_light.name = "PolarGrazingSun"
+	_sun_light.transform = Transform3D(Basis.looking_at(Vector3(0.82, -0.06, 0.57).normalized(), Vector3.UP), Vector3.ZERO)
+	_sun_light.light_color = Color(1.0, 0.98, 0.95)
+	_sun_light.light_energy = 1.45
+	_sun_light.shadow_enabled = false
+	add_child(_sun_light)
+
+
+func _build_starfield() -> void:
+	var star_count := 300
+	var dot := BoxMesh.new()
+	dot.size = Vector3(5.2, 5.2, 5.2)
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.vertex_color_use_as_albedo = true
+	dot.material = mat
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.mesh = dot
+	mm.instance_count = star_count
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 203035
+	for i in range(star_count):
+		var yaw := rng.randf_range(-PI, PI)
+		var pitch := rng.randf_range(0.02, 1.30)
+		var dist := rng.randf_range(5000.0, 6600.0)
+		var dir := Vector3(sin(yaw) * cos(pitch), sin(pitch), -cos(yaw) * cos(pitch))
+		var s := rng.randf_range(0.55, 1.45)
+		mm.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3(s, s, s)), dir * dist))
+		var b := rng.randf_range(0.48, 1.0)
+		mm.set_instance_color(i, Color(b * 0.95, b * 0.97, b))
+	var mmi := MultiMeshInstance3D.new()
+	mmi.name = "Starfield"
+	mmi.multimesh = mm
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mmi)
+
+
+func _load_and_build_terrain() -> void:
+	var f := FileAccess.open(DEM_BIN_PATH, FileAccess.READ)
+	if f == null:
+		push_error("[SURFACE] Missing DEM: " + DEM_BIN_PATH)
+		return
+	var magic := f.get_buffer(4).get_string_from_ascii()
+	if magic != "SHK1":
+		push_error("[SURFACE] Invalid DEM magic: " + magic)
+		return
+	_dem_n = f.get_32()
+	_dem_tile_m = f.get_float()
+	var _min_e := f.get_float()
+	var _max_e := f.get_float()
+	var count := _dem_n * _dem_n
+	_dem_elevs.resize(count)
+	for i in range(count):
+		_dem_elevs[i] = f.get_float()
+	f.close()
+
+	var step := _dem_tile_m / float(_dem_n - 1)
+	var half_s := _dem_tile_m * 0.5
+	_lz_raw_x = -half_s + float(LOCK_LZ_GRID_C) * step
+	_lz_raw_z = -half_s + float(LOCK_LZ_GRID_R) * step
+	_lz_raw_y = _dem_elevs[LOCK_LZ_GRID_R * _dem_n + LOCK_LZ_GRID_C]
+
+	var verts := PackedVector3Array()
+	var uvs := PackedVector2Array()
+	var normals := PackedVector3Array()
+	var indices := PackedInt32Array()
+	verts.resize(count)
+	uvs.resize(count)
+	normals.resize(count)
+
+	for r in range(_dem_n):
+		var v := float(r) / float(_dem_n - 1)
+		var pz := -half_s + float(r) * step - _lz_raw_z
+		for c in range(_dem_n):
+			var u := float(c) / float(_dem_n - 1)
+			var px := -half_s + float(c) * step - _lz_raw_x
+			var idx := r * _dem_n + c
+			verts[idx] = Vector3(px, _dem_elevs[idx] - _lz_raw_y, pz)
+			uvs[idx] = Vector2(u, v)
+			normals[idx] = Vector3.UP
+
+	var quads := (_dem_n - 1) * (_dem_n - 1)
+	indices.resize(quads * 6)
+	var k := 0
+	for r in range(_dem_n - 1):
+		for c in range(_dem_n - 1):
+			var i0 := r * _dem_n + c
+			var i1 := i0 + 1
+			var i2 := i0 + _dem_n
+			var i3 := i2 + 1
+			indices[k] = i0; indices[k + 1] = i1; indices[k + 2] = i2
+			indices[k + 3] = i1; indices[k + 4] = i3; indices[k + 5] = i2
+			k += 6
+
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_INDEX] = indices
+	var arr_mesh := ArrayMesh.new()
+	arr_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+
+	var norm_tex := ResourceLoader.load(DEM_NORM_PATH) as Texture2D
+	var baked_sun := Vector3(cos(deg_to_rad(215.0)) * cos(deg_to_rad(3.2)), sin(deg_to_rad(3.2)), sin(deg_to_rad(215.0)) * cos(deg_to_rad(3.2))).normalized()
+
+	var shader := Shader.new()
+	shader.code = """
+shader_type spatial;
+render_mode unshaded, cull_back;
+
+uniform sampler2D lola_map : filter_linear, repeat_disable;
+uniform vec3 sun_dir_local = vec3(-0.82, 0.06, -0.57);
+uniform float is_skirt = 0.0;
+uniform vec3 lamp_pos = vec3(0.0, 2.0, 0.0);
+uniform vec3 lamp_dir = vec3(0.0, 0.0, -1.0);
+uniform float lamp_on = 0.0;
+uniform float shadow_x_start = 215.0;
+
+varying vec2 v_uv;
+varying vec3 v_world_pos;
+
+float hash2(vec2 p) {
+	p = fract(p * vec2(123.34, 456.21));
+	p += dot(p, p + 45.32);
+	return fract(p.x * p.y);
+}
+
+float noise2(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(hash2(i), hash2(i + vec2(1.0, 0.0)), f.x),
+		mix(hash2(i + vec2(0.0, 1.0)), hash2(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+
+void vertex() {
+	v_uv = UV;
+	v_world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+}
+
+void fragment() {
+	vec2 uv_s = clamp(v_uv, vec2(0.002), vec2(0.998));
+	vec4 m = texture(lola_map, uv_s);
+	float nx = m.r * 2.0 - 1.0;
+	float nz = m.g * 2.0 - 1.0;
+	float ny = sqrt(max(1.0 - nx * nx - nz * nz, 0.0));
+	vec3 n = normalize(vec3(nx, ny, nz));
+	float shadow_vis = m.b;
+	float norm_elev = m.a;
+
+	float g_mid = noise2(v_world_pos.xz * 0.14);
+	float g_fine = noise2(v_world_pos.xz * 1.35);
+	float grain = (g_mid - 0.5) * 0.14 + (g_fine - 0.5) * 0.11;
+
+	vec3 l = normalize(sun_dir_local);
+	vec3 n_hi = normalize(vec3(n.x * 2.3, n.y, n.z * 2.3));
+	float relief = max(dot(n_hi, l), 0.0) / (max(l.y, 0.04) + 0.28);
+	float lommel = pow(clamp(relief, 0.0, 2.2), 0.85);
+	float base_albedo = clamp(mix(0.28, 0.80, norm_elev) + grain, 0.10, 0.90);
+
+	// Permanent shadow boundary along +X into Shackleton crater
+	float psr = 1.0 - smoothstep(shadow_x_start - 22.0, shadow_x_start + 16.0, v_world_pos.x);
+	float lit = (lommel * mix(0.025, 1.12, shadow_vis * shadow_vis) * psr) + 0.004;
+
+	// Real-time helmet / rover headlamp spotlight cone on the regolith
+	float lamp_lit = 0.0;
+	if (lamp_on > 0.5) {
+		vec3 to_p = v_world_pos - lamp_pos;
+		float d = length(to_p);
+		vec3 dir = to_p / max(d, 0.01);
+		float cone = smoothstep(0.76, 0.95, dot(dir, normalize(lamp_dir)));
+		float att = clamp(1.0 - d / 58.0, 0.0, 1.0);
+		lamp_lit = cone * att * att * 1.35 * (0.75 + 0.25 * g_fine);
+	}
+
+	if (is_skirt > 0.5) {
+		float dist_fade = clamp(length(v_world_pos.xz) / 14500.0, 0.0, 1.0);
+		lit = mix(0.20, 0.04, dist_fade) * psr;
+	}
+	ALBEDO = vec3(0.95, 0.96, 1.0) * base_albedo * (lit + lamp_lit);
+}
+"""
+	_terrain_mat = ShaderMaterial.new()
+	_terrain_mat.shader = shader
+	_terrain_mat.set_shader_parameter("lola_map", norm_tex)
+	_terrain_mat.set_shader_parameter("sun_dir_local", baked_sun)
+	_terrain_mat.set_shader_parameter("is_skirt", 0.0)
+	_terrain_mat.set_shader_parameter("shadow_x_start", SHADOW_ENTER_X)
+
+	var tm := MeshInstance3D.new()
+	tm.name = "ShackletonSurfaceDEM"
+	tm.mesh = arr_mesh
+	tm.material_override = _terrain_mat
+	tm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	tm.rotation = Vector3(0.0, _terrain_yaw_rad, 0.0)
+	add_child(tm)
+
+	# Skirt
+	_skirt_mat = ShaderMaterial.new()
+	_skirt_mat.shader = shader
+	_skirt_mat.set_shader_parameter("lola_map", norm_tex)
+	_skirt_mat.set_shader_parameter("sun_dir_local", baked_sun)
+	_skirt_mat.set_shader_parameter("is_skirt", 1.0)
+	var segs := 48
+	var r_in := 6200.0
+	var r_out := 15500.0
+	var sv := PackedVector3Array(); var suv := PackedVector2Array(); var sn := PackedVector3Array(); var si := PackedInt32Array()
+	for i in range(segs + 1):
+		var a := float(i) / float(segs) * TAU
+		sv.append(Vector3(cos(a) * r_in, -480.0 - (r_in * r_in) / (2.0 * MOON_RADIUS_M), sin(a) * r_in))
+		sv.append(Vector3(cos(a) * r_out, -540.0 - (r_out * r_out) / (2.0 * MOON_RADIUS_M), sin(a) * r_out))
+		suv.append(Vector2(cos(a) * 0.45 + 0.5, sin(a) * 0.45 + 0.5))
+		suv.append(Vector2(cos(a) * 0.49 + 0.5, sin(a) * 0.49 + 0.5))
+		sn.append(Vector3.UP); sn.append(Vector3.UP)
+	for i in range(segs):
+		var b := i * 2
+		si.append_array([b, b + 1, b + 2, b + 1, b + 3, b + 2])
+	var sa := []; sa.resize(Mesh.ARRAY_MAX)
+	sa[Mesh.ARRAY_VERTEX] = sv; sa[Mesh.ARRAY_TEX_UV] = suv; sa[Mesh.ARRAY_NORMAL] = sn; sa[Mesh.ARRAY_INDEX] = si
+	var sm := ArrayMesh.new()
+	sm.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, sa)
+	var sk := MeshInstance3D.new()
+	sk.name = "PolarHorizonSkirt"
+	sk.mesh = sm
+	sk.material_override = _skirt_mat
+	sk.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(sk)
+
+
+func sample_terrain_y(world_x: float, world_z: float) -> float:
+	if _dem_n < 2 or _dem_elevs.is_empty():
+		return 0.0
+	var c := cos(-_terrain_yaw_rad)
+	var s := sin(-_terrain_yaw_rad)
+	var lx := world_x * c + world_z * s + _lz_raw_x
+	var lz := -world_x * s + world_z * c + _lz_raw_z
+	var half_s := _dem_tile_m * 0.5
+	var u := clampf((lx + half_s) / _dem_tile_m, 0.0, 1.0) * float(_dem_n - 1)
+	var v := clampf((lz + half_s) / _dem_tile_m, 0.0, 1.0) * float(_dem_n - 1)
+	var c0 := mini(_dem_n - 2, int(floor(u)))
+	var r0 := mini(_dem_n - 2, int(floor(v)))
+	var fu := u - float(c0)
+	var fv := v - float(r0)
+	var h00 := _dem_elevs[r0 * _dem_n + c0]
+	var h10 := _dem_elevs[r0 * _dem_n + c0 + 1]
+	var h01 := _dem_elevs[(r0 + 1) * _dem_n + c0]
+	var h11 := _dem_elevs[(r0 + 1) * _dem_n + c0 + 1]
+	return ((h00 * (1.0 - fu) + h10 * fu) * (1.0 - fv) + (h01 * (1.0 - fu) + h11 * fu) * fv) - _lz_raw_y
+
+
+func _build_earth_viirs() -> void:
+	var earth_tex := ResourceLoader.load(EARTH_TEX_PATH) as Texture2D
+	if earth_tex == null:
+		return
+	var dist := 4200.0
+	var el_rad := deg_to_rad(LOCK_EARTH_EL_DEG)
+	var sphere := SphereMesh.new()
+	sphere.radius = 79.0
+	sphere.height = 158.0
+	sphere.radial_segments = 40
+	sphere.rings = 20
+	var shader := Shader.new()
+	shader.code = """
+shader_type spatial;
+render_mode unshaded, cull_back;
+uniform sampler2D earth_tex : source_color, filter_linear_mipmap, repeat_enable;
+uniform vec3 sun_dir = vec3(-0.68, 0.10, 0.73);
+varying vec3 v_wn;
+varying vec3 v_wp;
+void vertex() {
+	v_wn = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+	v_wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+}
+void fragment() {
+	vec3 n = normalize(v_wn);
+	vec3 v = normalize(CAMERA_POSITION_WORLD - v_wp);
+	float ndl = dot(n, normalize(sun_dir));
+	float day = smoothstep(-0.22, 0.24, ndl);
+	float lit = day * (0.48 + 1.38 * max(ndl, 0.0));
+	float fres = pow(1.0 - max(dot(n, v), 0.0), 2.8);
+	vec3 atmo = vec3(0.32, 0.58, 0.90) * fres * (0.18 + 0.82 * day) * 0.95;
+	ALBEDO = texture(earth_tex, UV).rgb * lit + atmo;
+}
+"""
+	var e_sun := Vector3(-0.68, 0.10, 0.73).normalized()
+	var mat := ShaderMaterial.new()
+	mat.shader = shader
+	mat.set_shader_parameter("earth_tex", earth_tex)
+	mat.set_shader_parameter("sun_dir", e_sun)
+	_earth_mesh = MeshInstance3D.new()
+	_earth_mesh.name = "EarthViirsLocked"
+	_earth_mesh.mesh = sphere
+	_earth_mesh.material_override = mat
+	_earth_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_earth_mesh.position = Vector3(-40.0, sin(el_rad) * dist + 15.0, -cos(el_rad) * dist)
+	_earth_mesh.rotation_degrees = Vector3(0.0, 198.0, 180.0)
+	add_child(_earth_mesh)
+	_earth_mesh.add_child(VisualGrade.make_atmosphere_shell(sphere.radius * 1.035, e_sun, 1.25))
+
+
+func _build_landed_ships() -> void:
+	# Main crewed Starship HLS at LZ (0, 0, 0) with legs deployed
+	_hls_main = SpacecraftModels.build_hls_starship(true, false)
+	_hls_main.name = "LandedHLS_Main"
+	_hls_main.position = Vector3(0.0, sample_terrain_y(0.0, 0.0) + 1.8, 0.0)
+	add_child(_hls_main)
+
+	# Dust accumulation band on lower hull (darkens across EVA session)
+	_hull_dust_mat = StandardMaterial3D.new()
+	_hull_dust_mat.albedo_color = Color(0.38, 0.39, 0.41, 0.0)
+	_hull_dust_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = 4.56; cyl.bottom_radius = 4.58; cyl.height = 5.2; cyl.radial_segments = 24
+	_hull_dust_band = MeshInstance3D.new()
+	_hull_dust_band.name = "LowerHullDustBand"
+	_hull_dust_band.mesh = cyl
+	_hull_dust_band.material_override = _hull_dust_mat
+	_hull_dust_band.position = Vector3(0.0, 2.8, 0.0)
+	_hull_dust_band.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_hls_main.add_child(_hull_dust_band)
+
+	# Uncrewed Cargo Starship HLS in the distance on the sunlit rim (-35, y, -195)
+	_hls_cargo = SpacecraftModels.build_hls_starship(true, false)
+	_hls_cargo.name = "CargoHLS_Remote"
+	_hls_cargo.position = Vector3(-35.0, sample_terrain_y(-35.0, -195.0) + 1.8, -195.0)
+	_hls_cargo.rotation_degrees = Vector3(0.0, 32.0, 0.0)
+	add_child(_hls_cargo)
+
+
+func _build_elevator() -> void:
+	_elevator_group = Node3D.new()
+	_elevator_group.name = "HlsElevatorPlatform"
+	_elevator_group.position = Vector3(0.0, ELEVATOR_TOP_Y, 5.4)
+	add_child(_elevator_group)
+
+	var m_deck := StandardMaterial3D.new()
+	m_deck.albedo_color = Color(0.24, 0.28, 0.33); m_deck.metallic = 0.6; m_deck.roughness = 0.42
+	var m_rail := StandardMaterial3D.new()
+	m_rail.albedo_color = Color(0.58, 0.68, 0.78); m_rail.metallic = 0.65; m_rail.roughness = 0.28
+
+	# Platform floor (2.4 m x 1.8 m)
+	var floor_m := MeshInstance3D.new()
+	var fb := BoxMesh.new(); fb.size = Vector3(2.4, 0.12, 1.8)
+	floor_m.mesh = fb; floor_m.material_override = m_deck
+	floor_m.position = Vector3(0.0, -0.06, 0.0)
+	floor_m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_elevator_group.add_child(floor_m)
+
+	# Perimeter handrail bars + posts (grab rail for the 35 m ride)
+	for px in [-1.12, 1.12]:
+		for pz in [-0.82, 0.82]:
+			var post := MeshInstance3D.new()
+			var pm := CylinderMesh.new(); pm.top_radius = 0.025; pm.bottom_radius = 0.025; pm.height = 1.05
+			post.mesh = pm; post.material_override = m_rail
+			post.position = Vector3(px, 0.52, pz)
+			post.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			_elevator_group.add_child(post)
+	for pz in [-0.82, 0.82]:
+		var bar := MeshInstance3D.new()
+		var bm := CylinderMesh.new(); bm.top_radius = 0.022; bm.bottom_radius = 0.022; bm.height = 2.28
+		bar.mesh = bm; bar.material_override = m_rail
+		bar.rotation_degrees = Vector3(0.0, 0.0, 90.0)
+		bar.position = Vector3(0.0, 1.02, pz)
+		bar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_elevator_group.add_child(bar)
+
+	# Elevator controls panel mounted on the front handrail
+	_elev_panel = BeatPanel.new()
+	_elev_panel.name = "ElevatorControlPanel"
+	_elevator_group.add_child(_elev_panel)
+	_elev_panel.build(480, 260, Vector2(0.68, 0.37), "spacex", "elevator_panel")
+	_elev_panel.position = Vector3(-0.62, 1.18, 0.72)
+	_elev_panel.rotation_degrees = Vector3(-12.0, 18.0, 0.0)
+	_elev_panel.button_pressed.connect(_on_hud_button)
+
+
+func _build_rover_and_crew() -> void:
+	var rover_scene := preload(ROVER_SCENE_PATH)
+	_rover = rover_scene.instantiate() as LTVRover
+	_rover.name = "LTVRover_Rim"
+	rover_pos = Vector3(-22.0, sample_terrain_y(-22.0, -28.0), -28.0)
+	_rover.position = rover_pos
+	_rover.rotation = Vector3(0.0, rover_yaw, 0.0)
+	add_child(_rover)
+	_rover.set_headlights(false)
+
+	# Companion astronaut (crew_v3) rides elevator alongside player, walks EVA, takes SeatPassenger in rover
+	var astro_scene := preload(CREW_SCENE_PATH)
+	_companion = astro_scene.instantiate() as Node3D
+	_companion.name = "HlsCrewmate"
+	_companion.set("initial_pose", "stand")
+	add_child(_companion)
+	_companion.call("set_accent", Color(0.24, 0.45, 0.74))
+	_companion.call("set_pose", "stand")
+	Beat4Orion._disable_crew_shadows(_companion)
+
+	# Dormant fit-check driver figure (only visible during crew_fit_test verification)
+	_fit_driver_dummy = astro_scene.instantiate() as Node3D
+	_fit_driver_dummy.name = "FitCheckDriver"
+	_fit_driver_dummy.set("initial_pose", "seated_hls")
+	_fit_driver_dummy.visible = false
+	_rover.add_child(_fit_driver_dummy)
+	_fit_driver_dummy.call("set_accent", Color(0.82, 0.38, 0.22))
+	_fit_driver_dummy.call("set_pose", "seated_hls")
+	_fit_driver_dummy.position = (_rover.get_node("SeatDriver") as Node3D).position + ROVER_CREW_FIT_OFFSET
+	Beat4Orion._disable_crew_shadows(_fit_driver_dummy)
+
+	print("[ROVER] INTEGRATED tris=%d fit_offset=(%.2f,%.2f,%.2f)" % [
+		ROVER_TRIS, ROVER_CREW_FIT_OFFSET.x, ROVER_CREW_FIT_OFFSET.y, ROVER_CREW_FIT_OFFSET.z
+	])
+
+
+func _build_player_rig() -> void:
+	_head_rig = Node3D.new()
+	_head_rig.name = "EvaHeadRig"
+	add_child(_head_rig)
+
+	_headlamp = SpotLight3D.new()
+	_headlamp.name = "SuitHeadlamp"
+	_headlamp.light_color = Color(0.95, 0.97, 1.0)
+	_headlamp.light_energy = 4.5
+	_headlamp.spot_range = 52.0
+	_headlamp.spot_angle = 36.0
+	_headlamp.shadow_enabled = false
+	_headlamp.visible = false
+	_head_rig.add_child(_headlamp)
+
+	# Frost visor overlay (appears when O2 hits 0% — no death state)
+	var fq := QuadMesh.new()
+	fq.size = Vector2(1.4, 1.0)
+	var fsh := Shader.new()
+	fsh.code = """
+shader_type spatial;
+render_mode unshaded, blend_mix, depth_test_disabled, shadows_disabled;
+uniform float frost_amt = 0.0;
+void fragment() {
+	vec2 p = UV * 2.0 - 1.0;
+	float edge = smoothstep(0.42, 1.05, length(p));
+	ALBEDO = vec3(0.78, 0.88, 0.98);
+	ALPHA = clamp(edge * frost_amt * 0.72, 0.0, 0.78);
+}
+"""
+	_frost_mat = ShaderMaterial.new()
+	_frost_mat.shader = fsh
+	_frost_mat.set_shader_parameter("frost_amt", 0.0)
+	_frost_quad = MeshInstance3D.new()
+	_frost_quad.name = "VisorFrost"
+	_frost_quad.mesh = fq
+	_frost_quad.material_override = _frost_mat
+	_frost_quad.position = Vector3(0.0, 0.0, -0.45)
+	_frost_quad.visible = false
+	_head_rig.add_child(_frost_quad)
+
+	# SpaceX Suit HUD panel (always readable in lower-left peripheral)
+	panel = BeatPanel.new()
+	panel.name = "SuitHudPanel"
+	_head_rig.add_child(panel)
+	panel.build(740, 400, Vector2(0.56, 0.30), "spacex", "suit_hud_panel")
+	panel.position = Vector3(-0.34, -0.17, -0.78)
+	panel.rotation_degrees = Vector3(-3.0, 18.0, 0.0)
+	panel.button_pressed.connect(_on_hud_button)
+	extra_monitors = [_elev_panel]
+
+
+func _build_eva_stops_and_routes() -> void:
+	_stops.clear()
+	var m_acc := StandardMaterial3D.new()
+	m_acc.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m_acc.albedo_color = Color(0.306, 0.537, 0.769, 0.88)
+	m_acc.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+
+	var m_ice := StandardMaterial3D.new()
+	m_ice.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m_ice.albedo_color = Color(0.68, 0.90, 1.0)
+
+	var defs := [
+		# EVA-1: Near field
+		{"id": "legs", "kind": "stop", "pos": Vector3(5.6, 0.0, 4.8), "title": "INSPECT LANDING LEG", "line": "Gear struts compressed 45 cm on the ridge. Pads seated cleanly."},
+		{"id": "ring", "kind": "stop", "pos": Vector3(-7.2, 0.0, 2.0), "title": "INSPECT METHOX RING", "line": "Mid-body methox thrusters — three-pack clusters clear of regolith blast."},
+		{"id": "dustline", "kind": "stop", "pos": Vector3(8.5, 0.0, -5.5), "title": "INSPECT DUST LINE", "line": "Radial ballistic streaks scoured outward from the ring plume. Lower hull shows fine fines."},
+		{"id": "nf_sample_1", "kind": "sample", "pos": Vector3(11.0, 0.0, -14.0), "title": "REGOLITH SAMPLE A", "line": "Sample A bagged: highland anorthosite breccia from the rim crest."},
+		{"id": "nf_sample_2", "kind": "sample", "pos": Vector3(-11.0, 0.0, -16.0), "title": "REGOLITH SAMPLE B", "line": "Sample B bagged: fine lunar glass and impact ejecta."},
+		{"id": "flag", "kind": "flag", "pos": Vector3(12.0, 0.0, -26.0), "title": "PLACE FLAG & PLAQUE", "line": "Shackleton Rim pole marker set. Earth sits right above the ridge."},
+		# EVA-3: Shadow run (east into permanent shadow)
+		{"id": "ice_sample", "kind": "ice", "pos": Vector3(268.0, 0.0, 18.0), "title": "COLLECT VOLATILES ICE SAMPLE", "line": "Water-ice bearing regolith sealed in cryo tube. Heading back up the ridge."},
+		# EVA-2: Rover traverse (lit rim toward Cargo HLS)
+		{"id": "eva2_comms", "kind": "traverse", "pos": Vector3(-25.0, 0.0, -75.0), "title": "EVA-2 COMMS STOP", "line": "Direct-to-Earth line of sight verified. S-band link solid."},
+		{"id": "eva2_geology", "kind": "traverse", "pos": Vector3(-30.0, 0.0, -125.0), "title": "EVA-2 GEOLOGY STOP", "line": "Rim outcrop logged. Heading north toward the Earth-view point."},
+		{"id": "eva2_earth", "kind": "traverse", "pos": Vector3(-32.0, 0.0, -165.0), "title": "EVA-2 EARTH-VIEW POINT", "line": "Earth clear over the horizon. Cargo lander stands ahead."},
+		{"id": "eva2_deploy", "kind": "deploy", "pos": Vector3(-28.0, 0.0, -182.0), "title": "DEPLOY INSTRUMENT PACKAGE", "line": "Seismic and volatile package deployed on the rim. EVA-2 traverse complete."},
+	]
+
+	for d in defs:
+		var p: Vector3 = d["pos"]
+		p.y = sample_terrain_y(p.x, p.z)
+		d["pos"] = p
+		var ring := MeshInstance3D.new()
+		var tm := TorusMesh.new()
+		tm.inner_radius = 1.1; tm.outer_radius = 1.35; tm.rings = 24; tm.ring_segments = 6
+		ring.mesh = tm
+		ring.material_override = m_ice if d["kind"] == "ice" else m_acc
+		ring.position = p + Vector3(0.0, 0.18, 0.0)
+		ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(ring)
+		d["marker"] = ring
+
+		if d["kind"] == "ice":
+			var core := MeshInstance3D.new()
+			var bm := BoxMesh.new(); bm.size = Vector3(0.55, 0.35, 0.55)
+			core.mesh = bm; core.material_override = m_ice
+			core.position = p + Vector3(0.0, 0.25, 0.0)
+			core.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			add_child(core)
+			d["core"] = core
+
+		_stops.append(d)
+
+	# Route guide beacons down the shadow run (lit rim -> permanent shadow)
+	var m_bcn := StandardMaterial3D.new()
+	m_bcn.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m_bcn.albedo_color = Color(0.85, 0.62, 0.24)
+	for bx: float in [36.0, 82.0, 130.0, 178.0, 224.0]:
+		var bz: float = bx * 0.068
+		var by := sample_terrain_y(bx, bz)
+		var post := MeshInstance3D.new()
+		var pm := CylinderMesh.new(); pm.top_radius = 0.06; pm.bottom_radius = 0.08; pm.height = 1.3
+		post.mesh = pm; post.material_override = m_bcn
+		post.position = Vector3(bx, by + 0.65, bz)
+		post.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(post)
+		_shadow_beacons.append(post)
+
+	# Hidden Flag & Plaque (revealed on FLAG interact)
+	_flag_group = Node3D.new()
+	_flag_group.name = "PoleFlagPlaque"
+	var fp := Vector3(12.0, sample_terrain_y(12.0, -26.0), -26.0)
+	_flag_group.position = fp
+	_flag_group.visible = false
+	add_child(_flag_group)
+	var pole := MeshInstance3D.new()
+	var plm := CylinderMesh.new(); plm.top_radius = 0.025; plm.bottom_radius = 0.025; plm.height = 2.4
+	var m_w := StandardMaterial3D.new(); m_w.albedo_color = Color(0.92, 0.94, 0.96)
+	pole.mesh = plm; pole.material_override = m_w; pole.position = Vector3(0.0, 1.2, 0.0)
+	pole.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_flag_group.add_child(pole)
+	var cloth := MeshInstance3D.new()
+	var cm := BoxMesh.new(); cm.size = Vector3(1.1, 0.65, 0.03)
+	var m_f := StandardMaterial3D.new(); m_f.albedo_color = Color(0.22, 0.42, 0.74)
+	cloth.mesh = cm; cloth.material_override = m_f; cloth.position = Vector3(0.55, 2.02, 0.0)
+	cloth.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_flag_group.add_child(cloth)
+
+	# Hidden Deployed Instrument Package (revealed on DEPLOY)
+	_deploy_pkg = Node3D.new()
+	_deploy_pkg.name = "InstrumentPackage"
+	var dp := Vector3(-28.0, sample_terrain_y(-28.0, -182.0), -182.0)
+	_deploy_pkg.position = dp
+	_deploy_pkg.visible = false
+	add_child(_deploy_pkg)
+	var pkg := MeshInstance3D.new()
+	var pk := BoxMesh.new(); pk.size = Vector3(0.85, 0.55, 0.65)
+	pkg.mesh = pk; pkg.material_override = m_bcn; pkg.position = Vector3(0.0, 0.28, 0.0)
+	pkg.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_deploy_pkg.add_child(pkg)
+
+
+func _build_orion_pass() -> void:
+	# Overhead passing Orion point of light during Shadow Run
+	_orion_pass = MeshInstance3D.new()
+	_orion_pass.name = "OrionPassOverhead"
+	var sm := SphereMesh.new(); sm.radius = 6.0; sm.height = 12.0
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color = Color(0.85, 0.94, 1.0)
+	_orion_pass.mesh = sm
+	_orion_pass.material_override = mat
+	_orion_pass.position = Vector3(-400.0, 950.0, -250.0)
+	_orion_pass.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_orion_pass.visible = false
+	add_child(_orion_pass)
+
+
+func _say(key: String, txt: String) -> void:
+	_current_caption = txt
+	_audio.play_chime()
+	print("[EVA] CALLOUT key=%s text=\"%s\"" % [key, txt])
+	_refresh_hud(true)
+
+
+func _on_hud_button(btn_id: String) -> void:
+	if btn_id == "elev_down":
+		start_elevator(-1)
+	elif btn_id == "elev_up":
+		start_elevator(1)
+	elif btn_id == "step_off":
+		_step_off_elevator()
+	elif btn_id == "interact":
+		_interact_nearest()
+	elif btn_id == "headlights":
+		toggle_headlights()
+	elif btn_id == "exit_rover":
+		exit_rover()
+	elif btn_id == "menu":
+		menu_requested.emit()
+
+
+func start_elevator(dir: int) -> void:
+	if mode != Mode.ELEVATOR:
+		# Board elevator from bottom
+		var p_ground := Vector3(0.0, sample_terrain_y(0.0, 5.4), 5.4)
+		if player_pos.distance_to(p_ground) > 12.0:
+			return
+		mode = Mode.ELEVATOR
+		elev_y = ELEVATOR_BOTTOM_Y
+	elev_dir = dir
+	elev_ride_timer = 0.0
+	_audio.set_elevator(true)
+	_say("elev_%s" % ("down" if dir < 0 else "up"),
+		"Elevator descending. Thirty-five meters to the Shackleton rim." if dir < 0 else "Elevator ascending back to the HLS airlock.")
+
+
+func _step_off_elevator() -> void:
+	if mode != Mode.ELEVATOR or elev_y > ELEVATOR_BOTTOM_Y + 0.6:
+		return
+	mode = Mode.WALKING
+	elev_dir = 0
+	_audio.set_elevator(false)
+	var ground_p := Vector3(0.0, sample_terrain_y(0.0, 7.6), 7.6)
+	player_pos = ground_p
+	if not _surface_started:
+		_surface_started = true
+		print("[EVA] SURFACE_START pos=(%.1f,%.1f,%.1f)" % [player_pos.x, player_pos.y, player_pos.z])
+	_say("surface_start", "Boots on Shackleton rim. Follow the stops, or board the LTV rover.")
+	_refresh_hud(true)
+
+
+func toggle_headlights() -> void:
+	headlights_on = not headlights_on
+	if _rover and mode == Mode.DRIVING:
+		rover_headlights = headlights_on
+		_rover.set_headlights(rover_headlights)
+	if _headlamp:
+		_headlamp.visible = headlights_on and mode != Mode.DRIVING
+	_refresh_hud(true)
+
+
+func board_rover() -> void:
+	if mode == Mode.DRIVING or not _rover:
+		return
+	mode = Mode.DRIVING
+	rover_speed = 0.0
+	rover_steer = 0.0
+	if not _rover_boarded_once:
+		_rover_boarded_once = true
+		print("[ROVER] BOARD anchor=DeckBoard")
+		print("[ROVER] SEATED driver=player passenger=HlsCrewmate fit_offset=(%.2f,%.2f,%.2f)" % [
+			ROVER_CREW_FIT_OFFSET.x, ROVER_CREW_FIT_OFFSET.y, ROVER_CREW_FIT_OFFSET.z
+		])
+	_sync_companion_in_rover()
+	_say("rover_board", "Seated in LTV driver station. WASD drives, L toggles headlights.")
+	_refresh_hud(true)
+
+
+func exit_rover() -> void:
+	if mode != Mode.DRIVING or not _rover:
+		return
+	mode = Mode.WALKING
+	rover_speed = 0.0
+	_rover.set_speed_mps(0.0)
+	_audio.set_rover_speed(0.0)
+	var side := _rover.global_transform.basis.x * 2.1
+	player_pos = rover_pos + side
+	player_pos.y = sample_terrain_y(player_pos.x, player_pos.z)
+	if _companion.get_parent() == _rover:
+		_rover.remove_child(_companion)
+		add_child(_companion)
+		_companion.call("set_pose", "stand")
+	_say("rover_exit", "Stepped down from the LTV.")
+	_refresh_hud(true)
+
+
+func _sync_companion_in_rover() -> void:
+	if not _companion or not _rover:
+		return
+	if _companion.get_parent() != _rover:
+		_companion.get_parent().remove_child(_companion)
+		_rover.add_child(_companion)
+	_companion.call("set_pose", "seated_hls")
+	_companion.position = (_rover.get_node("SeatPassenger") as Node3D).position + ROVER_CREW_FIT_OFFSET
+	_companion.rotation = Vector3.ZERO
+
+
+func _interact_nearest() -> void:
+	if mode == Mode.ELEVATOR:
+		if elev_y <= ELEVATOR_BOTTOM_Y + 0.6 and elev_dir == 0:
+			_step_off_elevator()
+		elif elev_y >= ELEVATOR_TOP_Y - 0.6 and elev_dir == 0:
+			start_elevator(-1)
+		return
+
+	# Check boarding rover if walking nearby
+	if mode == Mode.WALKING and _rover:
+		var deck_w := _rover.to_global((_rover.get_node("DeckBoard") as Node3D).position)
+		if player_pos.distance_to(deck_w) <= 4.0 or player_pos.distance_to(rover_pos) <= 4.2:
+			board_rover()
+			return
+
+	# Check boarding elevator from bottom if walking nearby
+	if mode == Mode.WALKING:
+		var elev_bot := Vector3(0.0, sample_terrain_y(0.0, 5.4), 5.4)
+		if player_pos.distance_to(elev_bot) <= 3.8:
+			start_elevator(1)
+			return
+
+	# Check EVA stops
+	var cur_p := rover_pos if mode == Mode.DRIVING else player_pos
+	for s in _stops:
+		var sid := str(s["id"])
+		if _completed_stops.has(sid):
+			continue
+		if cur_p.distance_to(s["pos"] as Vector3) <= 8.5:
+			_complete_stop(s)
+			return
+
+
+func _complete_stop(s: Dictionary) -> void:
+	var sid := str(s["id"])
+	var kind := str(s["kind"])
+	if kind == "deploy" and mode == Mode.DRIVING:
+		exit_rover()
+	_completed_stops[sid] = true
+	_audio.play_action()
+	var mk := s.get("marker") as MeshInstance3D
+	if mk:
+		mk.visible = false
+	if kind == "stop":
+		print("[EVA] STOP id=%s" % sid)
+	elif kind == "sample":
+		dust_pct = minf(100.0, dust_pct + 14.0)
+		print("[EVA] SAMPLE id=%s" % sid)
+	elif kind == "flag":
+		if _flag_group:
+			_flag_group.visible = true
+		print("[EVA] FLAG pos=(%.1f,%.1f,%.1f)" % [_flag_group.position.x, _flag_group.position.y, _flag_group.position.z])
+	elif kind == "ice":
+		dust_pct = minf(100.0, dust_pct + 12.0)
+		if s.has("core") and s["core"] is MeshInstance3D:
+			(s["core"] as MeshInstance3D).visible = false
+		print("[EVA] ICE_SAMPLE id=%s" % sid)
+	elif kind == "traverse":
+		print("[EVA] TRAVERSE_STOP id=%s" % sid)
+	elif kind == "deploy":
+		if _deploy_pkg:
+			_deploy_pkg.visible = true
+		print("[EVA] DEPLOY id=%s" % sid)
+	_say("stop_" + sid, str(s["line"]))
+
+
+func _input(event: InputEvent) -> void:
+	if event is InputEventMouseButton:
+		var mb := event as InputEventMouseButton
+		if mb.button_index == MOUSE_BUTTON_RIGHT or mb.button_index == MOUSE_BUTTON_MIDDLE:
+			_mouse_dragging = mb.pressed
+			_last_mouse_pos = mb.position
+	elif event is InputEventMouseMotion and _mouse_dragging:
+		var mm := event as InputEventMouseMotion
+		var d := mm.position - _last_mouse_pos
+		_last_mouse_pos = mm.position
+		look_yaw = wrapf(look_yaw - d.x * LOOK_SENS, -PI, PI)
+		look_pitch = clampf(look_pitch - d.y * LOOK_SENS, -1.15, 1.05)
+	elif event is InputEventKey and (event as InputEventKey).pressed and not (event as InputEventKey).echo:
+		var kc := (event as InputEventKey).keycode
+		if kc == KEY_F:
+			_interact_nearest()
+		elif kc == KEY_L:
+			toggle_headlights()
+		elif kc == KEY_R:
+			# Reset to elevator top
+			mode = Mode.ELEVATOR
+			elev_y = ELEVATOR_TOP_Y
+			elev_dir = 0
+			_audio.stop_all()
+			_sync_player_on_elevator()
+			_refresh_hud(true)
+
+
+func _process_script_events() -> void:
+	for i in range(_script_events.size()):
+		if _script_fired.has(i):
+			continue
+		var ev: Dictionary = _script_events[i]
+		if _total_t >= float(ev.get("t", 9999.0)):
+			_script_fired[i] = true
+			if ev.has("elev_speed_mult"):
+				elev_speed_mult = float(ev["elev_speed_mult"])
+			if ev.has("teleport_walk"):
+				var tp: Array = ev["teleport_walk"]
+				mode = Mode.WALKING
+				player_pos = Vector3(float(tp[0]), sample_terrain_y(float(tp[0]), float(tp[1])), float(tp[1]))
+			if ev.has("elev_dir"):
+				start_elevator(int(ev["elev_dir"]))
+			if bool(ev.get("step_off", false)):
+				_step_off_elevator()
+			if ev.has("walk"):
+				var w: Array = ev["walk"]
+				_script_walk = Vector2(float(w[0]), float(w[1]))
+			if bool(ev.get("board_rover", false)):
+				board_rover()
+			if bool(ev.get("exit_rover", false)):
+				exit_rover()
+			if ev.has("drive"):
+				var dv: Array = ev["drive"]
+				_script_drive = Vector2(float(dv[0]), float(dv[1]))
+			if ev.has("headlights"):
+				headlights_on = bool(ev["headlights"])
+				if _rover and mode == Mode.DRIVING:
+					rover_headlights = headlights_on
+					_rover.set_headlights(rover_headlights)
+				if _headlamp:
+					_headlamp.visible = headlights_on and mode != Mode.DRIVING
+			if bool(ev.get("interact", false)):
+				_interact_nearest()
+			if ev.has("look_yaw"):
+				look_yaw = deg_to_rad(float(ev["look_yaw"]))
+			if ev.has("look_pitch"):
+				look_pitch = deg_to_rad(float(ev["look_pitch"]))
+			if bool(ev.get("crew_fit_test", false)):
+				_fit_driver_dummy.visible = true
+				_sync_companion_in_rover()
+				_script_cam_override = true
+				var f_pos := _rover.to_global(Vector3(0.0, 1.55, -2.55))
+				_script_cam_pos = f_pos
+				_script_cam_look = _rover.to_global(Vector3(0.0, 1.25, 0.05))
+				print("[ROVER] CREW_FIT_CAMERA_READY")
+			if bool(ev.get("clear_cam_override", false)):
+				_fit_driver_dummy.visible = false
+				_script_cam_override = false
+			if ev.has("probe_tag"):
+				print("[EVA] PROBE tag=%s t=%.2f mode=%d pos=(%.1f,%.1f,%.1f) elev_y=%.1f o2=%.1f" % [
+					str(ev["probe_tag"]), _total_t, mode, player_pos.x, player_pos.y, player_pos.z, elev_y, o2_pct
+				])
+
+
+func _process(delta: float) -> void:
+	var dt := minf(delta, 0.05)
+	_total_t += dt
+	_hud_timer += dt
+
+	_process_script_events()
+
+	# Gamepad look
+	for joy in Input.get_connected_joypads():
+		var rx := Input.get_joy_axis(joy, JOY_AXIS_RIGHT_X)
+		var ry := Input.get_joy_axis(joy, JOY_AXIS_RIGHT_Y)
+		if absf(rx) > 0.16:
+			look_yaw = wrapf(look_yaw - rx * 1.4 * dt, -PI, PI)
+		if absf(ry) > 0.16:
+			look_pitch = clampf(look_pitch - ry * 1.1 * dt, -1.15, 1.05)
+
+	match mode:
+		Mode.ELEVATOR:
+			_tick_elevator(dt)
+		Mode.WALKING:
+			_tick_walking(dt)
+		Mode.DRIVING:
+			_tick_driving(dt)
+
+	_tick_suit_and_shadow(dt)
+	_tick_orion_overhead(dt)
+	_update_head_rig()
+
+	if _hud_timer >= 0.20:
+		_hud_timer = 0.0
+		_refresh_hud(false)
+
+
+func _tick_elevator(dt: float) -> void:
+	if elev_dir != 0:
+		elev_ride_timer += dt * elev_speed_mult
+		elev_y += float(elev_dir) * ELEVATOR_SPEED * elev_speed_mult * dt
+		if elev_dir < 0 and elev_y <= ELEVATOR_BOTTOM_Y:
+			elev_y = ELEVATOR_BOTTOM_Y
+			elev_dir = 0
+			_audio.set_elevator(false)
+			print("[EVA] ELEVATOR_DOWN dur=%.1fs" % elev_ride_timer)
+			_say("elev_bottom", "Elevator at surface. Step off onto Shackleton rim.")
+		elif elev_dir > 0 and elev_y >= ELEVATOR_TOP_Y:
+			elev_y = ELEVATOR_TOP_Y
+			elev_dir = 0
+			_audio.set_elevator(false)
+			print("[EVA] ELEVATOR_UP dur=%.1fs" % elev_ride_timer)
+			_say("elev_top", "Returned to airlock deck. EVA complete.")
+	_sync_player_on_elevator()
+
+
+func _sync_player_on_elevator() -> void:
+	if _elevator_group:
+		_elevator_group.position = Vector3(0.0, elev_y, 5.4)
+	player_pos = Vector3(-0.38, elev_y, 5.4)
+	if _companion and not _script_cam_override:
+		if _companion.get_parent() != self:
+			_companion.get_parent().remove_child(_companion)
+			add_child(_companion)
+		_companion.position = Vector3(0.55, elev_y, 5.25)
+		_companion.rotation_degrees = Vector3(0.0, 195.0, 0.0)
+		_companion.call("set_pose", "stand")
+
+
+func _tick_walking(dt: float) -> void:
+	var move_in := _gather_move_input() + _script_walk
+	if move_in.length() > 1.0:
+		move_in = move_in.normalized()
+
+	var fwd := Vector3(-sin(look_yaw), 0.0, -cos(look_yaw))
+	var right := Vector3(cos(look_yaw), 0.0, -sin(look_yaw))
+	var wish := (right * move_in.x - fwd * move_in.y)
+	if wish.length() > 0.05:
+		wish = wish.normalized() * WALK_SPEED
+		player_pos.x += wish.x * dt
+		player_pos.z += wish.z * dt
+		walk_bob_phase += dt * 4.8
+		step_audio_timer += dt
+		if step_audio_timer >= 0.68:
+			step_audio_timer = 0.0
+			_audio.play_step()
+		dust_pct = minf(100.0, dust_pct + dt * 0.45)
+	else:
+		walk_bob_phase = move_toward(walk_bob_phase, 0.0, dt * 4.0)
+
+	# Soft playable perimeter (no invisible wall)
+	var dist_lz := Vector2(player_pos.x, player_pos.z).length()
+	if dist_lz > SOFT_BOUND_RADIUS:
+		if not _bound_warned:
+			_bound_warned = true
+			_say("soft_bound", "Approaching comms range limit. Recommend turning back toward the HLS.")
+		var n := Vector2(player_pos.x, player_pos.z).normalized() * SOFT_BOUND_RADIUS
+		player_pos.x = n.x; player_pos.z = n.y
+	elif dist_lz < SOFT_BOUND_RADIUS - 20.0:
+		_bound_warned = false
+
+	player_pos.y = sample_terrain_y(player_pos.x, player_pos.z)
+
+	# Companion follows at 2.6 m trailing offset
+	if _companion:
+		var tgt := player_pos - fwd * 2.2 + right * 1.4
+		tgt.y = sample_terrain_y(tgt.x, tgt.z)
+		_companion.position = _companion.position.lerp(tgt, clampf(dt * 2.4, 0.0, 1.0))
+		_companion.call("set_look_target", player_pos + Vector3(0.0, 1.65, 0.0))
+
+
+func _tick_driving(dt: float) -> void:
+	var drv := _gather_move_input() + _script_drive
+	var throt := clampf(-drv.y, -1.0, 1.0)
+	var steer := clampf(drv.x, -1.0, 1.0)
+
+	# Keep rover on the sunlit rim (never enters deep shadow route)
+	if rover_pos.x > 65.0 and throt > 0.0:
+		var fwd_test := Vector3(-sin(rover_yaw), 0.0, -cos(rover_yaw))
+		if fwd_test.x > 0.2:
+			throt = 0.0
+
+	if absf(throt) > 0.05:
+		rover_speed = move_toward(rover_speed, throt * ROVER_MAX_SPEED, ROVER_ACCEL * dt)
+		if not _rover_drive_logged:
+			_rover_drive_logged = true
+			print("[ROVER] DRIVE_START speed_cap=%.1f" % ROVER_MAX_SPEED)
+	else:
+		rover_speed = move_toward(rover_speed, 0.0, ROVER_ACCEL * 1.4 * dt)
+
+	if absf(rover_speed) > 0.10:
+		rover_yaw = wrapf(rover_yaw - steer * ROVER_TURN_RATE * signf(rover_speed) * dt, -PI, PI)
+
+	var fwd := Vector3(-sin(rover_yaw), 0.0, -cos(rover_yaw))
+	rover_pos += fwd * rover_speed * dt
+	rover_pos.y = sample_terrain_y(rover_pos.x, rover_pos.z)
+
+	# Align rover pitch/roll gently to local DEM slope
+	var h_f := sample_terrain_y(rover_pos.x + fwd.x * 1.5, rover_pos.z + fwd.z * 1.5)
+	var h_b := sample_terrain_y(rover_pos.x - fwd.x * 1.5, rover_pos.z - fwd.z * 1.5)
+	var pitch_r := atan2(h_f - h_b, 3.0)
+
+	_rover.position = rover_pos
+	_rover.rotation = Vector3(pitch_r, rover_yaw, 0.0)
+	_rover.set_drive(throt, steer)
+	_rover.set_speed_mps(rover_speed)
+	_audio.set_rover_speed(absf(rover_speed) / ROVER_MAX_SPEED)
+
+	player_pos = _rover.to_global((_rover.get_node("SeatDriver") as Node3D).position + Vector3(0.0, 0.0, -0.10))
+
+
+func _gather_move_input() -> Vector2:
+	var v := Vector2.ZERO
+	if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT): v.x -= 1.0
+	if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT): v.x += 1.0
+	if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP): v.y -= 1.0
+	if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN): v.y += 1.0
+	for joy in Input.get_connected_joypads():
+		var lx := Input.get_joy_axis(joy, JOY_AXIS_LEFT_X)
+		var ly := Input.get_joy_axis(joy, JOY_AXIS_LEFT_Y)
+		if Vector2(lx, ly).length() > 0.16:
+			v += Vector2(lx, ly)
+	return v
+
+
+func _tick_suit_and_shadow(dt: float) -> void:
+	var near_ship := (player_pos.distance_to(Vector3(0.0, player_pos.y, 0.0)) <= SHIP_REFILL_RADIUS)
+	if near_ship:
+		o2_pct = minf(100.0, o2_pct + O2_REFILL_PER_SEC * dt)
+		power_pct = minf(100.0, power_pct + O2_REFILL_PER_SEC * dt)
+		_low_o2_warned = false
+		_empty_o2_warned = false
+	elif mode != Mode.ELEVATOR:
+		o2_pct = maxf(0.0, o2_pct - O2_DRAIN_PER_SEC * dt)
+		var p_drain := POWER_DRAIN_PER_SEC + (POWER_HEADLIGHT_EXTRA if headlights_on else 0.0)
+		power_pct = maxf(0.0, power_pct - p_drain * dt)
+
+	if o2_pct < 25.0 and not _low_o2_warned:
+		_low_o2_warned = true
+		_say("o2_low", "Suit oxygen below 25 percent. Plan return to the HLS.")
+	if o2_pct <= 0.1 and not _empty_o2_warned:
+		_empty_o2_warned = true
+		_say("o2_empty", "Reserve oxygen critical. Return to the HLS airlock immediately.")
+
+	if _frost_quad and _frost_mat:
+		var frost := clampf((5.0 - o2_pct) / 5.0, 0.0, 1.0)
+		_frost_quad.visible = frost > 0.02
+		_frost_mat.set_shader_parameter("frost_amt", frost)
+
+	if _hull_dust_mat:
+		_hull_dust_mat.albedo_color = Color(0.38, 0.39, 0.41, clampf(dust_pct / 100.0 * 0.55, 0.0, 0.55))
+
+	# Shadow boundary detection (EVA-3)
+	var now_shadow := (player_pos.x >= SHADOW_ENTER_X)
+	if now_shadow and not in_shadow:
+		in_shadow = true
+		if not headlights_on:
+			headlights_on = true
+			if _headlamp:
+				_headlamp.visible = true
+		print("[EVA] SHADOW_ENTER pos=(%.1f,%.1f,%.1f)" % [player_pos.x, player_pos.y, player_pos.z])
+		_say("shadow_enter", "Crossing into permanent shadow. Suit headlamp active — volatiles sample ahead.")
+	elif not now_shadow and in_shadow:
+		in_shadow = false
+		print("[EVA] SHADOW_EXIT pos=(%.1f,%.1f,%.1f)" % [player_pos.x, player_pos.y, player_pos.z])
+		_say("shadow_exit", "Back in polar sunlight on the Shackleton rim.")
+
+	# Smoothly dim sunlight & ambient when inside permanent shadow
+	var sh_blend := clampf((player_pos.x - (SHADOW_ENTER_X - 25.0)) / 30.0, 0.0, 1.0)
+	if _sun_light:
+		_sun_light.light_energy = lerpf(1.45, 0.04, sh_blend)
+	if _env:
+		_env.ambient_light_energy = lerpf(0.42, 0.05, sh_blend)
+
+
+func _tick_orion_overhead(dt: float) -> void:
+	if not _orion_pass:
+		return
+	if in_shadow or _orion_radio_fired:
+		_orion_pass.visible = true
+		_orion_pass_t += dt * 0.04
+		var u := fmod(_orion_pass_t, 1.0)
+		_orion_pass.position = Vector3(lerpf(-600.0, 900.0, u), 950.0, lerpf(-450.0, 200.0, u))
+		if in_shadow and not _orion_radio_fired:
+			_orion_radio_fired = true
+			_say("orion_overhead", "Orion overhead in LLO — crew copies your beacon from the dark floor.")
+
+
+func _update_head_rig() -> void:
+	if not _head_rig:
+		return
+	if _script_cam_override:
+		_head_rig.position = _script_cam_pos
+		_head_rig.look_at(_script_cam_look, Vector3.UP)
+		camera_anchor = _script_cam_pos
+		camera_look_at = _script_cam_look
+		return
+
+	var bob := sin(walk_bob_phase) * 0.055 if mode == Mode.WALKING else 0.0
+	var eye_h := 0.75 if mode == Mode.DRIVING else 1.65
+	var eye_pos := player_pos + Vector3(0.0, eye_h + bob, 0.0)
+	var yaw_tot := (rover_yaw + look_yaw) if mode == Mode.DRIVING else look_yaw
+	var b := Basis(Vector3.UP, yaw_tot) * Basis(Vector3.RIGHT, look_pitch)
+	_head_rig.global_transform = Transform3D(b, eye_pos)
+	camera_anchor = eye_pos
+	camera_look_at = eye_pos + (-b.z * 30.0)
+
+	# Update terrain shader headlamp cone
+	var lamp_active := 1.0 if (headlights_on or in_shadow) else 0.0
+	if _terrain_mat:
+		_terrain_mat.set_shader_parameter("lamp_on", lamp_active)
+		_terrain_mat.set_shader_parameter("lamp_pos", eye_pos)
+		_terrain_mat.set_shader_parameter("lamp_dir", -b.z)
+
+
+func sync_camera_origin(menu_origin: XROrigin3D, menu_cam: XRCamera3D) -> void:
+	if not _head_rig or not menu_origin or not menu_cam:
+		return
+	menu_origin.global_basis = _head_rig.global_basis * menu_cam.basis.inverse()
+	menu_origin.global_position = _head_rig.global_position - (menu_origin.global_basis * menu_cam.position)
+
+
+func _refresh_hud(_force: bool) -> void:
+	if panel:
+		var mode_names := ["ELEVATOR", "EVA WALK", "LTV DRIVE"]
+		var mode_lbl: String = mode_names[mode]
+		var btns: Array = []
+		if mode == Mode.ELEVATOR:
+			if elev_y <= ELEVATOR_BOTTOM_Y + 0.6:
+				btns.append({"id": "step_off", "label": "F · STEP OFF ONTO RIM", "rect": Rect2(22, 232, 340, 54), "accent": true})
+			else:
+				btns.append({"id": "elev_down", "label": "RIDE DOWN (35 M)", "rect": Rect2(22, 232, 340, 54), "accent": true})
+			btns.append({"id": "menu", "label": "M · MENU", "rect": Rect2(378, 232, 340, 54)})
+		elif mode == Mode.DRIVING:
+			btns = [
+				{"id": "headlights", "label": "L · LIGHTS (%s)" % ("ON" if headlights_on else "OFF"), "rect": Rect2(22, 232, 224, 54)},
+				{"id": "interact", "label": "F · STOP/DEPLOY", "rect": Rect2(258, 232, 224, 54), "accent": true},
+				{"id": "exit_rover", "label": "STEP DOWN", "rect": Rect2(494, 232, 224, 54)},
+			]
+		else:
+			btns = [
+				{"id": "interact", "label": "F · INTERACT / BOARD", "rect": Rect2(22, 232, 340, 54), "accent": true},
+				{"id": "headlights", "label": "L · LAMP (%s)" % ("ON" if headlights_on else "OFF"), "rect": Rect2(378, 232, 165, 54)},
+				{"id": "menu", "label": "M · MENU", "rect": Rect2(553, 232, 165, 54)},
+			]
+
+		panel.set_content({
+			"dialect": "spacex",
+			"title": "SUIT OPS · %s" % mode_lbl,
+			"subtitle": "SHACKLETON RIM · %s · STOPS %d/%d" % [LOCK_DATE, _completed_stops.size(), _stops.size()],
+			"badge": "SHADOW" if in_shadow else ("LOW O2" if o2_pct < 25.0 else "NOMINAL"),
+			"metrics": [
+				{"label": "ELEV / ALT", "value": "%.1f M" % (elev_y if mode == Mode.ELEVATOR else player_pos.y)},
+				{"label": "O2", "value": "%.0f%%" % o2_pct},
+				{"label": "POWER", "value": "%.0f%%" % power_pct},
+			],
+			"bars": [
+				{"label": "SUIT O2", "pct": o2_pct, "text": "%.0f%%" % o2_pct, "color_tag": "warn" if o2_pct < 25.0 else "accent"},
+				{"label": "DUST", "pct": dust_pct, "text": "%.0f%%" % dust_pct, "color_tag": "accent"},
+			],
+			"status_line": "WASD MOVE/DRIVE · F INTERACT · L HEADLAMP · RMB LOOK · R RESET · M MENU",
+			"credit": "MOON: NASA LOLA · EARTH: NASA GIBS (RECENT)",
+			"caption": _current_caption,
+			"buttons": btns,
+		})
+
+	if _elev_panel:
+		_elev_panel.set_content({
+			"dialect": "spacex",
+			"title": "HLS ELEVATOR",
+			"subtitle": "DECK %.1f M / 35.0 M" % elev_y,
+			"badge": "MOVING" if elev_dir != 0 else "READY",
+			"buttons": [
+				{"id": "elev_down", "label": "DOWN", "rect": Rect2(18, 92, 210, 68), "accent": elev_y > ELEVATOR_BOTTOM_Y + 0.6},
+				{"id": "elev_up", "label": "UP", "rect": Rect2(252, 92, 210, 68), "accent": elev_y < ELEVATOR_TOP_Y - 0.6},
+			],
+			"status_line": "HOLD RAIL · LOOK FREELY",
+			"credit": "",
+			"caption": "",
+		})

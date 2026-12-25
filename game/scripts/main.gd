@@ -226,7 +226,7 @@ func _enter_mode(mode: String, is_full_run: bool, from_beat5: bool = false) -> v
 		add_child(menu_origin)
 	menu_origin.visible = true
 	menu_cam.current = true
-	menu_cam.far = 18500.0 if mode == "descent" else 3600.0
+	menu_cam.far = 18500.0 if (mode == "descent" or mode == "surface") else 3600.0
 	_menu_recentered = false
 	_menu_recenter_frames = 0
 
@@ -294,9 +294,19 @@ func _enter_mode(mode: String, is_full_run: bool, from_beat5: bool = false) -> v
 		add_child(ds)
 		ds.build(_verify_cfg)
 		ds.menu_requested.connect(func(): _enter_mode("mission_select", false))
-		ds.airlock_ready.connect(func(): print("[DESCENT] AIRLOCK_READY wave=3b_front_door"))
+		ds.airlock_ready.connect(func():
+			print("[DESCENT] AIRLOCK_READY wave=3b_front_door")
+			_enter_mode("surface", full_run)
+		)
 		active_scene = ds
 		ds.sync_camera_origin(menu_origin, menu_cam)
+	elif mode == "surface":
+		var sf := SurfaceScene.new()
+		add_child(sf)
+		sf.build(_verify_cfg)
+		sf.menu_requested.connect(func(): _enter_mode("mission_select", false))
+		active_scene = sf
+		sf.sync_camera_origin(menu_origin, menu_cam)
 
 
 func _enter_cabin(from_beat5: bool) -> void:
@@ -513,6 +523,7 @@ func _input(event: InputEvent) -> void:
 			elif kc == KEY_5: _enter_mode("beat5", false)
 			elif kc == KEY_6: _enter_mode("cabin", false)
 			elif kc == KEY_7: _enter_mode("descent", false)
+			elif kc == KEY_8: _enter_mode("surface", false)
 
 
 func _process_menu_interaction() -> void:
@@ -680,7 +691,7 @@ func _process(delta: float) -> void:
 	_perf_timer += delta
 
 	if active_mode != "cabin":
-		if active_mode == "descent" and active_scene and active_scene.has_method("sync_camera_origin"):
+		if (active_mode == "descent" or active_mode == "surface") and active_scene and active_scene.has_method("sync_camera_origin"):
 			active_scene.call("sync_camera_origin", menu_origin, menu_cam)
 		elif xr_active and not _menu_recentered and active_scene:
 			_menu_recenter_frames += 1

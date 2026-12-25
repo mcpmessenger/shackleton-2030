@@ -82,14 +82,15 @@ func _refresh_panel() -> void:
 		{"id": "cabin", "label": "6  ·  HLS CABIN  (FREE FLOAT)", "sub": "Zero-g float, touchscreen displays, live §A6B voice/text Q&A", "rect": Rect2(488, 174, 446, 88)},
 		{"id": "beat4", "label": "4  ·  BEAT 4 — ORION RIDE  (PLAYER LAUNCH)", "sub": "SLS launch → SRB sep → HLS reveal in window → docking", "rect": Rect2(26, 280, 446, 88)},
 		{"id": "beat5", "label": "5  ·  BEAT 5 — TLI, COAST & TRANSFER", "sub": "Docked burn, Earth shrinks / Moon grows, tunnel → HLS cabin", "rect": Rect2(488, 280, 446, 88)},
-		{"id": "descent", "label": "7  ·  POWERED DESCENT  (1,000 M → SHACKLETON RIM)", "sub": "Raptor profile → 100 m methox ring handover → dust sheet → landing", "rect": Rect2(26, 386, 908, 80), "accent": true},
+		{"id": "descent", "label": "7  ·  POWERED DESCENT  (1,000 M → SHACKLETON RIM)", "sub": "Raptor profile → 100 m methox ring handover → dust sheet → landing", "rect": Rect2(26, 386, 446, 80), "accent": true},
+		{"id": "surface", "label": "8  ·  SURFACE / EVA  (AIRLOCK → ROVER)", "sub": "35 m elevator, EVA-1 near field, shadow run, LTV rover traverse", "rect": Rect2(488, 386, 446, 80), "accent": true},
 	]
 	panel.set_content({
 		"dialect": "spacex",
 		"title": "SHACKLETON 2030  ·  MISSION SELECT",
-		"subtitle": "ORION + HLS CABIN + MISSION CONTROL + DESCENT",
+		"subtitle": "ORION + HLS CABIN + MISSION CONTROL + DESCENT + SURFACE",
 		"badge": _computer_status,
-		"status_line": "SELECT WITH RAY + TRIGGER / LMB / GAMEPAD A  ·  OR KEYS 0, 1, 4–7",
+		"status_line": "SELECT WITH RAY + TRIGGER / LMB / GAMEPAD A  ·  OR KEYS 0, 1, 4–8",
 		"credit": "EARTH: NASA GIBS (RECENT)  ·  MOON: NASA LOLA",
 		"caption": "Watch launch coverage in Mission Control, fly the mission from Beat 4, or enter the HLS cabin.",
 		"buttons": btns,

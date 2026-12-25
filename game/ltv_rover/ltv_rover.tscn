@@ -1,0 +1,129 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="ltv_rover.gd" id="1_vi4yh"]
+[ext_resource type="ArrayMesh" path="meshes/body.res" id="2_i2c52"]
+[ext_resource type="ArrayMesh" path="meshes/headlight_lenses.res" id="3_t7snr"]
+[ext_resource type="ArrayMesh" path="meshes/console_display.res" id="4_bqyag"]
+[ext_resource type="Script" path="console_display.gd" id="5_u1627"]
+[ext_resource type="ArrayMesh" path="meshes/tire.res" id="6_kbkkt"]
+[ext_resource type="ArrayMesh" path="meshes/hub_left.res" id="7_o5q63"]
+[ext_resource type="ArrayMesh" path="meshes/hub_right.res" id="8_j3utq"]
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_s8kj6"]
+resource_name = "paint"
+vertex_color_use_as_albedo = true
+vertex_color_is_srgb = true
+roughness = 0.7
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_ielq0"]
+resource_name = "metal"
+vertex_color_use_as_albedo = true
+vertex_color_is_srgb = true
+metallic = 0.55
+roughness = 0.42
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_073xj"]
+resource_local_to_scene = true
+resource_name = "lens"
+albedo_color = Color(0.55, 0.62, 0.68, 1)
+metallic = 0.2
+roughness = 0.15
+emission = Color(1, 0.95, 0.85, 1)
+emission_energy_multiplier = 3.0
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_y0hpe"]
+resource_local_to_scene = true
+resource_name = "display"
+shading_mode = 0
+albedo_color = Color(0.03, 0.07, 0.09, 1)
+
+[node name="LTVRover" type="Node3D" unique_id=194996187]
+script = ExtResource("1_vi4yh")
+
+[node name="Body" type="MeshInstance3D" parent="." unique_id=132474745]
+mesh = ExtResource("2_i2c52")
+surface_material_override/0 = SubResource("StandardMaterial3D_s8kj6")
+surface_material_override/1 = SubResource("StandardMaterial3D_ielq0")
+
+[node name="HeadlightLenses" type="MeshInstance3D" parent="." unique_id=1033877134]
+mesh = ExtResource("3_t7snr")
+surface_material_override/0 = SubResource("StandardMaterial3D_073xj")
+
+[node name="ConsoleDisplay" type="MeshInstance3D" parent="." unique_id=411763334]
+transform = Transform3D(1, 0, 0, 0, 0.8253356, 0.5646425, 0, -0.5646425, 0.8253356, 0, 1.1685145, -0.63832057)
+mesh = ExtResource("4_bqyag")
+surface_material_override/0 = SubResource("StandardMaterial3D_y0hpe")
+script = ExtResource("5_u1627")
+
+[node name="WheelFL" type="Node3D" parent="." unique_id=1660972488]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.32, 0.4, -1.3)
+
+[node name="Tire" type="MeshInstance3D" parent="WheelFL" unique_id=669422676]
+mesh = ExtResource("6_kbkkt")
+surface_material_override/0 = SubResource("StandardMaterial3D_ielq0")
+
+[node name="Hub" type="MeshInstance3D" parent="WheelFL" unique_id=239466499]
+mesh = ExtResource("7_o5q63")
+surface_material_override/0 = SubResource("StandardMaterial3D_s8kj6")
+surface_material_override/1 = SubResource("StandardMaterial3D_ielq0")
+
+[node name="WheelFR" type="Node3D" parent="." unique_id=599357990]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.32, 0.4, -1.3)
+
+[node name="Tire" type="MeshInstance3D" parent="WheelFR" unique_id=2019913677]
+mesh = ExtResource("6_kbkkt")
+surface_material_override/0 = SubResource("StandardMaterial3D_ielq0")
+
+[node name="Hub" type="MeshInstance3D" parent="WheelFR" unique_id=442667449]
+mesh = ExtResource("8_j3utq")
+surface_material_override/0 = SubResource("StandardMaterial3D_s8kj6")
+surface_material_override/1 = SubResource("StandardMaterial3D_ielq0")
+
+[node name="WheelRL" type="Node3D" parent="." unique_id=1407354945]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.32, 0.4, 1.3)
+
+[node name="Tire" type="MeshInstance3D" parent="WheelRL" unique_id=38635362]
+mesh = ExtResource("6_kbkkt")
+surface_material_override/0 = SubResource("StandardMaterial3D_ielq0")
+
+[node name="Hub" type="MeshInstance3D" parent="WheelRL" unique_id=869785863]
+mesh = ExtResource("7_o5q63")
+surface_material_override/0 = SubResource("StandardMaterial3D_s8kj6")
+surface_material_override/1 = SubResource("StandardMaterial3D_ielq0")
+
+[node name="WheelRR" type="Node3D" parent="." unique_id=32663349]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.32, 0.4, 1.3)
+
+[node name="Tire" type="MeshInstance3D" parent="WheelRR" unique_id=575614067]
+mesh = ExtResource("6_kbkkt")
+surface_material_override/0 = SubResource("StandardMaterial3D_ielq0")
+
+[node name="Hub" type="MeshInstance3D" parent="WheelRR" unique_id=1661038784]
+mesh = ExtResource("8_j3utq")
+surface_material_override/0 = SubResource("StandardMaterial3D_s8kj6")
+surface_material_override/1 = SubResource("StandardMaterial3D_ielq0")
+
+[node name="SeatDriver" type="Marker3D" parent="." unique_id=1262839506]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.46, 1, -0.05)
+
+[node name="SeatPassenger" type="Marker3D" parent="." unique_id=663783935]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.46, 1, -0.05)
+
+[node name="DeckBoard" type="Marker3D" parent="." unique_id=485972968]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.56, 1.38)
+
+[node name="HeadlightL" type="SpotLight3D" parent="." unique_id=600601020]
+transform = Transform3D(1, 0, 0, 0, 0.98768836, 0.15643448, 0, -0.15643448, 0.98768836, -0.66, 0.76, -1.66)
+visible = false
+light_color = Color(1, 0.95, 0.86, 1)
+light_energy = 6.0
+spot_range = 25.0
+spot_angle = 32.0
+
+[node name="HeadlightR" type="SpotLight3D" parent="." unique_id=2113039570]
+transform = Transform3D(1, 0, 0, 0, 0.98768836, 0.15643448, 0, -0.15643448, 0.98768836, 0.66, 0.76, -1.66)
+visible = false
+light_color = Color(1, 0.95, 0.86, 1)
+light_energy = 6.0
+spot_range = 25.0
+spot_angle = 32.0

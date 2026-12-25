@@ -893,7 +893,6 @@ func _on_hud_button(btn_id: String) -> void:
 		menu_requested.emit()
 	elif btn_id == "airlock":
 		airlock_ready.emit()
-		menu_requested.emit()
 
 
 func _say(key: String, txt: String) -> void:

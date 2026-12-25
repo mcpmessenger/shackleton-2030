@@ -1,0 +1,133 @@
+--------- beginning of main
+12-24 22:11:12.334  4989  4989 E godot   : WARNING: Property not found: 'xr/openxr/extensions/hand_tracking'.
+12-24 22:11:12.334  4989  4989 E godot   :    at: get_setting_with_override (core/config/project_settings.cpp:439)
+12-24 22:11:13.118  4989  5060 I godot   : Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+12-24 22:11:14.064  4989  5060 I godot   : OpenXR: Created instance for OpenXR 1.1.63
+12-24 22:11:14.065  4989  5060 I godot   : OpenXR: Running on OpenXR runtime:  Pico XRRuntime()   32054.0.65537
+12-24 22:11:14.419  4989  5060 I godot   : OpenGL API OpenGL ES 3.2.0 V@0772.0 (ANGLE 2.1.24130 git hash: 3254f9e8f440) - Compatibility - Using Device: Google Inc. (Qualcomm) - ANGLE Adreno (TM) 740 (Qualcomm, Vulkan 1.3.0 (AMD Radeon(TM) Graphics (0x00001638)), Qualcomm-2.0.279)
+12-24 22:11:14.452  4989  5060 I godot   : 
+12-24 22:11:19.286  4989  5060 I godot   : [W2] Loaded verify config start_mode=surface offline=true probes=0
+12-24 22:11:19.344  4989  5060 I godot   : [W1] OpenXR initialised; viewport.use_xr = true (stereo)
+12-24 22:11:19.346  4989  5060 I godot   : [W2] ENTER_MODE mode=surface full_run=false
+12-24 22:11:20.665  4989  5060 I godot   : [ROVER] INTEGRATED tris=23502 fit_offset=(0.00,-0.67,-0.24)
+12-24 22:11:20.702  4989  5060 I godot   : [EVA] CALLOUT key=airlock_exit text="Airlock cycled. Board the elevator platform — ride down to Shackleton rim."
+12-24 22:11:20.715  4989  5060 I godot   : [W1] OpenXR session begun
+12-24 22:11:23.008  4989  5060 I godot   : [W2] beat=surface t=1.0 fps=21.7 eng_fps=1 ft=46.2ms draws=166 prims=85954 xr=stereo
+12-24 22:11:23.582  4989  5060 I godot   : [ROVER] CREW_FIT_CAMERA_READY
+12-24 22:11:23.582  4989  5060 I godot   : [EVA] PROBE tag=crew_fit t=1.20 mode=0 pos=(-0.4,35.0,5.4) elev_y=35.0 o2=100.0
+12-24 22:11:24.008  4989  5060 I godot   : [W2] beat=surface t=2.0 fps=43.4 eng_fps=34 ft=23.0ms draws=88 prims=106958 xr=stereo
+12-24 22:11:25.026  4989  5060 I godot   : [W2] beat=surface t=3.0 fps=60.5 eng_fps=56 ft=16.5ms draws=88 prims=106958 xr=stereo
+12-24 22:11:26.026  4989  5060 I godot   : [W2] beat=surface t=4.0 fps=57.7 eng_fps=59 ft=17.3ms draws=88 prims=106958 xr=stereo
+12-24 22:11:26.194  4989  5060 I godot   : [EVA] CALLOUT key=elev_down text="Elevator descending. Thirty-five meters to the Shackleton rim."
+12-24 22:11:27.035  4989  5060 I godot   : [W2] beat=surface t=5.0 fps=59.6 eng_fps=59 ft=16.8ms draws=16 prims=49146 xr=stereo
+12-24 22:11:28.054  4989  5060 I godot   : [W2] beat=surface t=6.1 fps=60.1 eng_fps=59 ft=16.7ms draws=79 prims=50078 xr=stereo
+12-24 22:11:29.070  4989  5060 I godot   : [W2] beat=surface t=7.1 fps=60.1 eng_fps=60 ft=16.7ms draws=18 prims=49170 xr=stereo
+12-24 22:11:29.904  4989  5060 I godot   : [EVA] PROBE tag=elev_mid t=7.51 mode=0 pos=(-0.4,24.6,5.4) elev_y=24.6 o2=100.0
+12-24 22:11:30.070  4989  5060 I godot   : [W2] beat=surface t=8.1 fps=60.0 eng_fps=60 ft=16.7ms draws=18 prims=49170 xr=stereo
+12-24 22:11:31.068  4989  5060 I godot   : [W2] beat=surface t=9.1 fps=60.0 eng_fps=60 ft=16.7ms draws=18 prims=49170 xr=stereo
+12-24 22:11:32.070  4989  5060 I godot   : [W2] beat=surface t=10.1 fps=60.0 eng_fps=60 ft=16.7ms draws=18 prims=49170 xr=stereo
+12-24 22:11:33.070  4989  5060 I godot   : [W2] beat=surface t=11.1 fps=60.0 eng_fps=60 ft=16.7ms draws=18 prims=49170 xr=stereo
+12-24 22:11:34.071  4989  5060 I godot   : [W2] beat=surface t=12.1 fps=60.0 eng_fps=60 ft=16.7ms draws=18 prims=49170 xr=stereo
+12-24 22:11:35.070  4989  5060 I godot   : [W2] beat=surface t=13.1 fps=60.0 eng_fps=60 ft=16.7ms draws=18 prims=49170 xr=stereo
+12-24 22:11:36.068  4989  5060 I godot   : [W2] beat=surface t=14.1 fps=60.0 eng_fps=60 ft=16.7ms draws=18 prims=49170 xr=stereo
+12-24 22:11:37.070  4989  5060 I godot   : [W2] beat=surface t=15.1 fps=60.0 eng_fps=60 ft=16.7ms draws=16 prims=49146 xr=stereo
+12-24 22:11:38.070  4989  5060 I godot   : [W2] beat=surface t=16.1 fps=60.0 eng_fps=60 ft=16.7ms draws=15 prims=48810 xr=stereo
+12-24 22:11:38.571  4989  5060 I godot   : [EVA] ELEVATOR_DOWN dur=49.6s
+12-24 22:11:38.572  4989  5060 I godot   : [EVA] CALLOUT key=elev_bottom text="Elevator at surface. Step off onto Shackleton rim."
+12-24 22:11:39.071  4989  5060 I godot   : [W2] beat=surface t=17.1 fps=60.0 eng_fps=60 ft=16.7ms draws=76 prims=49694 xr=stereo
+12-24 22:11:39.204  4989  5060 I godot   : [EVA] SURFACE_START pos=(0.0,0.4,7.6)
+12-24 22:11:39.204  4989  5060 I godot   : [EVA] CALLOUT key=surface_start text="Boots on Shackleton rim. Follow the stops, or board the LTV rover."
+12-24 22:11:39.904  4989  5060 I godot   : [EVA] PROBE tag=surface_wide t=17.51 mode=1 pos=(8.0,1.6,42.0) elev_y=0.3 o2=100.0
+12-24 22:11:40.070  4989  5060 I godot   : [W2] beat=surface t=18.1 fps=60.0 eng_fps=60 ft=16.7ms draws=155 prims=93592 xr=stereo
+12-24 22:11:41.068  4989  5060 I godot   : [W2] beat=surface t=19.1 fps=60.0 eng_fps=60 ft=16.7ms draws=150 prims=69242 xr=stereo
+12-24 22:11:41.401  4989  5060 I godot   : [EVA] STOP id=legs
+12-24 22:11:41.401  4989  5060 I godot   : [EVA] CALLOUT key=stop_legs text="Gear struts compressed 45 cm on the ridge. Pads seated cleanly."
+12-24 22:11:42.069  4989  5060 I godot   : [W2] beat=surface t=20.1 fps=59.0 eng_fps=59 ft=17.0ms draws=103 prims=59884 xr=stereo
+12-24 22:11:42.402  4989  5060 I godot   : [EVA] STOP id=ring
+12-24 22:11:42.403  4989  5060 I godot   : [EVA] CALLOUT key=stop_ring text="Mid-body methox thrusters — three-pack clusters clear of regolith blast."
+12-24 22:11:42.403  4989  5060 I godot   : [EVA] PROBE tag=under_ring t=20.01 mode=1 pos=(-7.2,-0.6,2.0) elev_y=0.3 o2=100.0
+12-24 22:11:43.069  4989  5060 I godot   : [W2] beat=surface t=21.1 fps=60.0 eng_fps=60 ft=16.7ms draws=71 prims=35724 xr=stereo
+12-24 22:11:44.066  4989  5060 I godot   : [W2] beat=surface t=22.1 fps=60.0 eng_fps=60 ft=16.7ms draws=71 prims=35724 xr=stereo
+12-24 22:11:44.404  4989  5060 I godot   : [EVA] STOP id=dustline
+12-24 22:11:44.404  4989  5060 I godot   : [EVA] CALLOUT key=stop_dustline text="Radial ballistic streaks scoured outward from the ring plume. Lower hull shows fine fines."
+12-24 22:11:45.072  4989  5060 I godot   : [W2] beat=surface t=23.1 fps=60.0 eng_fps=60 ft=16.7ms draws=8 prims=24446 xr=stereo
+12-24 22:11:45.406  4989  5060 I godot   : [EVA] SAMPLE id=nf_sample_1
+12-24 22:11:45.406  4989  5060 I godot   : [EVA] CALLOUT key=stop_nf_sample_1 text="Sample A bagged: highland anorthosite breccia from the rim crest."
+12-24 22:11:46.071  4989  5060 I godot   : [W2] beat=surface t=24.1 fps=60.0 eng_fps=60 ft=16.7ms draws=8 prims=24446 xr=stereo
+12-24 22:11:46.406  4989  5060 I godot   : [EVA] SAMPLE id=nf_sample_2
+12-24 22:11:46.406  4989  5060 I godot   : [EVA] CALLOUT key=stop_nf_sample_2 text="Sample B bagged: fine lunar glass and impact ejecta."
+12-24 22:11:47.071  4989  5060 I godot   : [W2] beat=surface t=25.1 fps=60.0 eng_fps=60 ft=16.7ms draws=120 prims=31722 xr=stereo
+12-24 22:11:47.406  4989  5060 I godot   : [EVA] FLAG pos=(12.0,-4.1,-26.0)
+12-24 22:11:47.406  4989  5060 I godot   : [EVA] CALLOUT key=stop_flag text="Shackleton Rim pole marker set. Earth sits right above the ridge."
+12-24 22:11:47.406  4989  5060 I godot   : [EVA] PROBE tag=flag t=25.01 mode=1 pos=(12.0,-4.0,-24.5) elev_y=0.3 o2=99.7
+12-24 22:11:48.070  4989  5060 I godot   : [W2] beat=surface t=26.1 fps=60.0 eng_fps=60 ft=16.7ms draws=67 prims=33658 xr=stereo
+12-24 22:11:49.069  4989  5060 I godot   : [W2] beat=surface t=27.1 fps=60.0 eng_fps=60 ft=16.7ms draws=67 prims=33658 xr=stereo
+12-24 22:11:50.071  4989  5060 I godot   : [W2] beat=surface t=28.1 fps=60.0 eng_fps=60 ft=16.7ms draws=8 prims=23210 xr=stereo
+12-24 22:11:51.071  4989  5060 I godot   : [W2] beat=surface t=29.1 fps=60.0 eng_fps=60 ft=16.7ms draws=8 prims=23210 xr=stereo
+12-24 22:11:52.070  4989  5060 I godot   : [W2] beat=surface t=30.1 fps=60.0 eng_fps=60 ft=16.7ms draws=8 prims=23210 xr=stereo
+12-24 22:11:53.071  4989  5060 I godot   : [W2] beat=surface t=31.1 fps=60.0 eng_fps=60 ft=16.7ms draws=8 prims=23210 xr=stereo
+12-24 22:11:53.403  4989  5060 I godot   : [EVA] ICE_SAMPLE id=ice_sample
+12-24 22:11:53.403  4989  5060 I godot   : [EVA] CALLOUT key=stop_ice_sample text="Water-ice bearing regolith sealed in cryo tube. Heading back up the ridge."
+12-24 22:11:53.403  4989  5060 I godot   : [EVA] PROBE tag=shadow_ice t=31.01 mode=1 pos=(267.0,-69.1,18.0) elev_y=0.3 o2=98.9
+12-24 22:11:53.403  4989  5060 I godot   : [EVA] SHADOW_ENTER pos=(267.0,-69.1,18.0)
+12-24 22:11:53.404  4989  5060 I godot   : [EVA] CALLOUT key=shadow_enter text="Crossing into permanent shadow. Suit headlamp active — volatiles sample ahead."
+12-24 22:11:53.404  4989  5060 I godot   : [EVA] CALLOUT key=orion_overhead text="Orion overhead in LLO — crew copies your beacon from the dark floor."
+12-24 22:11:54.116  4989  5060 I godot   : [W2] beat=surface t=32.1 fps=52.6 eng_fps=59 ft=19.0ms draws=154 prims=93124 xr=stereo
+12-24 22:11:55.136  4989  5060 I godot   : [W2] beat=surface t=33.1 fps=60.1 eng_fps=51 ft=16.6ms draws=149 prims=68774 xr=stereo
+12-24 22:11:56.135  4989  5060 I godot   : [W2] beat=surface t=34.1 fps=60.0 eng_fps=60 ft=16.7ms draws=149 prims=68774 xr=stereo
+12-24 22:11:57.134  4989  5060 I godot   : [W2] beat=surface t=35.1 fps=60.0 eng_fps=60 ft=16.7ms draws=149 prims=68774 xr=stereo
+12-24 22:11:58.135  4989  5060 I godot   : [W2] beat=surface t=36.1 fps=60.0 eng_fps=60 ft=16.7ms draws=149 prims=68774 xr=stereo
+12-24 22:11:59.135  4989  5060 I godot   : [W2] beat=surface t=37.1 fps=60.0 eng_fps=60 ft=16.7ms draws=149 prims=68774 xr=stereo
+12-24 22:12:00.135  4989  5060 I godot   : [W2] beat=surface t=38.1 fps=60.0 eng_fps=60 ft=16.7ms draws=149 prims=68774 xr=stereo
+12-24 22:12:01.135  4989  5060 I godot   : [W2] beat=surface t=39.1 fps=60.0 eng_fps=60 ft=16.7ms draws=149 prims=68774 xr=stereo
+12-24 22:12:02.133  4989  5060 I godot   : [W2] beat=surface t=40.1 fps=60.0 eng_fps=60 ft=16.7ms draws=148 prims=68006 xr=stereo
+12-24 22:12:03.135  4989  5060 I godot   : [W2] beat=surface t=41.1 fps=60.0 eng_fps=60 ft=16.7ms draws=148 prims=68006 xr=stereo
+12-24 22:12:04.135  4989  5060 I godot   : [W2] beat=surface t=42.1 fps=60.0 eng_fps=60 ft=16.7ms draws=148 prims=68006 xr=stereo
+12-24 22:12:04.836  4989  5060 I godot   : [EVA] SHADOW_EXIT pos=(220.0,-50.2,15.0)
+12-24 22:12:04.836  4989  5060 I godot   : [EVA] CALLOUT key=shadow_exit text="Back in polar sunlight on the Shackleton rim."
+12-24 22:12:05.136  4989  5060 I godot   : [W2] beat=surface t=43.1 fps=60.0 eng_fps=60 ft=16.7ms draws=212 prims=68910 xr=stereo
+12-24 22:12:06.135  4989  5060 I godot   : [W2] beat=surface t=44.1 fps=60.0 eng_fps=60 ft=16.7ms draws=148 prims=68006 xr=stereo
+12-24 22:12:07.134  4989  5060 I godot   : [W2] beat=surface t=45.1 fps=60.0 eng_fps=60 ft=16.7ms draws=148 prims=68006 xr=stereo
+12-24 22:12:07.520  4989  5060 I godot   : [EVA] PROBE tag=shadow_exit t=45.00 mode=1 pos=(216.8,-48.9,15.0) elev_y=0.3 o2=96.9
+12-24 22:12:08.135  4989  5060 I godot   : [W2] beat=surface t=46.1 fps=60.0 eng_fps=60 ft=16.7ms draws=148 prims=68006 xr=stereo
+12-24 22:12:08.519  4989  5060 I godot   : [ROVER] BOARD anchor=DeckBoard
+12-24 22:12:08.519  4989  5060 I godot   : [ROVER] SEATED driver=player passenger=HlsCrewmate fit_offset=(0.00,-0.67,-0.24)
+12-24 22:12:08.526  4989  5060 I godot   : [EVA] CALLOUT key=rover_board text="Seated in LTV driver station. WASD drives, L toggles headlights."
+12-24 22:12:08.527  4989  5060 I godot   : [EVA] PROBE tag=rover_drive t=46.00 mode=2 pos=(-22.0,-3.8,-26.0) elev_y=0.3 o2=96.8
+12-24 22:12:08.527  4989  5060 I godot   : [ROVER] DRIVE_START speed_cap=3.0
+12-24 22:12:09.150  4989  5060 I godot   : [W2] beat=surface t=47.1 fps=46.5 eng_fps=60 ft=21.5ms draws=81 prims=72110 xr=stereo
+12-24 22:12:10.151  4989  5060 I godot   : [W2] beat=surface t=48.1 fps=59.6 eng_fps=46 ft=16.8ms draws=81 prims=72110 xr=stereo
+12-24 22:12:11.150  4989  5060 I godot   : [W2] beat=surface t=49.1 fps=60.0 eng_fps=60 ft=16.7ms draws=81 prims=72110 xr=stereo
+12-24 22:12:12.168  4989  5060 I godot   : [W2] beat=surface t=50.1 fps=60.0 eng_fps=60 ft=16.7ms draws=81 prims=72110 xr=stereo
+12-24 22:12:13.185  4989  5060 I godot   : [W2] beat=surface t=51.2 fps=60.0 eng_fps=60 ft=16.7ms draws=81 prims=72110 xr=stereo
+12-24 22:12:13.585  4989  5060 I godot   : [EVA] TRAVERSE_STOP id=eva2_comms
+12-24 22:12:13.585  4989  5060 I godot   : [EVA] CALLOUT key=stop_eva2_comms text="Direct-to-Earth line of sight verified. S-band link solid."
+12-24 22:12:14.202  4989  5060 I godot   : [W2] beat=surface t=52.2 fps=60.0 eng_fps=60 ft=16.7ms draws=64 prims=32590 xr=stereo
+12-24 22:12:14.586  4989  5060 I godot   : [EVA] TRAVERSE_STOP id=eva2_geology
+12-24 22:12:14.586  4989  5060 I godot   : [EVA] CALLOUT key=stop_eva2_geology text="Rim outcrop logged. Heading north toward the Earth-view point."
+12-24 22:12:15.220  4989  5060 I godot   : [W2] beat=surface t=53.2 fps=60.0 eng_fps=60 ft=16.7ms draws=63 prims=32302 xr=stereo
+12-24 22:12:15.587  4989  5060 I godot   : [EVA] TRAVERSE_STOP id=eva2_earth
+12-24 22:12:15.587  4989  5060 I godot   : [EVA] CALLOUT key=stop_eva2_earth text="Earth clear over the horizon. Cargo lander stands ahead."
+12-24 22:12:16.236  4989  5060 I godot   : [W2] beat=surface t=54.2 fps=60.0 eng_fps=60 ft=16.7ms draws=49 prims=31022 xr=stereo
+12-24 22:12:16.586  4989  5060 I godot   : [EVA] DEPLOY id=eva2_deploy
+12-24 22:12:16.586  4989  5060 I godot   : [EVA] CALLOUT key=stop_eva2_deploy text="Seismic and volatile package deployed on the rim. EVA-2 traverse complete."
+12-24 22:12:16.586  4989  5060 I godot   : [EVA] PROBE tag=deploy t=54.01 mode=1 pos=(-28.0,-14.6,-182.0) elev_y=0.3 o2=95.7
+12-24 22:12:17.252  4989  5060 I godot   : [W2] beat=surface t=55.2 fps=60.0 eng_fps=60 ft=16.7ms draws=27 prims=28142 xr=stereo
+12-24 22:12:18.085  4989  5060 I godot   : [EVA] CALLOUT key=elev_up text="Elevator ascending back to the HLS airlock."
+12-24 22:12:18.085  4989  5060 I godot   : [EVA] PROBE tag=elev_up_start t=55.51 mode=0 pos=(0.0,0.3,5.4) elev_y=0.3 o2=95.5
+12-24 22:12:18.270  4989  5060 I godot   : [W2] beat=surface t=56.2 fps=60.0 eng_fps=60 ft=16.7ms draws=74 prims=48904 xr=stereo
+12-24 22:12:19.287  4989  5060 I godot   : [W2] beat=surface t=57.3 fps=60.0 eng_fps=60 ft=16.7ms draws=13 prims=48030 xr=stereo
+12-24 22:12:20.303  4989  5060 I godot   : [W2] beat=surface t=58.3 fps=60.0 eng_fps=60 ft=16.7ms draws=13 prims=48030 xr=stereo
+12-24 22:12:21.319  4989  5060 I godot   : [W2] beat=surface t=59.3 fps=60.0 eng_fps=60 ft=16.7ms draws=15 prims=48054 xr=stereo
+12-24 22:12:22.337  4989  5060 I godot   : [W2] beat=surface t=60.3 fps=60.0 eng_fps=60 ft=16.7ms draws=16 prims=48390 xr=stereo
+12-24 22:12:23.353  4989  5060 I godot   : [W2] beat=surface t=61.3 fps=60.0 eng_fps=60 ft=16.7ms draws=16 prims=48390 xr=stereo
+12-24 22:12:24.369  4989  5060 I godot   : [W2] beat=surface t=62.3 fps=60.0 eng_fps=60 ft=16.7ms draws=16 prims=48390 xr=stereo
+12-24 22:12:25.387  4989  5060 I godot   : [W2] beat=surface t=63.4 fps=60.0 eng_fps=60 ft=16.7ms draws=16 prims=48390 xr=stereo
+12-24 22:12:26.403  4989  5060 I godot   : [W2] beat=surface t=64.4 fps=60.0 eng_fps=60 ft=16.7ms draws=16 prims=48390 xr=stereo
+12-24 22:12:27.419  4989  5060 I godot   : [W2] beat=surface t=65.4 fps=60.0 eng_fps=60 ft=16.7ms draws=16 prims=48390 xr=stereo
+12-24 22:12:28.437  4989  5060 I godot   : [W2] beat=surface t=66.4 fps=60.0 eng_fps=60 ft=16.7ms draws=16 prims=48390 xr=stereo
+12-24 22:12:29.454  4989  5060 I godot   : [W2] beat=surface t=67.4 fps=60.0 eng_fps=60 ft=16.7ms draws=16 prims=48390 xr=stereo
+12-24 22:12:30.453  4989  5060 I godot   : [EVA] ELEVATOR_UP dur=49.5s
+12-24 22:12:30.453  4989  5060 I godot   : [EVA] CALLOUT key=elev_top text="Returned to airlock deck. EVA complete."
+12-24 22:12:30.470  4989  5060 I godot   : [W2] beat=surface t=68.4 fps=60.0 eng_fps=60 ft=16.7ms draws=75 prims=49236 xr=stereo
+12-24 22:12:31.488  4989  5060 I godot   : [W2] beat=surface t=69.5 fps=60.0 eng_fps=60 ft=16.7ms draws=75 prims=49236 xr=stereo

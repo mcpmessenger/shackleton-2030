@@ -1,8 +1,8 @@
 {
   "schema_version": "1.0",
   "project": "Shackleton 2030",
-  "wave": "3A",
-  "generated_at": "2026-12-25T03:32:39Z",
+  "wave": "3B",
+  "generated_at": "2026-12-25T05:22:13Z",
   "style_ref": "anchors/nasa-hls-on-surface.jpg (reference-only; see ANCHORS.md)",
   "assets": [
     {
@@ -2102,6 +2102,96 @@
           "result": "passed",
           "evidence": "Locked 2030-06-24T12:00Z: sun_el=0.60 deg, earth_el=5.25 deg, earth_horizon=-5.79 deg (+11.04 deg clearance), earth_illum=67%.",
           "ts": "2026-12-25T02:45:26Z"
+        }
+      ]
+    },
+    {
+      "id": "AST-0072",
+      "type": "package",
+      "name": "ltv_rover_package",
+      "work_order": "WO-W3B-SURFACE",
+      "generator": "codex-package-verbatim",
+      "prompt_or_source": "Copied verbatim from C:\\Users\\senti\\shackleton-handoff\\ltv_rover\\ to game/ltv_rover/ (zero edits inside package)",
+      "model_version": "0.5.0",
+      "params_hash": "",
+      "output_sha256": "01aca77ae2bcbc8fb3d14462e9e4bfeb10bf1492381f3e9328e5b68d016a5d5c",
+      "style_ref": "SURFACE-ACT.md \u00a73 / rover-integration-note.md",
+      "file": "game/ltv_rover/ltv_rover.tscn",
+      "format": "tscn",
+      "status": "integrated",
+      "used_in": [
+        "game/scripts/surface_scene.gd"
+      ],
+      "source_kind": "package-asset",
+      "license": "project-internal",
+      "cost_usd": 0.0,
+      "seconds": 0.0,
+      "gate_records": [
+        {
+          "gate": "W3B-SURFACE-0.5.0",
+          "result": "passed",
+          "evidence": "Crew-fit verified with crew_v3 at SeatDriver & SeatPassenger (fit_offset=(0.00,-0.67,-0.24)); 23,502 tris; 59.66 FPS surface mean on emulator-5554.",
+          "ts": "2026-12-25T05:22:13Z"
+        }
+      ]
+    },
+    {
+      "id": "AST-0073",
+      "type": "script",
+      "name": "surface_scene_wave3b",
+      "work_order": "WO-W3B-SURFACE",
+      "generator": "project-gdscript",
+      "prompt_or_source": "Wave 3B Surface & EVA scene (35m elevator, 1/6-g walking, O2/power/dust/frost HUD, EVA-1 near field, EVA-3 shadow run + ice + Orion pass, LTV rover driving + EVA-2 deploy)",
+      "model_version": "0.5.0",
+      "params_hash": "",
+      "output_sha256": "37381f02b48df464cc12cc3a9273b057f7529e4f37c681e34f5fdefc54f37944",
+      "style_ref": "SURFACE-ACT.md \u00a72-\u00a73",
+      "file": "game/scripts/surface_scene.gd",
+      "format": "gdscript",
+      "status": "integrated",
+      "used_in": [
+        "game/main.tscn"
+      ],
+      "source_kind": "procedural-gdscript",
+      "license": "project-internal",
+      "cost_usd": 0.0,
+      "seconds": 0.0,
+      "gate_records": [
+        {
+          "gate": "W3B-SURFACE-0.5.0",
+          "result": "passed",
+          "evidence": "Verified on emulator-5554 (0.5.0, versionCode=23): ELEVATOR_DOWN(49.6s)->SURFACE_START->EVA-1 stops/samples/flag->SHADOW_ENTER/ICE_SAMPLE/SHADOW_EXIT->ROVER BOARD/SEATED/DRIVE_START->EVA-2 DEPLOY->ELEVATOR_UP(49.5s); 59.66 FPS mean (n=64, min=46.5), 0 errors.",
+          "ts": "2026-12-25T05:22:13Z"
+        }
+      ]
+    },
+    {
+      "id": "AST-0074",
+      "type": "script",
+      "name": "surface_audio_procedural",
+      "work_order": "WO-W3B-SURFACE",
+      "generator": "project-gdscript",
+      "prompt_or_source": "Procedural Wave 3B surface audio (elevator hum, regolith boot step crunch, rover drive hum, action click, ops chime)",
+      "model_version": "0.5.0",
+      "params_hash": "",
+      "output_sha256": "8d74e20db5a03c23164d22ab3fe3a816524649b8723a41bd8687f3a6d6081924",
+      "style_ref": "SURFACE-ACT.md \u00a72-\u00a73",
+      "file": "game/scripts/surface_audio.gd",
+      "format": "gdscript",
+      "status": "integrated",
+      "used_in": [
+        "game/scripts/surface_scene.gd"
+      ],
+      "source_kind": "procedural-gdscript",
+      "license": "project-internal",
+      "cost_usd": 0.0,
+      "seconds": 0.0,
+      "gate_records": [
+        {
+          "gate": "W3B-SURFACE-0.5.0",
+          "result": "passed",
+          "evidence": "Wired into SurfaceScene for 0.5.0; verified zero runtime errors on emulator-5554.",
+          "ts": "2026-12-25T05:22:13Z"
         }
       ]
     }
