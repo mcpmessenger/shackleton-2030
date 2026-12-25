@@ -34,13 +34,18 @@ const ROVER_TRIS := 23502
 
 # --- Tuning Constants (disclosed in WAVE3B-REPORT.md) ---
 const ELEVATOR_TOP_Y := 35.0
+const DECK1_Y := 38.0
 const ELEVATOR_BOTTOM_Y := 0.35
 const ELEVATOR_Z := 5.4
 const AIRLOCK_INNER_Z := 2.65
 const AIRLOCK_OUTER_Z := 4.52
 const AIRLOCK_CYCLE_DUR := 2.0
+const CABIN_DECK_SPAWN := Vector3(0.0, DECK1_Y, -0.45)
 const CABIN_BAY_POS := Vector3(0.0, ELEVATOR_TOP_Y, 1.75)
-const AIRLOCK_DECK_POS := Vector3(0.0, ELEVATOR_TOP_Y, 3.65)
+const AIRLOCK_DECK_POS := Vector3(0.0, ELEVATOR_TOP_Y, 3.85)
+const SHAFT_X_HALF := 0.52
+const SHAFT_Z_MIN := 0.90
+const SHAFT_Z_MAX := 2.10
 const BOT_CALL_POS := Vector3(-1.35, 0.0, 7.40)
 const ELEVATOR_SPEED := 0.70            # m/s stately 35 m ride (~49.5 s)
 const WALK_SPEED := 1.20                # m/s suited EVA pace
@@ -97,6 +102,9 @@ var _elevator_group: Node3D
 var _elev_panel: BeatPanel
 var _last_deck_elev_state := ""
 var _cabin_deck_panel: BeatPanel
+var _cabin_deck_computer_panel: BeatPanel
+var _player_deck := 1
+var _shaft_cooldown := 0.0
 var _inner_door_node: MeshInstance3D
 var _outer_door_node: MeshInstance3D
 var _airlock_cycle_mat: StandardMaterial3D
@@ -235,7 +243,16 @@ func build(verify_cfg: Dictionary = {}) -> void:
 		_script_events = ss
 
 	respawn_at_airlock("spawn", false)
-	_say("airlock_ready", "Unit OPT-SHK-01 at HLS cabin bay. Walk into the airlock and press A / F to equalize.")
+	# Surface mode starts on Deck 1 (Cabin Deck, y=38.0 m) facing the lit floor hatch
+	_player_deck = 1
+	_shaft_cooldown = 0.0
+	player_pos = CABIN_DECK_SPAWN
+	look_yaw = PI
+	look_pitch = -0.18
+	if _companion:
+		_companion.position = Vector3(0.68, DECK1_Y, 0.45)
+	_update_head_rig()
+	_say("cabin_deck_wake", "Unit OPT-SHK-01 awake on Deck 1 — Cabin Deck. Follow the lit floor hatch down to the airlock deck.")
 	_refresh_hud(true)
 
 
@@ -785,7 +802,17 @@ func _build_elevator() -> void:
 		{"sz": Vector3(2.8, 2.5, 0.16), "pos": Vector3(0.0, 1.25, 0.85), "mat": m_wall},    # Cabin bay aft bulkhead
 		{"sz": Vector3(0.14, 2.5, 3.80), "pos": Vector3(-1.33, 1.25, 2.75), "mat": m_wall}, # Port wall (bay + airlock)
 		{"sz": Vector3(0.14, 2.5, 3.80), "pos": Vector3(1.33, 1.25, 2.75), "mat": m_wall},  # Stbd wall (bay + airlock)
-		{"sz": Vector3(2.8, 0.14, 3.80), "pos": Vector3(0.0, 2.48, 2.75), "mat": m_wall},   # Overhead brow
+		# Overhead brow split around the shaft opening (x=-0.56..0.56, z=0.85..2.15)
+		{"sz": Vector3(2.8, 0.14, 2.50), "pos": Vector3(0.0, 2.48, 3.40), "mat": m_wall},
+		{"sz": Vector3(0.84, 0.14, 1.30), "pos": Vector3(-0.98, 2.48, 1.50), "mat": m_wall},
+		{"sz": Vector3(0.84, 0.14, 1.30), "pos": Vector3(0.98, 2.48, 1.50), "mat": m_wall},
+		# Deck 2 starboard stowage racks (staging area z=1.15..2.25)
+		{"sz": Vector3(0.46, 0.05, 1.10), "pos": Vector3(1.03, 0.85, 1.70), "mat": m_deck},
+		{"sz": Vector3(0.46, 0.05, 1.10), "pos": Vector3(1.03, 1.65, 1.70), "mat": m_deck},
+		{"sz": Vector3(0.06, 1.90, 0.06), "pos": Vector3(0.82, 0.95, 1.18), "mat": m_rail},
+		{"sz": Vector3(0.06, 1.90, 0.06), "pos": Vector3(0.82, 0.95, 2.22), "mat": m_rail},
+		{"sz": Vector3(0.32, 0.36, 0.38), "pos": Vector3(1.03, 1.06, 1.45), "mat": m_freight},
+		{"sz": Vector3(0.32, 0.36, 0.38), "pos": Vector3(1.03, 1.06, 1.95), "mat": m_hatch},
 		# Inner bulkhead frame at z=2.65 (leaves central 1.26 m doorway open)
 		{"sz": Vector3(0.76, 2.5, 0.14), "pos": Vector3(-1.01, 1.25, AIRLOCK_INNER_Z), "mat": m_wall},
 		{"sz": Vector3(0.76, 2.5, 0.14), "pos": Vector3(1.01, 1.25, AIRLOCK_INNER_Z), "mat": m_wall},
@@ -839,7 +866,10 @@ func _build_elevator() -> void:
 		{"txt": "AIRLOCK", "pos": Vector3(0.0, 2.22, AIRLOCK_INNER_Z + 0.11), "yaw": 0.0},
 		{"txt": "AIRLOCK", "pos": Vector3(0.0, 2.22, AIRLOCK_OUTER_Z - 0.11), "yaw": 180.0},
 		{"txt": "AIRLOCK", "pos": Vector3(0.0, 2.22, AIRLOCK_OUTER_Z + 0.11), "yaw": 0.0},
+		{"txt": "ELEVATOR →", "pos": Vector3(0.0, 2.02, AIRLOCK_OUTER_Z - 0.11), "yaw": 180.0},
 		{"txt": "ELEVATOR", "pos": Vector3(-0.82, 1.44, 4.72), "yaw": 180.0},
+		{"txt": "DECK 2 — AIRLOCK", "pos": Vector3(-1.20, 2.05, 1.75), "yaw": 90.0},
+		{"txt": "DECK 1 — CABIN ↑", "pos": Vector3(0.0, 1.95, 0.96), "yaw": 0.0},
 	]:
 		var lbl := Label3D.new()
 		lbl.text = sspec["txt"]
@@ -860,6 +890,111 @@ func _build_elevator() -> void:
 	_cabin_deck_panel.position = Vector3(-1.20, 1.38, 2.22)
 	_cabin_deck_panel.look_at(Vector3(0.0, 1.55, 1.65), Vector3.UP)
 	_cabin_deck_panel.rotate_object_local(Vector3.UP, PI)
+
+	# --- Deck 1 (Cabin Deck, y = 38.0 m) + Transfer Shaft (y = 35.0..38.0 m) ---
+	var cabin_deck := Node3D.new()
+	cabin_deck.name = "HlsCabinDeck"
+	cabin_deck.position = Vector3(0.0, DECK1_Y, 0.0)
+	add_child(cabin_deck)
+
+	for cspec in [
+		# Floor split cleanly around the 1.12 m x 1.30 m shaft opening (x=-0.56..0.56, z=0.85..2.15)
+		{"sz": Vector3(3.2, 0.14, 2.05), "pos": Vector3(0.0, -0.07, -0.175), "mat": m_deck},
+		{"sz": Vector3(3.2, 0.14, 0.45), "pos": Vector3(0.0, -0.07, 2.375), "mat": m_deck},
+		{"sz": Vector3(1.04, 0.14, 1.30), "pos": Vector3(-1.08, -0.07, 1.50), "mat": m_deck},
+		{"sz": Vector3(1.04, 0.14, 1.30), "pos": Vector3(1.08, -0.07, 1.50), "mat": m_deck},
+		# Cabin Deck walls & ceiling (inside r=4.5 m hull)
+		{"sz": Vector3(3.2, 2.4, 0.14), "pos": Vector3(0.0, 1.20, -1.20), "mat": m_wall},
+		{"sz": Vector3(3.2, 2.4, 0.14), "pos": Vector3(0.0, 1.20, 2.60), "mat": m_wall},
+		{"sz": Vector3(0.14, 2.4, 3.80), "pos": Vector3(-1.60, 1.20, 0.70), "mat": m_wall},
+		{"sz": Vector3(0.14, 2.4, 3.80), "pos": Vector3(1.60, 1.20, 0.70), "mat": m_wall},
+		{"sz": Vector3(3.2, 0.14, 3.80), "pos": Vector3(0.0, 2.40, 0.70), "mat": m_wall},
+		# Lit emissive floor hatch frame around shaft opening (best-lit object on Deck 1)
+		{"sz": Vector3(1.24, 0.05, 0.08), "pos": Vector3(0.0, 0.025, 0.85), "mat": m_frame},
+		{"sz": Vector3(1.24, 0.05, 0.08), "pos": Vector3(0.0, 0.025, 2.15), "mat": m_frame},
+		{"sz": Vector3(0.08, 0.05, 1.30), "pos": Vector3(-0.58, 0.025, 1.50), "mat": m_frame},
+		{"sz": Vector3(0.08, 0.05, 1.30), "pos": Vector3(0.58, 0.025, 1.50), "mat": m_frame},
+		# Overhead warm-white light strip directly over the floor hatch
+		{"sz": Vector3(1.10, 0.04, 0.16), "pos": Vector3(0.0, 2.31, 1.50), "mat": m_guide},
+		# Port crew bunks (2 tiers)
+		{"sz": Vector3(0.74, 0.08, 1.75), "pos": Vector3(-1.16, 0.48, 0.35), "mat": m_deck},
+		{"sz": Vector3(0.74, 0.08, 1.75), "pos": Vector3(-1.16, 1.38, 0.35), "mat": m_deck},
+		{"sz": Vector3(0.68, 0.10, 1.68), "pos": Vector3(-1.16, 0.57, 0.35), "mat": m_wall},
+		{"sz": Vector3(0.68, 0.10, 1.68), "pos": Vector3(-1.16, 1.47, 0.35), "mat": m_wall},
+		{"sz": Vector3(0.05, 1.85, 0.05), "pos": Vector3(-0.80, 0.925, -0.48), "mat": m_rail},
+		{"sz": Vector3(0.05, 1.85, 0.05), "pos": Vector3(-0.80, 0.925, 1.18), "mat": m_rail},
+		# Starboard desk / workstation console
+		{"sz": Vector3(0.56, 0.06, 1.35), "pos": Vector3(1.24, 0.78, 0.25), "mat": m_deck},
+		{"sz": Vector3(0.42, 0.26, 0.52), "pos": Vector3(1.26, 0.94, 0.25), "mat": m_hatch},
+		{"sz": Vector3(0.06, 0.78, 0.06), "pos": Vector3(1.00, 0.39, -0.35), "mat": m_rail},
+		{"sz": Vector3(0.06, 0.78, 0.06), "pos": Vector3(1.00, 0.39, 0.85), "mat": m_rail},
+		# Shaft collar walls bridging y=37.48..38.0
+		{"sz": Vector3(1.16, 0.52, 0.08), "pos": Vector3(0.0, -0.26, 0.85), "mat": m_hatch},
+		{"sz": Vector3(1.16, 0.52, 0.08), "pos": Vector3(0.0, -0.26, 2.15), "mat": m_hatch},
+		{"sz": Vector3(0.08, 0.52, 1.30), "pos": Vector3(-0.58, -0.26, 1.50), "mat": m_hatch},
+		{"sz": Vector3(0.08, 0.52, 1.30), "pos": Vector3(0.58, -0.26, 1.50), "mat": m_hatch},
+	]:
+		var cmi := MeshInstance3D.new()
+		var cbm := BoxMesh.new(); cbm.size = cspec["sz"]
+		cmi.mesh = cbm; cmi.material_override = cspec["mat"]; cmi.position = cspec["pos"]
+		cmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		cabin_deck.add_child(cmi)
+
+	# Hatch light over Deck 1 shaft opening
+	var hatch_light := OmniLight3D.new()
+	hatch_light.position = Vector3(0.0, 2.10, 1.50)
+	hatch_light.light_color = Color(0.75, 0.92, 1.0)
+	hatch_light.light_energy = 1.6
+	hatch_light.omni_range = 5.5
+	hatch_light.shadow_enabled = false
+	cabin_deck.add_child(hatch_light)
+
+	# Ladder rungs inside the shaft (y = 35.4..37.9, aft shaft wall z = 0.94)
+	var shaft_ladder := Node3D.new()
+	shaft_ladder.name = "HlsShaftLadder"
+	add_child(shaft_ladder)
+	for rx in [-0.24, 0.24]:
+		var srail := MeshInstance3D.new()
+		var srm := CylinderMesh.new(); srm.top_radius = 0.02; srm.bottom_radius = 0.02; srm.height = 3.1
+		srm.radial_segments = 6; srm.rings = 1
+		srail.mesh = srm; srail.material_override = m_rail
+		srail.position = Vector3(rx, ELEVATOR_TOP_Y + 1.55, 0.96)
+		srail.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		shaft_ladder.add_child(srail)
+	for ry_i in range(7):
+		var rung := MeshInstance3D.new()
+		var rgm := CylinderMesh.new(); rgm.top_radius = 0.018; rgm.bottom_radius = 0.018; rgm.height = 0.48
+		rgm.radial_segments = 6; rgm.rings = 1
+		rung.mesh = rgm; rung.material_override = m_frame
+		rung.rotation_degrees = Vector3(0.0, 0.0, 90.0)
+		rung.position = Vector3(0.0, ELEVATOR_TOP_Y + 0.40 + float(ry_i) * 0.42, 0.96)
+		rung.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		shaft_ladder.add_child(rung)
+
+	# Deck 1 signage ("AIRLOCK DECK ↓" at hatch, "DECK 1 — CABIN" on forward bulkhead)
+	for d1s in [
+		{"txt": "AIRLOCK DECK ↓", "pos": Vector3(0.0, 0.62, 2.16), "yaw": 180.0, "sz": 48},
+		{"txt": "DECK 1 — CABIN", "pos": Vector3(0.0, 2.02, 2.48), "yaw": 180.0, "sz": 42},
+	]:
+		var d1lbl := Label3D.new()
+		d1lbl.text = d1s["txt"]
+		d1lbl.pixel_size = 0.0028
+		d1lbl.font_size = d1s["sz"]
+		d1lbl.modulate = Color(0.68, 0.94, 1.0)
+		d1lbl.outline_size = 6
+		d1lbl.outline_modulate = Color(0.04, 0.08, 0.14)
+		d1lbl.position = d1s["pos"]
+		d1lbl.rotation_degrees = Vector3(0.0, d1s["yaw"], 0.0)
+		cabin_deck.add_child(d1lbl)
+
+	# Ship's computer display on Deck 1 starboard console
+	_cabin_deck_computer_panel = BeatPanel.new()
+	_cabin_deck_computer_panel.name = "CabinDeckComputerPanel"
+	cabin_deck.add_child(_cabin_deck_computer_panel)
+	_cabin_deck_computer_panel.build(640, 280, Vector2(0.76, 0.33), "spacex", "cabin_deck_computer", false)
+	_cabin_deck_computer_panel.position = Vector3(1.42, 1.38, 0.25)
+	_cabin_deck_computer_panel.look_at(Vector3(0.0, 1.50, -0.35), Vector3.UP)
+	_cabin_deck_computer_panel.rotate_object_local(Vector3.UP, PI)
 
 	# Freight Path Structure Only: Unloading Hopper on starboard airlock deck (clear of walk lane)
 	var hopper := Node3D.new()
@@ -1233,6 +1368,8 @@ func respawn_at_airlock(reason: String = "manual", announce: bool = true) -> voi
 	if _elevator_group:
 		_elevator_group.position = Vector3(0.0, ELEVATOR_TOP_Y, ELEVATOR_Z)
 	_on_airlock_deck = true
+	_player_deck = 2
+	_shaft_cooldown = 0.0
 	_in_cabin_bay = true
 	_was_on_platform = false
 	_inner_door_open = true
@@ -1821,7 +1958,52 @@ func _tick_walking(dt: float) -> void:
 	var on_plat := _is_on_platform_footprint(player_pos)
 	var on_airlock := _is_on_airlock_deck_footprint(player_pos)
 	if _on_airlock_deck or (elev_y >= ELEVATOR_TOP_Y - 0.8 and on_plat):
-		# Keep player safely inside Cabin Bay -> Airlock Room -> Outer Apron -> Top Elevator (no 35 m fall off edge, no clipping closed doors)
+		if _shaft_cooldown > 0.0:
+			_shaft_cooldown = maxf(0.0, _shaft_cooldown - dt)
+		if player_pos.y < ELEVATOR_TOP_Y - 0.8:
+			respawn_at_airlock("fall_recovery")
+			return
+		var in_shaft := (absf(player_pos.x) <= SHAFT_X_HALF and player_pos.z >= SHAFT_Z_MIN and player_pos.z <= SHAFT_Z_MAX)
+
+		# Deck 1 <-> Shaft <-> Deck 2 physical traversal
+		if _player_deck == 1:
+			if in_shaft or player_pos.y < DECK1_Y - 0.12:
+				# Lock horizontal position inside shaft while descending rungs to Deck 2
+				player_pos.x = clampf(player_pos.x, -SHAFT_X_HALF + 0.06, SHAFT_X_HALF - 0.06)
+				player_pos.z = clampf(player_pos.z, SHAFT_Z_MIN + 0.06, SHAFT_Z_MAX - 0.06)
+				player_pos.y = move_toward(player_pos.y, ELEVATOR_TOP_Y, dt * 3.2)
+				if player_pos.y <= ELEVATOR_TOP_Y + 0.05:
+					player_pos.y = ELEVATOR_TOP_Y
+					_player_deck = 2
+					_shaft_cooldown = 0.85
+					print("[DECK] TRANSIT from=cabin to=airlock pos=(%.2f,%.2f,%.2f)" % [player_pos.x, player_pos.y, player_pos.z])
+					_say("deck2_arrive", "Deck 2 — Airlock Deck. Follow the lit frame forward to the airlock.")
+					_refresh_hud(true)
+			else:
+				player_pos.x = clampf(player_pos.x, -1.42, 1.42)
+				player_pos.z = clampf(player_pos.z, -1.02, 2.42)
+				player_pos.y = DECK1_Y
+			if _companion and not _script_cam_override:
+				var ctgt1 := Vector3(0.68, DECK1_Y, clampf(player_pos.z, -0.4, 2.1))
+				_companion.position = _companion.position.lerp(ctgt1, clampf(dt * 3.0, 0.0, 1.0))
+				_companion.call("set_look_target", player_pos + Vector3(0.0, 1.65, 0.0))
+			return
+
+		# Deck 2 (Airlock Deck, y = 35.0 m): climb back up shaft if entering shaft + moving
+		if (in_shaft and _shaft_cooldown <= 0.0 and wish.length() > 0.05 and (wish.z < -0.15 or player_pos.z <= 1.55)) or player_pos.y > ELEVATOR_TOP_Y + 0.12:
+			player_pos.x = clampf(player_pos.x, -SHAFT_X_HALF + 0.06, SHAFT_X_HALF - 0.06)
+			player_pos.z = clampf(player_pos.z, SHAFT_Z_MIN + 0.06, SHAFT_Z_MAX - 0.06)
+			player_pos.y = move_toward(player_pos.y, DECK1_Y, dt * 3.2)
+			if player_pos.y >= DECK1_Y - 0.05:
+				player_pos.y = DECK1_Y
+				_player_deck = 1
+				_shaft_cooldown = 0.85
+				print("[DECK] TRANSIT from=airlock to=cabin pos=(%.2f,%.2f,%.2f)" % [player_pos.x, player_pos.y, player_pos.z])
+				_say("deck1_arrive", "Returned to Deck 1 — Cabin Deck.")
+				_refresh_hud(true)
+			return
+
+		# Keep player safely inside Deck 2 Staging -> Airlock Room -> Outer Apron -> Top Elevator
 		var min_z := 1.05
 		var max_z := ELEVATOR_Z + 0.78 if (_outer_door_open and elev_y >= ELEVATOR_TOP_Y - 0.8) else 4.78
 		if player_pos.z >= AIRLOCK_INNER_Z and not _inner_door_open:
@@ -1832,7 +2014,8 @@ func _tick_walking(dt: float) -> void:
 			min_z = AIRLOCK_OUTER_Z + 0.14
 		player_pos.x = clampf(player_pos.x, -0.95, 0.95)
 		player_pos.z = clampf(player_pos.z, min_z, max_z)
-		player_pos.y = ELEVATOR_TOP_Y
+		if not in_shaft:
+			player_pos.y = ELEVATOR_TOP_Y
 		_on_airlock_deck = true
 		var now_bay := (player_pos.z < AIRLOCK_INNER_Z)
 		if now_bay and not _in_cabin_bay:
@@ -2061,7 +2244,7 @@ func sync_camera_origin(menu_origin: XROrigin3D, menu_cam: XRCamera3D) -> void:
 func _refresh_hud(_force: bool) -> void:
 	if panel:
 		var mode_names := ["ELEVATOR", "EVA WALK", "LTV DRIVE"]
-		var mode_lbl: String = "AIRLOCK" if (mode == Mode.WALKING and _on_airlock_deck) else mode_names[mode]
+		var mode_lbl: String = ("DECK 1 · CABIN" if _player_deck == 1 else "DECK 2 · AIRLOCK") if (mode == Mode.WALKING and _on_airlock_deck) else mode_names[mode]
 		var btns: Array = []
 		if mode == Mode.ELEVATOR:
 			btns = [
@@ -2127,6 +2310,18 @@ func _refresh_hud(_force: bool) -> void:
 			"status_line": "ELEVATOR: %s (%.1f M) · %s" % [elev_state_str, elev_y, airlock_txt],
 			"credit": "FOLLOW LIT FRAME FORWARD",
 			"caption": "DECK: AIRLOCK — FORWARD OF CABIN BAY · ELEVATOR: %s" % elev_state_str,
+			"buttons": [],
+		})
+
+	if _cabin_deck_computer_panel:
+		_cabin_deck_computer_panel.set_content({
+			"dialect": "spacex",
+			"title": "DECK 1 — CABIN  ·  SHIP COMPUTER",
+			"subtitle": "UNIT OPT-SHK-01 · SHACKLETON RIM",
+			"badge": "ELEVATOR: %s" % elev_state_str,
+			"status_line": "AIRLOCK DECK ↓ (LIT FLOOR HATCH FORWARD)",
+			"credit": "DECK 2 AIRLOCK DIRECTLY BELOW",
+			"caption": "Walk into the lit floor hatch to descend the shaft to Deck 2.",
 			"buttons": [],
 		})
 

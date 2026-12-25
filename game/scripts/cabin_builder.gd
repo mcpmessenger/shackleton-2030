@@ -410,6 +410,23 @@ func _build_deck_and_ceiling() -> void:
 		_add_box(dc, Vector3(0.026, 0.05, 0.032), pos + Vector3(-0.16, -0.022, 0.0), _mat_dark_trim)
 		_add_box(dc, Vector3(0.026, 0.05, 0.032), pos + Vector3(0.16, -0.022, 0.0), _mat_dark_trim)
 
+	# Visual floor hatch fixture (continuity with landed Deck 1 -> Airlock shaft; non-functional in zero-g)
+	_add_box(dc, Vector3(1.10, 0.022, 1.10), Vector3(0.0, 0.011, 1.10), _mat_dark_trim)
+	_add_box(dc, Vector3(1.18, 0.016, 0.05), Vector3(0.0, 0.014, 0.54), _mat_light_strip)
+	_add_box(dc, Vector3(1.18, 0.016, 0.05), Vector3(0.0, 0.014, 1.66), _mat_light_strip)
+	_add_box(dc, Vector3(0.05, 0.016, 1.10), Vector3(-0.56, 0.014, 1.10), _mat_light_strip)
+	_add_box(dc, Vector3(0.05, 0.016, 1.10), Vector3(0.56, 0.014, 1.10), _mat_light_strip)
+	var hatch_lbl := Label3D.new()
+	hatch_lbl.text = "AIRLOCK — ACCESS AFTER LANDING"
+	hatch_lbl.pixel_size = 0.0022
+	hatch_lbl.font_size = 34
+	hatch_lbl.modulate = Color(0.68, 0.94, 1.0)
+	hatch_lbl.outline_size = 5
+	hatch_lbl.outline_modulate = Color(0.04, 0.08, 0.14)
+	hatch_lbl.position = Vector3(0.0, 0.04, 1.10)
+	hatch_lbl.rotation_degrees = Vector3(-90.0, 0.0, 0.0)
+	dc.add_child(hatch_lbl)
+
 	# 8 radial structural ribs framing the overhead axial hatch collar + 4 clean linear LED light bars
 	for i in range(8):
 		var deg := float(i) * 45.0

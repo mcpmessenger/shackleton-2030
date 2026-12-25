@@ -2066,6 +2066,12 @@
           "result": "passed",
           "evidence": "Wayfinding fix (0.6.3, versionCode=29) verified on emulator-5554: spawn frame (FIX-WAYFINDING-SPAWN.png) centers inner lit frame + AIRLOCK sign; CabinBayDeckMonitor logs [DECK] MONITOR state=TOP -> EN ROUTE -> BOTTOM; ShipComputerUI carries after-landing airlock line; +98 new tris (<= 1500 budget); surface steady 58.1-60.5 FPS; 0 errors.",
           "ts": "2026-12-25T21:20:00Z"
+        },
+        {
+          "gate": "BUILD-THE-DECKS-0.7.0",
+          "result": "passed",
+          "evidence": "The Decks (0.7.0, versionCode=30) verified on emulator-5554: Deck 1 Cabin (y=38.0 m) spawn shows lit floor hatch + AIRLOCK DECK sign (DECKS-SPAWN.png); physical shaft transit both ways ([DECK] TRANSIT from=cabin to=airlock & from=airlock to=cabin); Deck 2 airlock cycle 2.01s/2.00s, call buttons top/bottom, freight hopper/slot intact; float cabin floor hatch fixture (+60 tris); +818 net new tris (<= 12000 budget); steady 59.3-60.4 FPS; 0 errors.",
+          "ts": "2026-12-25T21:46:00Z"
         }
       ]
     },
@@ -2222,6 +2228,12 @@
           "result": "passed",
           "evidence": "Wayfinding fix (0.6.3, versionCode=29) verified on emulator-5554: spawn frame (FIX-WAYFINDING-SPAWN.png) centers inner lit frame + AIRLOCK sign; CabinBayDeckMonitor logs [DECK] MONITOR state=TOP -> EN ROUTE -> BOTTOM; ShipComputerUI carries after-landing airlock line; +98 new tris (<= 1500 budget); surface steady 58.1-60.5 FPS; 0 errors.",
           "ts": "2026-12-25T21:20:00Z"
+        },
+        {
+          "gate": "BUILD-THE-DECKS-0.7.0",
+          "result": "passed",
+          "evidence": "The Decks (0.7.0, versionCode=30) verified on emulator-5554: Deck 1 Cabin (y=38.0 m) spawn shows lit floor hatch + AIRLOCK DECK sign (DECKS-SPAWN.png); physical shaft transit both ways ([DECK] TRANSIT from=cabin to=airlock & from=airlock to=cabin); Deck 2 airlock cycle 2.01s/2.00s, call buttons top/bottom, freight hopper/slot intact; float cabin floor hatch fixture (+60 tris); +818 net new tris (<= 12000 budget); steady 59.3-60.4 FPS; 0 errors.",
+          "ts": "2026-12-25T21:46:00Z"
         }
       ]
     },
