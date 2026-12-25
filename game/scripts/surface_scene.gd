@@ -54,6 +54,13 @@ const POWER_HEADLIGHT_EXTRA := 0.06     # %/s
 const SHIP_REFILL_RADIUS := 16.0        # m around HLS
 const SOFT_BOUND_RADIUS := 330.0        # m playable rim soft perimeter
 const SHADOW_ENTER_X := 220.0           # m east toward crater floor -> permanent shadow
+const PROSPECT_FIELD_SEED := 20300624
+const PROSPECT_HOTSPOTS := [
+	{"pos": Vector2(268.0, 18.0), "peak": 88.0, "sigma": 24.0},   # Teaching hot spot (ice_sample)
+	{"pos": Vector2(305.0, -34.0), "peak": 94.0, "sigma": 22.0},  # Deep east rich pocket
+	{"pos": Vector2(288.0, 58.0), "peak": 78.0, "sigma": 20.0},   # South-east pocket
+	{"pos": Vector2(252.0, -68.0), "peak": 72.0, "sigma": 19.0},  # North-east pocket
+]
 const LOOK_SENS := 0.0028
 const XR_STICK_DEADZONE := 0.15
 const XR_TURN_RATE := 1.5707963         # ~90 deg/s smooth yaw on right stick
@@ -162,8 +169,25 @@ var _xr_left: XRController3D = null
 var _xr_right: XRController3D = null
 var _prev_xr_interact := false
 var _prev_xr_menu := false
+var _prev_xr_scan := false
+var _prev_xr_mark := false
 var _last_stick_raw := Vector2.ZERO
 var _last_key_raw := Vector2.ZERO
+
+# Prospecting scanner & survey markers (Daily 2)
+var scanner_active := false
+var _scan_conc := 0.0
+var _scan_prev_conc := 0.0
+var _scan_trend := "STEADY"
+var _scan_trend_timer := 0.0
+var _scan_log_timer := 2.0
+var _last_scan_pos := Vector3.ZERO
+var _survey_markers: Array[Dictionary] = []
+var _tutorial_scan_on := false
+var _tutorial_rich_found := false
+var _rover_console_vp: SubViewport
+var _rover_console_lbl: Label
+var _rover_console_timer := 0.0
 
 # Input & verification script
 var _mouse_dragging := false
@@ -201,6 +225,8 @@ func build(verify_cfg: Dictionary = {}) -> void:
 	_build_player_rig()
 	_build_eva_stops_and_routes()
 	_build_orion_pass()
+	_build_rover_console()
+	print("[PROSPECT] FIELD seed=%d hotspots=%d" % [PROSPECT_FIELD_SEED, PROSPECT_HOTSPOTS.size()])
 
 	var ss: Variant = _verify_cfg.get("surface_script", null)
 	if ss is Array:
@@ -477,6 +503,151 @@ func sample_terrain_y(world_x: float, world_z: float) -> float:
 	var h01 := _dem_elevs[(r0 + 1) * _dem_n + c0]
 	var h11 := _dem_elevs[(r0 + 1) * _dem_n + c0 + 1]
 	return ((h00 * (1.0 - fu) + h10 * fu) * (1.0 - fv) + (h01 * (1.0 - fu) + h11 * fu) * fv) - _lz_raw_y
+
+
+func sample_ice_concentration(world_pos: Vector3) -> float:
+	# Deterministic ice-concentration field (0..100%) over permanent shadow; lit rim reads ~0%
+	var shadow_env := clampf((world_pos.x - (SHADOW_ENTER_X - 18.0)) / 24.0, 0.0, 1.0)
+	if shadow_env <= 0.001:
+		return 0.0
+	var p2 := Vector2(world_pos.x, world_pos.z)
+	var base := 11.0 + 7.5 * sin(world_pos.x * 0.047 + 0.31) * cos(world_pos.z * 0.053 - 0.72)
+	var peak_sum := 0.0
+	for hs in PROSPECT_HOTSPOTS:
+		var d2 := p2.distance_squared_to(hs["pos"] as Vector2)
+		var sig := float(hs["sigma"])
+		peak_sum = maxf(peak_sum, float(hs["peak"]) * exp(-d2 / (2.0 * sig * sig)))
+	return clampf((base * 0.35 + peak_sum) * shadow_env, 0.0, 98.0)
+
+
+func _build_rover_console() -> void:
+	_rover_console_vp = SubViewport.new()
+	_rover_console_vp.name = "RoverConsoleVP"
+	_rover_console_vp.size = Vector2i(320, 192)
+	_rover_console_vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+	add_child(_rover_console_vp)
+
+	var bg := ColorRect.new()
+	bg.color = Color(0.03, 0.05, 0.08, 1.0)
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_rover_console_vp.add_child(bg)
+
+	_rover_console_lbl = Label.new()
+	_rover_console_lbl.position = Vector2(14, 12)
+	_rover_console_lbl.size = Vector2(292, 168)
+	_rover_console_lbl.add_theme_font_size_override("font_size", 19)
+	_rover_console_lbl.add_theme_color_override("font_color", Color(0.68, 0.90, 1.0))
+	_rover_console_lbl.text = "LTV ROVER TELEMETRY\nSCANNER: STANDBY\nICE CONC: 0.0%"
+	_rover_console_vp.add_child(_rover_console_lbl)
+
+
+func toggle_scanner() -> void:
+	if _on_airlock_deck:
+		return
+	scanner_active = not scanner_active
+	var cur_p := rover_pos if mode == Mode.DRIVING else player_pos
+	_scan_conc = sample_ice_concentration(cur_p)
+	_scan_prev_conc = _scan_conc
+	_scan_trend = "STEADY"
+	_scan_log_timer = 2.0
+	_last_scan_pos = cur_p
+	print("[PROSPECT] SCANNER active=%s conc=%.1f" % [str(scanner_active), _scan_conc])
+	if scanner_active and in_shadow and not _tutorial_scan_on:
+		_tutorial_scan_on = true
+		_say("prospect_scan_on", "Scanner online. Track rising concentration toward rich ground.")
+	else:
+		_say("scanner_toggle", "Prospecting scanner %s." % ("ACTIVE" if scanner_active else "STANDBY"))
+	_update_rover_console()
+	_refresh_hud(true)
+
+
+func drop_survey_marker() -> void:
+	if _on_airlock_deck:
+		return
+	var cur_p := rover_pos if mode == Mode.DRIVING else player_pos
+	var conc := sample_ice_concentration(cur_p)
+	var gy := sample_terrain_y(cur_p.x, cur_p.z)
+	var marker_pos := Vector3(cur_p.x, gy, cur_p.z)
+
+	var mg := Node3D.new()
+	mg.name = "SurveyMarker_%d" % _survey_markers.size()
+	mg.position = marker_pos
+	add_child(mg)
+
+	var m_pole := StandardMaterial3D.new()
+	m_pole.albedo_color = Color(0.75, 0.78, 0.82); m_pole.metallic = 0.6
+	var m_flag := StandardMaterial3D.new()
+	m_flag.albedo_color = Color(0.14, 0.86, 0.96) if conc >= 60.0 else Color(0.95, 0.68, 0.16)
+	m_flag.emission_enabled = true
+	m_flag.emission = m_flag.albedo_color
+	m_flag.emission_energy_multiplier = 1.4
+
+	var pole := MeshInstance3D.new()
+	var pm := CylinderMesh.new(); pm.top_radius = 0.018; pm.bottom_radius = 0.022; pm.height = 0.85
+	pm.radial_segments = 6; pm.rings = 1
+	pole.mesh = pm; pole.material_override = m_pole; pole.position = Vector3(0.0, 0.425, 0.0)
+	pole.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mg.add_child(pole)
+
+	var flag := MeshInstance3D.new()
+	var fm := BoxMesh.new(); fm.size = Vector3(0.24, 0.14, 0.02)
+	flag.mesh = fm; flag.material_override = m_flag; flag.position = Vector3(0.12, 0.76, 0.0)
+	flag.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mg.add_child(flag)
+
+	_survey_markers.append({"pos": marker_pos, "conc": conc})
+	print("[PROSPECT] MARKER conc=%.1f pos=(%.1f,%.1f) count=%d" % [conc, marker_pos.x, marker_pos.z, _survey_markers.size()])
+	_say("marker_drop", "Survey marker #%d planted (%.1f%% ice concentration)." % [_survey_markers.size(), conc])
+	_update_rover_console()
+	_refresh_hud(true)
+
+
+func _update_rover_console() -> void:
+	if not _rover or not _rover_console_vp or not _rover_console_lbl:
+		return
+	var cur_p := rover_pos if mode == Mode.DRIVING else player_pos
+	var conc := sample_ice_concentration(cur_p)
+	_rover_console_lbl.text = "LTV ROVER · PROSPECTING\nSCANNER: %s\nICE CONC: %.1f%% (%s)\nMARKERS: %d   SPD: %.1f M/S" % [
+		"ACTIVE" if scanner_active else "STANDBY",
+		conc,
+		_scan_trend,
+		_survey_markers.size(),
+		absf(rover_speed),
+	]
+	_rover_console_vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+	_rover.set_display_texture(_rover_console_vp.get_texture())
+
+
+func _tick_prospecting(dt: float) -> void:
+	var cur_p := rover_pos if mode == Mode.DRIVING else player_pos
+	_scan_conc = sample_ice_concentration(cur_p)
+	_scan_trend_timer += dt
+	if _scan_trend_timer >= 0.45:
+		var delta_c := _scan_conc - _scan_prev_conc
+		if delta_c > 0.35:
+			_scan_trend = "RISING"
+		elif delta_c < -0.35:
+			_scan_trend = "FALLING"
+		else:
+			_scan_trend = "STEADY"
+		_scan_prev_conc = _scan_conc
+		_scan_trend_timer = 0.0
+
+	if scanner_active and not _on_airlock_deck:
+		_scan_log_timer += dt
+		if _scan_log_timer >= 2.0 and cur_p.distance_to(_last_scan_pos) >= 0.25:
+			_scan_log_timer = 0.0
+			_last_scan_pos = cur_p
+			print("[PROSPECT] SCAN conc=%.1f trend=%s pos=(%.1f,%.1f)" % [_scan_conc, _scan_trend, cur_p.x, cur_p.z])
+		if in_shadow and _scan_conc >= 60.0 and not _tutorial_rich_found:
+			_tutorial_rich_found = true
+			_say("prospect_rich", "Rich concentration detected. Drop a survey marker and seal the ice sample.")
+
+	if mode == Mode.DRIVING:
+		_rover_console_timer += dt
+		if _rover_console_timer >= 0.40:
+			_rover_console_timer = 0.0
+			_update_rover_console()
 
 
 func _build_earth_viirs() -> void:
@@ -968,6 +1139,10 @@ func _on_hud_button(btn_id: String) -> void:
 		_interact_nearest()
 	elif btn_id == "headlights":
 		toggle_headlights()
+	elif btn_id == "toggle_scanner":
+		toggle_scanner()
+	elif btn_id == "drop_marker":
+		drop_survey_marker()
 	elif btn_id == "exit_rover":
 		exit_rover()
 	elif btn_id == "reset_airlock":
@@ -1282,6 +1457,10 @@ func _input(event: InputEvent) -> void:
 		var kc := (event as InputEventKey).keycode
 		if kc == KEY_F:
 			_interact_nearest()
+		elif kc == KEY_C:
+			toggle_scanner()
+		elif kc == KEY_B:
+			drop_survey_marker()
 		elif kc == KEY_L:
 			toggle_headlights()
 		elif kc == KEY_R:
@@ -1300,6 +1479,7 @@ func _process_script_events() -> void:
 			if ev.has("teleport_walk"):
 				var tp: Array = ev["teleport_walk"]
 				mode = Mode.WALKING
+				_on_airlock_deck = false
 				player_pos = Vector3(float(tp[0]), sample_terrain_y(float(tp[0]), float(tp[1])), float(tp[1]))
 			if ev.has("elev_dir"):
 				start_elevator(int(ev["elev_dir"]))
@@ -1328,6 +1508,10 @@ func _process_script_events() -> void:
 					_headlamp.visible = headlights_on and mode != Mode.DRIVING
 			if bool(ev.get("interact", false)):
 				_interact_nearest()
+			if bool(ev.get("toggle_scanner", false)):
+				toggle_scanner()
+			if bool(ev.get("drop_marker", false)):
+				drop_survey_marker()
 			if ev.has("look_yaw"):
 				look_yaw = deg_to_rad(float(ev["look_yaw"]))
 			if ev.has("look_pitch"):
@@ -1355,9 +1539,13 @@ func _process_script_events() -> void:
 					_on_airlock_deck = false
 					player_pos = Vector3(0.0, sample_terrain_y(0.0, 22.0), 22.0)
 			if ev.has("probe_tag"):
-				print("[EVA] PROBE tag=%s t=%.2f mode=%d pos=(%.1f,%.1f,%.1f) elev_y=%.1f o2=%.1f" % [
-					str(ev["probe_tag"]), _total_t, mode, player_pos.x, player_pos.y, player_pos.z, elev_y, o2_pct
+				var cur_p := rover_pos if mode == Mode.DRIVING else player_pos
+				var p_conc := sample_ice_concentration(cur_p)
+				print("[EVA] PROBE tag=%s t=%.2f mode=%d pos=(%.1f,%.1f,%.1f) elev_y=%.1f o2=%.1f conc=%.1f" % [
+					str(ev["probe_tag"]), _total_t, mode, player_pos.x, player_pos.y, player_pos.z, elev_y, o2_pct, p_conc
 				])
+				if mode == Mode.DRIVING and _rover_console_lbl:
+					print("[PROSPECT] ROVER_CONSOLE text=\"%s\"" % _rover_console_lbl.text.replace("\n", " | "))
 
 
 func _process(delta: float) -> void:
@@ -1387,6 +1575,17 @@ func _process(delta: float) -> void:
 		respawn_at_airlock("xr_menu")
 	_prev_xr_menu = xr_menu
 
+	# XR scanner toggle (Left X or Right B) & survey marker drop (Left Y or Right grip)
+	var xr_scan := (_xr_left != null and _xr_left.get_is_active() and _xr_left.is_button_pressed(&"ax_button")) or (_xr_right != null and _xr_right.get_is_active() and _xr_right.is_button_pressed(&"by_button"))
+	if xr_scan and not _prev_xr_scan:
+		toggle_scanner()
+	_prev_xr_scan = xr_scan
+
+	var xr_mark := (_xr_left != null and _xr_left.get_is_active() and _xr_left.is_button_pressed(&"by_button")) or (_xr_right != null and _xr_right.get_is_active() and (_xr_right.is_button_pressed(&"grip_click") or _xr_right.get_float(&"grip") > 0.55))
+	if xr_mark and not _prev_xr_mark:
+		drop_survey_marker()
+	_prev_xr_mark = xr_mark
+
 	# Gamepad look + Start button rescue -> always airlock
 	for joy in Input.get_connected_joypads():
 		var rx := Input.get_joy_axis(joy, JOY_AXIS_RIGHT_X)
@@ -1413,6 +1612,7 @@ func _process(delta: float) -> void:
 			_tick_driving(dt)
 
 	_tick_suit_and_shadow(dt)
+	_tick_prospecting(dt)
 	_tick_orion_overhead(dt)
 	_update_head_rig()
 
@@ -1734,7 +1934,7 @@ func _tick_suit_and_shadow(dt: float) -> void:
 			if _headlamp:
 				_headlamp.visible = true
 		print("[EVA] SHADOW_ENTER pos=(%.1f,%.1f,%.1f)" % [player_pos.x, player_pos.y, player_pos.z])
-		_say("shadow_enter", "Crossing into permanent shadow. Unit headlamp active — volatiles sample ahead.")
+		_say("shadow_enter", "Permanent shadow boundary crossed. Unit headlamp active. Engage scanner to prospect for ice.")
 	elif not now_shadow and in_shadow:
 		in_shadow = false
 		print("[EVA] SHADOW_EXIT pos=(%.1f,%.1f,%.1f)" % [player_pos.x, player_pos.y, player_pos.z])
@@ -1807,9 +2007,10 @@ func _refresh_hud(_force: bool) -> void:
 			]
 		elif mode == Mode.DRIVING:
 			btns = [
-				{"id": "headlights", "label": "L · LIGHTS (%s)" % ("ON" if headlights_on else "OFF"), "rect": Rect2(22, 232, 224, 54)},
-				{"id": "interact", "label": "F · STOP/DEPLOY", "rect": Rect2(258, 232, 224, 54), "accent": true},
-				{"id": "exit_rover", "label": "STEP DOWN", "rect": Rect2(494, 232, 224, 54)},
+				{"id": "toggle_scanner", "label": "C · SCAN (%s)" % ("ON" if scanner_active else "OFF"), "rect": Rect2(22, 232, 166, 54), "accent": scanner_active},
+				{"id": "drop_marker", "label": "B · MARKER", "rect": Rect2(196, 232, 166, 54)},
+				{"id": "interact", "label": "F · STOP/DEPLOY", "rect": Rect2(370, 232, 174, 54), "accent": true},
+				{"id": "exit_rover", "label": "STEP DOWN", "rect": Rect2(552, 232, 166, 54)},
 			]
 		elif _on_airlock_deck:
 			btns = [
@@ -1818,26 +2019,31 @@ func _refresh_hud(_force: bool) -> void:
 			]
 		else:
 			btns = [
-				{"id": "interact", "label": "F · INTERACT / BOARD", "rect": Rect2(22, 232, 300, 54), "accent": true},
-				{"id": "headlights", "label": "L · LAMP (%s)" % ("ON" if headlights_on else "OFF"), "rect": Rect2(334, 232, 185, 54)},
-				{"id": "reset_airlock", "label": "R · AIRLOCK", "rect": Rect2(531, 232, 187, 54)},
+				{"id": "interact", "label": "F · INTERACT", "rect": Rect2(22, 232, 172, 54), "accent": true},
+				{"id": "toggle_scanner", "label": "C · SCAN (%s)" % ("ON" if scanner_active else "OFF"), "rect": Rect2(202, 232, 172, 54), "accent": scanner_active},
+				{"id": "drop_marker", "label": "B · MARK (%d)" % _survey_markers.size(), "rect": Rect2(382, 232, 166, 54)},
+				{"id": "headlights", "label": "L · LAMP", "rect": Rect2(556, 232, 162, 54)},
 			]
+
+		var trend_glyph := "▲" if _scan_trend == "RISING" else ("▼" if _scan_trend == "FALLING" else "—")
+		var metrics_arr: Array = [
+			{"label": "ELEV / ALT", "value": "%.1f M" % (elev_y if mode == Mode.ELEVATOR else player_pos.y)},
+			{"label": "COOLANT", "value": "%.0f%%" % o2_pct},
+			{"label": "ICE CONC" if scanner_active else "POWER", "value": ("%.1f%% %s" % [_scan_conc, trend_glyph]) if scanner_active else ("%.0f%%" % power_pct)},
+		]
+		var bars_arr: Array = [
+			{"label": "COOLANT LOOP", "pct": o2_pct, "text": "%.0f%%" % o2_pct, "color_tag": "warn" if o2_pct < 25.0 else "accent"},
+			{"label": "ICE SCAN (%s)" % _scan_trend if scanner_active else "DUST", "pct": _scan_conc if scanner_active else dust_pct, "text": ("%.1f%%" % _scan_conc) if scanner_active else ("%.0f%%" % dust_pct), "color_tag": "accent"},
+		]
 
 		panel.set_content({
 			"dialect": "spacex",
 			"title": "OPT-SHK-01 · %s" % mode_lbl,
-			"subtitle": "SHACKLETON RIM · %s · STOPS %d/%d" % [LOCK_DATE, _completed_stops.size(), _stops.size()],
-			"badge": "SHADOW" if in_shadow else ("LOW COOLANT" if o2_pct < 25.0 else "NOMINAL"),
-			"metrics": [
-				{"label": "ELEV / ALT", "value": "%.1f M" % (elev_y if mode == Mode.ELEVATOR else player_pos.y)},
-				{"label": "COOLANT", "value": "%.0f%%" % o2_pct},
-				{"label": "POWER", "value": "%.0f%%" % power_pct},
-			],
-			"bars": [
-				{"label": "COOLANT LOOP", "pct": o2_pct, "text": "%.0f%%" % o2_pct, "color_tag": "warn" if o2_pct < 25.0 else "accent"},
-				{"label": "DUST", "pct": dust_pct, "text": "%.0f%%" % dust_pct, "color_tag": "accent"},
-			],
-			"status_line": "WASD MOVE/DRIVE · F INTERACT · L HEADLAMP · RMB LOOK · R RESET · M MENU",
+			"subtitle": "SHACKLETON RIM · %s · MARKERS %d · STOPS %d/%d" % [LOCK_DATE, _survey_markers.size(), _completed_stops.size(), _stops.size()],
+			"badge": ("SCAN %.0f%%" % _scan_conc) if scanner_active else ("SHADOW" if in_shadow else ("LOW COOLANT" if o2_pct < 25.0 else "NOMINAL")),
+			"metrics": metrics_arr,
+			"bars": bars_arr,
+			"status_line": "WASD MOVE/DRIVE · F INTERACT · X/C SCAN · Y/B MARKER · L LAMP · R RESET",
 			"credit": "MOON: NASA LOLA · EARTH: NASA GIBS (RECENT)",
 			"caption": _current_caption,
 			"buttons": btns,

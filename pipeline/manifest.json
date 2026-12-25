@@ -2054,6 +2054,12 @@
           "result": "passed",
           "evidence": "Daily 1 (0.6.1, versionCode=27) verified on emulator-5554: NEW GAME -> [GAME] START spine=hls_cabin (cabin 46.8 FPS avg, descent 59.9 FPS); parked entries [GAME] START parked=mission_control/beat4/beat5 (0 errors); walkable airlock both directions (2.01s out / 2.00s in) + call buttons at both ends ([EVA] ELEVATOR_CALL end=top/bottom); Surface steady ~58.5 FPS; +288 net new tris (<= 8000 budget); cabin tris 23328 unchanged.",
           "ts": "2026-12-25T19:37:00Z"
+        },
+        {
+          "gate": "DAILY2-PROSPECTING-0.6.2",
+          "result": "passed",
+          "evidence": "Daily 2 (0.6.2, versionCode=28) verified on emulator-5554: [PROSPECT] FIELD seed=20300624 hotspots=4; two-session determinism exact (0.0000% lit rim, 9.6990% boundary, 92.7007% ice_sample); rover console matches HUD (0.0%); boundary->sample walk 7.8%->91.5% + marker #1 (36 tris/marker); surface steady 58-60 FPS; 0 errors.",
+          "ts": "2026-12-25T20:05:00Z"
         }
       ]
     },
@@ -2198,6 +2204,12 @@
           "result": "passed",
           "evidence": "Daily 1 (0.6.1, versionCode=27) verified on emulator-5554: NEW GAME -> [GAME] START spine=hls_cabin (cabin 46.8 FPS avg, descent 59.9 FPS); parked entries [GAME] START parked=mission_control/beat4/beat5 (0 errors); walkable airlock both directions (2.01s out / 2.00s in) + call buttons at both ends ([EVA] ELEVATOR_CALL end=top/bottom); Surface steady ~58.5 FPS; +288 net new tris (<= 8000 budget); cabin tris 23328 unchanged.",
           "ts": "2026-12-25T19:37:00Z"
+        },
+        {
+          "gate": "DAILY2-PROSPECTING-0.6.2",
+          "result": "passed",
+          "evidence": "Daily 2 (0.6.2, versionCode=28) verified on emulator-5554: [PROSPECT] FIELD seed=20300624 hotspots=4; two-session determinism exact (0.0000% lit rim, 9.6990% boundary, 92.7007% ice_sample); rover console matches HUD (0.0%); boundary->sample walk 7.8%->91.5% + marker #1 (36 tris/marker); surface steady 58-60 FPS; 0 errors.",
+          "ts": "2026-12-25T20:05:00Z"
         }
       ]
     },
