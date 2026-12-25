@@ -50,7 +50,7 @@ func _refresh() -> void:
 	panel.set_content({
 		"dialect": "spacex",
 		"title": "SHIP COMPUTER COMMS  ·  §A6B",
-		"subtitle": "MODEL: OPENAI/GPT-4.1-MINI  ·  GROUNDED: SHIPSTATE + FACTS.MD",
+		"subtitle": "AFTER LANDING: AIRLOCK IS FORWARD OF THE CABIN BAY — FOLLOW THE LIT FRAME.",
 		"badge": "PTT ACTIVE" if _ptt_down else (mode_txt + " MODE"),
 		"buttons": [
 			{"id": "ptt", "label": "HOLD TO TALK  (V / Y)", "rect": Rect2(22, 82, 294, 52), "accent": _ptt_down},

@@ -2060,6 +2060,12 @@
           "result": "passed",
           "evidence": "Daily 2 (0.6.2, versionCode=28) verified on emulator-5554: [PROSPECT] FIELD seed=20300624 hotspots=4; two-session determinism exact (0.0000% lit rim, 9.6990% boundary, 92.7007% ice_sample); rover console matches HUD (0.0%); boundary->sample walk 7.8%->91.5% + marker #1 (36 tris/marker); surface steady 58-60 FPS; 0 errors.",
           "ts": "2026-12-25T20:05:00Z"
+        },
+        {
+          "gate": "FIX-WAYFINDING-0.6.3",
+          "result": "passed",
+          "evidence": "Wayfinding fix (0.6.3, versionCode=29) verified on emulator-5554: spawn frame (FIX-WAYFINDING-SPAWN.png) centers inner lit frame + AIRLOCK sign; CabinBayDeckMonitor logs [DECK] MONITOR state=TOP -> EN ROUTE -> BOTTOM; ShipComputerUI carries after-landing airlock line; +98 new tris (<= 1500 budget); surface steady 58.1-60.5 FPS; 0 errors.",
+          "ts": "2026-12-25T21:20:00Z"
         }
       ]
     },
@@ -2210,6 +2216,12 @@
           "result": "passed",
           "evidence": "Daily 2 (0.6.2, versionCode=28) verified on emulator-5554: [PROSPECT] FIELD seed=20300624 hotspots=4; two-session determinism exact (0.0000% lit rim, 9.6990% boundary, 92.7007% ice_sample); rover console matches HUD (0.0%); boundary->sample walk 7.8%->91.5% + marker #1 (36 tris/marker); surface steady 58-60 FPS; 0 errors.",
           "ts": "2026-12-25T20:05:00Z"
+        },
+        {
+          "gate": "FIX-WAYFINDING-0.6.3",
+          "result": "passed",
+          "evidence": "Wayfinding fix (0.6.3, versionCode=29) verified on emulator-5554: spawn frame (FIX-WAYFINDING-SPAWN.png) centers inner lit frame + AIRLOCK sign; CabinBayDeckMonitor logs [DECK] MONITOR state=TOP -> EN ROUTE -> BOTTOM; ShipComputerUI carries after-landing airlock line; +98 new tris (<= 1500 budget); surface steady 58.1-60.5 FPS; 0 errors.",
+          "ts": "2026-12-25T21:20:00Z"
         }
       ]
     },

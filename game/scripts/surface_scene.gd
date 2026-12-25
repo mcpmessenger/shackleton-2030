@@ -95,6 +95,8 @@ var _hull_dust_band: MeshInstance3D
 var _hull_dust_mat: StandardMaterial3D
 var _elevator_group: Node3D
 var _elev_panel: BeatPanel
+var _last_deck_elev_state := ""
+var _cabin_deck_panel: BeatPanel
 var _inner_door_node: MeshInstance3D
 var _outer_door_node: MeshInstance3D
 var _airlock_cycle_mat: StandardMaterial3D
@@ -765,6 +767,18 @@ func _build_elevator() -> void:
 	_bot_call_btn_mat.emission = Color(0.10, 0.25, 0.35)
 	_bot_call_btn_mat.emission_energy_multiplier = 0.8
 
+	var m_frame := StandardMaterial3D.new()
+	m_frame.albedo_color = Color(0.16, 0.78, 0.98)
+	m_frame.emission_enabled = true
+	m_frame.emission = Color(0.16, 0.78, 0.98)
+	m_frame.emission_energy_multiplier = 2.0
+
+	var m_guide := StandardMaterial3D.new()
+	m_guide.albedo_color = Color(0.18, 0.82, 0.98)
+	m_guide.emission_enabled = true
+	m_guide.emission = Color(0.18, 0.82, 0.98)
+	m_guide.emission_energy_multiplier = 1.6
+
 	# Continuous walkable deck floor (Cabin Bay + Airlock Room + Outer Apron: z=0.85..4.90)
 	for spec in [
 		{"sz": Vector3(2.8, 0.14, 4.05), "pos": Vector3(0.0, -0.07, 2.875), "mat": m_deck},
@@ -785,6 +799,16 @@ func _build_elevator() -> void:
 		# Top call button housing & glowing cap on outer port stanchion (z=4.70)
 		{"sz": Vector3(0.14, 0.28, 0.16), "pos": Vector3(-1.18, 1.12, 4.70), "mat": m_hatch},
 		{"sz": Vector3(0.10, 0.12, 0.12), "pos": Vector3(-1.10, 1.14, 4.70), "mat": _top_call_btn_mat},
+		# Lit emissive door frame trim (inner z=2.65 & outer z=4.52)
+		{"sz": Vector3(1.42, 0.08, 0.20), "pos": Vector3(0.0, 2.04, AIRLOCK_INNER_Z), "mat": m_frame},
+		{"sz": Vector3(0.08, 2.06, 0.20), "pos": Vector3(-0.67, 1.03, AIRLOCK_INNER_Z), "mat": m_frame},
+		{"sz": Vector3(0.08, 2.06, 0.20), "pos": Vector3(0.67, 1.03, AIRLOCK_INNER_Z), "mat": m_frame},
+		{"sz": Vector3(1.42, 0.08, 0.20), "pos": Vector3(0.0, 2.04, AIRLOCK_OUTER_Z), "mat": m_frame},
+		{"sz": Vector3(0.08, 2.06, 0.20), "pos": Vector3(-0.67, 1.03, AIRLOCK_OUTER_Z), "mat": m_frame},
+		{"sz": Vector3(0.08, 2.06, 0.20), "pos": Vector3(0.67, 1.03, AIRLOCK_OUTER_Z), "mat": m_frame},
+		# Cabin-bay deck guide lights from spawn (z=1.75) toward inner door (z=2.55)
+		{"sz": Vector3(0.04, 0.012, 0.80), "pos": Vector3(-0.52, 0.006, 2.15), "mat": m_guide},
+		{"sz": Vector3(0.04, 0.012, 0.80), "pos": Vector3(0.52, 0.006, 2.15), "mat": m_guide},
 	]:
 		var mi := MeshInstance3D.new()
 		var bm := BoxMesh.new(); bm.size = spec["sz"]
@@ -808,6 +832,34 @@ func _build_elevator() -> void:
 	_outer_door_node.position = Vector3(1.12 if _outer_door_open else 0.0, 1.02, AIRLOCK_OUTER_Z)
 	_outer_door_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	airlock_deck.add_child(_outer_door_node)
+
+	# In-world signage over both hatches ("AIRLOCK") and at deck boarding point ("ELEVATOR")
+	for sspec in [
+		{"txt": "AIRLOCK", "pos": Vector3(0.0, 2.22, AIRLOCK_INNER_Z - 0.11), "yaw": 180.0},
+		{"txt": "AIRLOCK", "pos": Vector3(0.0, 2.22, AIRLOCK_INNER_Z + 0.11), "yaw": 0.0},
+		{"txt": "AIRLOCK", "pos": Vector3(0.0, 2.22, AIRLOCK_OUTER_Z - 0.11), "yaw": 180.0},
+		{"txt": "AIRLOCK", "pos": Vector3(0.0, 2.22, AIRLOCK_OUTER_Z + 0.11), "yaw": 0.0},
+		{"txt": "ELEVATOR", "pos": Vector3(-0.82, 1.44, 4.72), "yaw": 180.0},
+	]:
+		var lbl := Label3D.new()
+		lbl.text = sspec["txt"]
+		lbl.pixel_size = 0.0026
+		lbl.font_size = 44
+		lbl.modulate = Color(0.68, 0.94, 1.0)
+		lbl.outline_size = 6
+		lbl.outline_modulate = Color(0.04, 0.08, 0.14)
+		lbl.position = sspec["pos"]
+		lbl.rotation_degrees = Vector3(0.0, sspec["yaw"], 0.0)
+		airlock_deck.add_child(lbl)
+
+	# Cabin-bay wall monitor showing DECK status (AIRLOCK + live ELEVATOR state)
+	_cabin_deck_panel = BeatPanel.new()
+	_cabin_deck_panel.name = "CabinBayDeckMonitor"
+	airlock_deck.add_child(_cabin_deck_panel)
+	_cabin_deck_panel.build(640, 280, Vector2(0.74, 0.32), "spacex", "cabin_deck_panel", false)
+	_cabin_deck_panel.position = Vector3(-1.20, 1.38, 2.22)
+	_cabin_deck_panel.look_at(Vector3(0.0, 1.55, 1.65), Vector3.UP)
+	_cabin_deck_panel.rotate_object_local(Vector3.UP, PI)
 
 	# Freight Path Structure Only: Unloading Hopper on starboard airlock deck (clear of walk lane)
 	var hopper := Node3D.new()
@@ -847,6 +899,16 @@ func _build_elevator() -> void:
 		bmi.mesh = bbm; bmi.material_override = bspec["mat"]; bmi.position = bspec["pos"]
 		bmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		bot_ped.add_child(bmi)
+
+	var bot_lbl := Label3D.new()
+	bot_lbl.text = "ELEVATOR"
+	bot_lbl.pixel_size = 0.0026
+	bot_lbl.font_size = 42
+	bot_lbl.modulate = Color(0.68, 0.94, 1.0)
+	bot_lbl.outline_size = 6
+	bot_lbl.outline_modulate = Color(0.04, 0.08, 0.14)
+	bot_lbl.position = Vector3(0.0, 1.54, 0.0)
+	bot_ped.add_child(bot_lbl)
 
 	_elevator_group = Node3D.new()
 	_elevator_group.name = "HlsElevatorPlatform"
@@ -1204,6 +1266,7 @@ func respawn_at_airlock(reason: String = "manual", announce: bool = true) -> voi
 	])
 	if announce:
 		_say("respawn_airlock", "Returned to HLS cabin bay. Coolant loop and power cell restored.")
+	_update_head_rig()
 	_refresh_hud(true)
 
 
@@ -2047,6 +2110,24 @@ func _refresh_hud(_force: bool) -> void:
 			"credit": "MOON: NASA LOLA · EARTH: NASA GIBS (RECENT)",
 			"caption": _current_caption,
 			"buttons": btns,
+		})
+
+	var elev_state_str := "EN ROUTE" if elev_dir != 0 else ("TOP" if elev_y >= ELEVATOR_TOP_Y - 0.8 else "BOTTOM")
+	if elev_state_str != _last_deck_elev_state:
+		_last_deck_elev_state = elev_state_str
+		print("[DECK] MONITOR state=%s elev_y=%.1f" % [elev_state_str, elev_y])
+
+	if _cabin_deck_panel:
+		var airlock_txt := "CYCLING (%s)" % _airlock_cycle_dir.to_upper() if _airlock_cycling else ("OUTER DOOR OPEN" if _outer_door_open else "INNER HATCH OPEN")
+		_cabin_deck_panel.set_content({
+			"dialect": "spacex",
+			"title": "DECK STATUS  ·  CABIN BAY",
+			"subtitle": "AIRLOCK — FORWARD OF CABIN BAY",
+			"badge": "ELEVATOR: %s" % elev_state_str,
+			"status_line": "ELEVATOR: %s (%.1f M) · %s" % [elev_state_str, elev_y, airlock_txt],
+			"credit": "FOLLOW LIT FRAME FORWARD",
+			"caption": "DECK: AIRLOCK — FORWARD OF CABIN BAY · ELEVATOR: %s" % elev_state_str,
+			"buttons": [],
 		})
 
 	if _elev_panel:
