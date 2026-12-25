@@ -70,6 +70,7 @@ var _verify_hls_hatch_opened := false
 var _held_beat4_ctrl := ""
 var _verify_cap_fired: Dictionary = {}
 var _verify_tr_fired: Dictionary = {}
+var _verify_mp_fired: Dictionary = {}
 var _look_window_active := false
 
 
@@ -212,6 +213,7 @@ func _enter_mode(mode: String, is_full_run: bool, from_beat5: bool = false) -> v
 	_verify_hls_hatch_opened = false
 	_verify_cap_fired.clear()
 	_verify_tr_fired.clear()
+	_verify_mp_fired.clear()
 	_look_window_active = false
 	print("[W2] ENTER_MODE mode=%s full_run=%s" % [mode, str(full_run)])
 
@@ -369,9 +371,11 @@ func _enter_cabin(from_beat5: bool) -> void:
 		all_monitors.append(orion_tunnel.get_panel())
 	if orion_tunnel and orion_tunnel.get_tunnel_panel():
 		all_monitors.append(orion_tunnel.get_tunnel_panel())
+	if orion_tunnel and orion_tunnel.has_method("get_orion_monitors"):
+		all_monitors.append_array(orion_tunnel.get_orion_monitors())
 	rig.set_displays(all_monitors)
 
-	# Wire click-to-seat targets on the two HLS cabin crew seats (CrewSeatPort / CrewSeatStbd)
+	# Wire click-to-seat targets on the two HLS cabin crew seats + unoccupied Orion capsule seats
 	var seat_list: Array[Dictionary] = []
 	for col in cabin.fixture_colliders:
 		var cid := str(col.get("id", ""))
@@ -380,11 +384,14 @@ func _enter_cabin(from_beat5: bool) -> void:
 			var fwd := -xf.basis.z.normalized()
 			seat_list.append({
 				"id": cid,
+				"occupied": false,
 				"transform": xf,
 				"half_extents": col["half_extents"],
 				"eye_world": xf.origin + Vector3(0.0, 0.44, -0.02),
 				"forward": fwd,
 			})
+	if orion_tunnel and orion_tunnel.has_method("get_capsule_seat_targets"):
+		seat_list.append_array(orion_tunnel.get_capsule_seat_targets())
 	rig.set_seat_targets(seat_list)
 
 	# Spawn blue (Pilot) companion in HLS cabin in "float" pose, raised 12 cm above floor, clear of spawn/tunnel/displays
@@ -486,7 +493,9 @@ func _input(event: InputEvent) -> void:
 		_has_ptr = true
 	elif event is InputEventKey and (event as InputEventKey).pressed and not (event as InputEventKey).echo:
 		var kc := (event as InputEventKey).keycode
-		if kc == KEY_M and active_mode != "mission_select":
+		if kc == KEY_ESCAPE and active_mode != "cabin" and menu_overlay and menu_overlay.is_open():
+			menu_overlay.close("esc")
+		elif kc == KEY_M and active_mode != "mission_select":
 			_enter_mode("mission_select", false)
 		elif active_mode == "mission_select":
 			if kc == KEY_0: _enter_mode("beat4", true)
@@ -527,22 +536,43 @@ func _process_menu_interaction() -> void:
 	if menu_overlay and menu_overlay.is_open():
 		menu_overlay.update_transform()
 
-	var hit: Dictionary = menu_overlay.raycast_uv(ray_orig, ray_dir, 12.0) if (menu_overlay and menu_overlay.is_open()) else panel.raycast_uv(ray_orig, ray_dir, 12.0)
-	if bool(hit.get("hit", false)):
-		panel.set_hover_uv(hit["uv"])
-		if pressed and not _prev_menu_click:
-			if menu_overlay and menu_overlay.is_open():
-				var res: Dictionary = panel.handle_tap(hit["uv"], true)
+	var monitors: Array = [panel]
+	if active_scene and active_scene.get("extra_monitors") is Array:
+		monitors.append_array(active_scene.get("extra_monitors"))
+
+	if menu_overlay and menu_overlay.is_open():
+		var act_mon: Node = menu_overlay.active_monitor
+		var fs_hit: Dictionary = menu_overlay.raycast_uv(ray_orig, ray_dir, 14.0)
+		if bool(fs_hit.get("hit", false)):
+			act_mon.set_hover_uv(fs_hit["uv"])
+			if pressed and not _prev_menu_click:
+				var res: Dictionary = act_mon.handle_tap(fs_hit["uv"], true)
 				if str(res.get("action", "")) == "close":
 					menu_overlay.close(str(res.get("ctrl", "close_btn")))
-			elif menu_overlay:
-				panel.handle_tap(hit["uv"], false)
-				print("[DISPLAY] GRAB_STOP display=%s vel_before=0.00" % str(panel.get("display_id")))
-				menu_overlay.open(panel, "xr_ray" if r_active else "mouse")
+		else:
+			act_mon.clear_hover()
+			if pressed and not _prev_menu_click:
+				menu_overlay.close("tap_outside")
 	else:
-		panel.clear_hover()
-		if pressed and not _prev_menu_click and menu_overlay and menu_overlay.is_open():
-			menu_overlay.close("tap_outside")
+		var best_hit := {"hit": false}
+		var best_dist := 14.0
+		var best_mon: Node = null
+		for m in monitors:
+			var mh: Dictionary = m.raycast_uv(ray_orig, ray_dir, best_dist)
+			if bool(mh.get("hit", false)) and float(mh.get("dist", 999.0)) <= best_dist:
+				best_dist = float(mh["dist"])
+				best_hit = mh
+				best_mon = m
+		for m in monitors:
+			if m == best_mon:
+				m.set_hover_uv(best_hit["uv"])
+			else:
+				m.clear_hover()
+		if best_mon != null:
+			if pressed and not _prev_menu_click and menu_overlay:
+				best_mon.handle_tap(best_hit["uv"], false)
+				print("[DISPLAY] GRAB_STOP display=%s vel_before=0.00" % str(best_mon.get("display_id")))
+				menu_overlay.open(best_mon, "xr_ray" if r_active else "mouse")
 		elif active_scene and active_scene.get("capsule") != null:
 			var cap: Node3D = active_scene.get("capsule")
 			if pressed and not _prev_menu_click and cap.has_method("raycast_control"):
@@ -602,6 +632,34 @@ func _process_menu_interaction() -> void:
 		if not _verify_menu_closed and _mode_elapsed >= float(mpd.get("close_t", 999.0)):
 			_verify_menu_closed = true
 			menu_overlay.close("verify_probe")
+
+	var mps: Variant = _verify_cfg.get("menu_probes", null)
+	if mps is Array and menu_overlay:
+		var mpa: Array = mps
+		for idx in range(mpa.size()):
+			var item: Dictionary = mpa[idx]
+			var tid := str(item.get("target_id", ""))
+			var k_open := "%d_open" % idx
+			var k_close := "%d_close" % idx
+			if not _verify_mp_fired.has(k_open) and _mode_elapsed >= float(item.get("open_t", 999.0)):
+				_verify_mp_fired[k_open] = true
+				for m in monitors:
+					if str(m.get("display_id")) == tid:
+						var m3 := m as Node3D
+						var a_orig := menu_cam.global_position
+						var a_dir := (m3.global_position - a_orig).normalized()
+						var rh: Dictionary = m.raycast_uv(a_orig, a_dir, 14.0)
+						if bool(rh.get("hit", false)):
+							m.handle_tap(rh["uv"], false)
+							print("[DISPLAY] GRAB_STOP display=%s vel_before=0.00" % tid)
+							menu_overlay.open(m, "mouse")
+						break
+			if not _verify_mp_fired.has(k_close) and _mode_elapsed >= float(item.get("close_t", 999.0)):
+				_verify_mp_fired[k_close] = true
+				if menu_overlay.is_open():
+					var cres: Dictionary = menu_overlay.active_monitor.handle_tap(Vector2(0.90, 0.06), true)
+					if str(cres.get("action", "")) == "close":
+						menu_overlay.close(str(cres.get("ctrl", "fullscreen_toggle")))
 
 
 func _process(delta: float) -> void:

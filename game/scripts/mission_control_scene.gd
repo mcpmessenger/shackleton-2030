@@ -10,6 +10,7 @@ const STORY_SEQUENCE := ["hls_launch", "leo_topoff", "heo_topoff", "sls_launch"]
 
 var room: Node3D
 var panel: BeatPanel
+var extra_monitors: Array = []
 var camera_anchor := Vector3(0.0, 2.30, 3.60)
 var camera_look_at := Vector3(0.0, 2.45, -4.94)
 
@@ -62,6 +63,22 @@ func build() -> void:
 			print("[MC] CLIP_REGISTERED id=%s path=%s" % [cid, path])
 
 	add_child(room)
+
+	extra_monitors.clear()
+	for s_spec in [
+		["mc_main", "ScreenMain", "_main_vp", Vector2(6.6, 3.71)],
+		["mc_telemetry", "ScreenLeft", "_left_vp", Vector2(2.5, 3.2)],
+		["mc_comms", "ScreenRight", "_right_vp", Vector2(2.5, 3.2)],
+	]:
+		var mid: String = s_spec[0]
+		var anc := room.get_node_or_null(str(s_spec[1])) as Node3D
+		var vp := room.get(str(s_spec[2])) as SubViewport
+		if anc and vp:
+			var mon := ExternalScreenMonitor.new()
+			add_child(mon)
+			mon.global_transform = anc.global_transform
+			mon.setup(mid, s_spec[3], vp)
+			extra_monitors.append(mon)
 
 	var eye := room.get_node_or_null("PlayerStand/Eye") as Node3D
 	if eye:

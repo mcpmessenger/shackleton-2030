@@ -1354,7 +1354,7 @@
       "prompt_or_source": "Universal fullscreen glassmorphic monitor overlay",
       "model_version": "0.2.2-wave2-uibatch",
       "params_hash": "",
-      "output_sha256": "fc4a6254a41ec1578ada37d6f2835e4bd9bff17b4094b533be5cc5ea9b98af83",
+      "output_sha256": "81e26efb8eb9460ab64f3ca59407abc927c90aee1bc0aff3ca00a946dcb6768c",
       "style_ref": "SpaceX UI + NASA NDS",
       "file": "game/scripts/glass_monitor_overlay.gd",
       "format": "gdscript",
@@ -1400,7 +1400,7 @@
       "prompt_or_source": "Physical Orion interior to NDS docking tunnel traverse",
       "model_version": "0.2.4-wave2-orion-axial",
       "params_hash": "",
-      "output_sha256": "740fbb2e9a46b2d1b0c44561bc6bc5756b434e57512ea908632ea60b89cdfcb6",
+      "output_sha256": "3dd3dfbfc2e9a070089b1af82a38f601427f8b0f9d3c4371a5a0b2200dacf3b7",
       "style_ref": "SpaceX UI + NASA NDS",
       "file": "game/scripts/orion_nds_tunnel.gd",
       "format": "gdscript",
@@ -1466,7 +1466,7 @@
       "prompt_or_source": "Routes Orion control probes and initializes the overhead capsule/tunnel handoff.",
       "model_version": "0.2.4-wave2-orion-axial",
       "params_hash": "",
-      "output_sha256": "2402783e540f01251bcef39533622deed8e83c868914a21e6aeab57454fb60b7",
+      "output_sha256": "a4099ece1a3c905d3a1ed67bc84972199fdab8123effd07a69107d235e275f6c",
       "style_ref": "Wave 2 Orion / axial transfer experience",
       "file": "game/scripts/main.gd",
       "format": "gdscript",
@@ -1502,7 +1502,7 @@
       "prompt_or_source": "Adds capsule control interaction and axial tunnel movement constraints.",
       "model_version": "0.2.4-wave2-orion-axial",
       "params_hash": "",
-      "output_sha256": "ae09d8bbea96bd85af94f8d69b98753a2aa1c01e581a1644f7ae627fc18c6e28",
+      "output_sha256": "91cdd0bd0e0c03dbb3e5ef87ef5148c75474e77fc69a56adacbec08ed4de4321",
       "style_ref": "Wave 2 Orion / axial transfer experience",
       "file": "game/scripts/zero_g_rig.gd",
       "format": "gdscript",
@@ -1568,7 +1568,7 @@
       "prompt_or_source": "Verbatim install from crew package (Wave 2.5)",
       "model_version": "0.2.4",
       "params_hash": "",
-      "output_sha256": "fc568b667a609a9432ebf396b3d5f1f66ee4b2810f2eca166f57026d0f2d16b7",
+      "output_sha256": "8d3e6c0d0ff39378afdd71a71b47e7a977d3bb2f1246f635c8fb1dfad3aecdf4",
       "style_ref": "Wave 2.5 crew integration",
       "file": "game/crew/scripts/astronaut.gd",
       "format": "gdscript",
@@ -1598,7 +1598,7 @@
       "prompt_or_source": "Verbatim install from crew package (Wave 2.5)",
       "model_version": "0.2.4",
       "params_hash": "",
-      "output_sha256": "43098e901c23d882c8cd6c6ced4e7ad8f7a871551461b7ef2bfa2f9f55e5a56d",
+      "output_sha256": "8528e0cec9db93150e508d73a82d32e4a42b92b597db21d28a3727cc0a5a774c",
       "style_ref": "Wave 2.5 crew integration",
       "file": "game/crew/scripts/suit_mesh.gd",
       "format": "gdscript",
@@ -1928,7 +1928,7 @@
       "prompt_or_source": "Mission Control destination + coverage director (v0.3.0)",
       "model_version": "0.3.0",
       "params_hash": "",
-      "output_sha256": "c262547bd02bc467cc49467bc2eb9ed72402def534b0d4b4c2e57e535f5e8a99",
+      "output_sha256": "64a55ad227f0177fd09a4c8278d77dc97db9bb5e7fc7582d6a776624b0377210",
       "style_ref": "Wave 3 Mission Control integration",
       "file": "game/scripts/mission_control_scene.gd",
       "format": "gdscript",
@@ -1976,6 +1976,36 @@
           "result": "passed",
           "evidence": "Shakedown 0 failure(s) (evidence/wave30-shakedown.txt); emulator-5554 coverage run 55.80 FPS steady (n=20, 0 errors, evidence/wave30-mc-logcat.txt).",
           "ts": "2026-12-24T21:26:00Z"
+        }
+      ]
+    },
+    {
+      "id": "AST-0068",
+      "type": "script",
+      "name": "external_screen_monitor_adapter",
+      "work_order": "WO-W3-UNIVERSAL-CONTROLS",
+      "generator": "project-gdscript",
+      "prompt_or_source": "Integration-side monitor adapter wrapping Orion MDUs and Mission Control boards for GlassMonitorOverlay (0.3.2)",
+      "model_version": "0.3.2",
+      "params_hash": "",
+      "output_sha256": "3aeb8e1b71067a2dc141a1a0874702394a395b2be485d21bb250c49312a628fb",
+      "style_ref": "Wave 3 universal controls batch",
+      "file": "game/scripts/external_screen_monitor.gd",
+      "format": "gdscript",
+      "status": "integrated",
+      "used_in": [
+        "game/main.tscn"
+      ],
+      "source_kind": "procedural-gdscript",
+      "license": "project-internal",
+      "cost_usd": 0.0,
+      "seconds": 0.0,
+      "gate_records": [
+        {
+          "gate": "W3-UNIVERSAL-CONTROLS-0.3.2",
+          "result": "passed",
+          "evidence": "Verified on emulator-5554 (0.3.2): crew_v3 Beat 4 55.43 FPS & Cabin 55.80 FPS, Orion seats, Orion MDUs, MC 3 screens, two-way tunnel bar INSERT (min_radial=0.000), 0 errors.",
+          "ts": "2026-12-25T01:12:00Z"
         }
       ]
     }

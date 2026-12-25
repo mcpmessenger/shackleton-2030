@@ -1,4 +1,15 @@
-# crew/ integration
+# crew/ integration (v3)
+
+## Re-verify after dropping in v3
+1. **Orion couch fit.** Backpack depth is unchanged (z 0.520 Orion, 0.442 HLS, identical to v2), but
+   its surfaces changed: recessed panels, tank bands, a side vent and a whip antenna. The antenna
+   tip stays forward of the rear face and below helmet top. Check it against headrests or canopy parts.
+2. **Left side of each seat.** The tether and its hooks hang outside the left hip, out to x = -0.249,
+   and come down to y = 0.558 (8 mm above a 0.55 pan). Check armrests and side bolsters.
+3. **Chest clearance.** The chest controls stand up to 22 mm proud of the old box face. Check any
+   panel or reach volume close to the chest.
+
+The interface, node layout, anchors, poses and idle motion are unchanged.
 
 ## Use
 ```gdscript
@@ -27,19 +38,19 @@ The three pose exports are read when a pose is applied, so set them before `add_
 ## Poses and anchors (root space, metres, idle off, looking forward)
 | Pose | EyePoint | ChestPoint | Width | Z extent (front .. back) |
 |---|---|---|---|---|
-| seated_orion | (0, 1.160, 0.060) | (0, 0.984, -0.050) | 0.66 | -0.58 .. 0.52 |
-| seated_hls | (0, 1.160, -0.045) | (0, 0.937, -0.120) | 0.66 | -0.58 .. 0.44 |
-| float | (0, 1.651, -0.211) | (0, 1.399, -0.236) | 0.85 | -0.28 .. 0.32 |
-| stand | (0, 1.670, -0.173) | (0, 1.415, -0.215) | 0.79 | -0.23 .. 0.33 |
+| seated_orion | (0, 1.160, 0.060) | (0, 0.984, -0.050) | 0.65 | -0.58 .. 0.52 |
+| seated_hls | (0, 1.160, -0.045) | (0, 0.937, -0.120) | 0.65 | -0.58 .. 0.44 |
+| float | (0, 1.651, -0.211) | (0, 1.399, -0.236) | 0.86 | -0.28 .. 0.32 |
+| stand | (0, 1.670, -0.173) | (0, 1.415, -0.215) | 0.79 | -0.24 .. 0.33 |
 
 Standing height 1.85 m. Seated helmet top 1.34 m.
 
 ## Cost per figure
-- 18,588 triangles seated, 18,312 otherwise (harness hidden). Six: at most 111,528.
-- 3 materials. Suit and visor are shared by all figures; accent is one per instance.
+- 24,626 triangles seated, 24,350 otherwise (harness hidden). Six: at most 147,756.
+- 5 materials: suit, visor, fabric and rubber are shared by all figures; accent is one per instance.
 - One mesh and one 15-bone skeleton, meshes shared between instances.
 - Draw calls measured for six figures with four accent colours, no shadows:
-  Compatibility 24 seated / 18 standing; Mobile 12 seated / 6 standing.
+  Compatibility 36 seated / 30 standing (v2: 24 / 18); Mobile 12 seated / 6 standing (unchanged).
 - GPU skinning runs while idle motion is on. Shadow casting is left at Godot's default (on);
   turn it off on `Skeleton/Body` and `Skeleton/Harness` if the cabin is over budget.
 
@@ -59,5 +70,8 @@ Standing height 1.85 m. Seated helmet top 1.34 m.
    `reflection` uniform (default 0.55) for dark cabins. It looks brighter in Mobile than in
    Compatibility.
 8. `class_name Astronaut` is registered globally; rename it if the game already uses that name.
-9. **Authenticity.** Real Orion crews wear orange launch-and-entry suits, not EVA suits with
+9. **Tether skinning.** It is the one part bound to two bones (hips and left thigh), so the hooks
+   stay on the thigh in every pose. Re-check it if you add poses with very different hip angles.
+10. **Display glass** is a matte near-black. A glossy one would have needed a sixth material.
+11. **Authenticity.** Real Orion crews wear orange launch-and-entry suits, not EVA suits with
    backpacks. This follows the brief (white EVA suit everywhere).

@@ -12,6 +12,7 @@ var active_monitor: Node = null
 var _bezel: MeshInstance3D
 var _quad: MeshInstance3D
 var _quad_mat: StandardMaterial3D
+var _close_pill: Label3D
 var _camera: Camera3D
 var _fs_size := Vector2(1.24, 0.775)
 var _fwd := Vector3.FORWARD
@@ -54,6 +55,19 @@ func build(cam: Camera3D) -> void:
 	_quad.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_quad)
 
+	_close_pill = Label3D.new()
+	_close_pill.name = "ExternalClosePill"
+	_close_pill.text = "[ X CLOSE ]"
+	_close_pill.pixel_size = 0.00095
+	_close_pill.font_size = 24
+	_close_pill.modulate = Color(0.92, 0.97, 1.0, 0.95)
+	_close_pill.outline_modulate = Color(0.03, 0.07, 0.14, 0.95)
+	_close_pill.outline_size = 10
+	_close_pill.no_depth_test = true
+	_close_pill.render_priority = 12
+	_close_pill.visible = false
+	add_child(_close_pill)
+
 
 func set_camera(cam: Camera3D) -> void:
 	_camera = cam
@@ -77,9 +91,15 @@ func open(mon: Node, via: String, speed: float = 0.0, drift: bool = false) -> vo
 
 	var scr_sz: Vector2 = mon.get_screen_size() if mon.has_method("get_screen_size") else Vector2(1.24, 0.775)
 	var aspect := scr_sz.y / maxf(scr_sz.x, 0.01)
-	_fs_size = Vector2(BASE_FS_WIDTH, clampf(BASE_FS_WIDTH * aspect, 0.44, 0.88))
+	if aspect > 0.85:
+		_fs_size = Vector2(clampf(0.88 / aspect, 0.50, BASE_FS_WIDTH), 0.88)
+	else:
+		_fs_size = Vector2(BASE_FS_WIDTH, clampf(BASE_FS_WIDTH * aspect, 0.44, 0.88))
 	(_quad.mesh as QuadMesh).size = _fs_size
 	(_bezel.mesh as BoxMesh).size = Vector3(_fs_size.x + 0.036, _fs_size.y + 0.036, 0.010)
+	if _close_pill:
+		_close_pill.visible = mon is ExternalScreenMonitor
+		_close_pill.position = Vector3(_fs_size.x * 0.40, _fs_size.y * 0.43, 0.003)
 
 	_fwd = (-_camera.global_basis.z).normalized()
 	_right = _camera.global_basis.x.normalized()
@@ -104,6 +124,8 @@ func close(reason: String, speed: float = 0.0, drift: bool = false) -> void:
 	var mon_id := str(active_monitor.get("display_id"))
 	active_monitor.set_fullscreen(false)
 	active_monitor.clear_hover()
+	if _close_pill:
+		_close_pill.visible = false
 	visible = false
 	print("[DISPLAY] CLOSE_FULLSCREEN id=%s reason=%s vel=%.2f drift=%s" % [
 		mon_id, reason, speed, str(drift)

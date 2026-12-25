@@ -29,6 +29,8 @@ const BREATH_PERIOD := 4.0
 
 static var _suit_mat: StandardMaterial3D
 static var _visor_mat: ShaderMaterial
+static var _fabric_mat: StandardMaterial3D
+static var _rubber_mat: StandardMaterial3D
 
 var _accent_mat: StandardMaterial3D
 var _skeleton: Skeleton3D
@@ -105,6 +107,8 @@ func _build_nodes() -> void:
 		_suit_mat.roughness = 0.82
 		_visor_mat = ShaderMaterial.new()
 		_visor_mat.shader = preload("visor.gdshader")
+		_fabric_mat = _vertex_mat(0.97)
+		_rubber_mat = _vertex_mat(0.62)
 	_accent_mat = StandardMaterial3D.new()
 	_accent_mat.albedo_color = accent_color
 	_accent_mat.roughness = 0.75
@@ -124,8 +128,18 @@ func _build_nodes() -> void:
 	_body.set_surface_override_material(SuitMesh.SUIT, _suit_mat)
 	_body.set_surface_override_material(SuitMesh.VISOR, _visor_mat)
 	_body.set_surface_override_material(SuitMesh.ACCENT, _accent_mat)
+	_body.set_surface_override_material(SuitMesh.FABRIC, _fabric_mat)
+	_body.set_surface_override_material(SuitMesh.RUBBER, _rubber_mat)
 	_harness = _add_mesh("Harness", shared.harness, shared.skin)
 	_harness.set_surface_override_material(0, _suit_mat)
+
+
+static func _vertex_mat(roughness: float) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.vertex_color_use_as_albedo = true
+	m.vertex_color_is_srgb = true
+	m.roughness = roughness
+	return m
 
 
 func _add_mesh(node_name: String, mesh: Mesh, skin: Skin) -> MeshInstance3D:

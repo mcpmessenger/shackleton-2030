@@ -1,10 +1,14 @@
 extends RefCounted
 ## Procedural suit geometry. Every vertex is rigidly bound to one bone, so the
-## whole figure is one skinned mesh (3 surfaces) plus one harness mesh.
+## whole figure is one skinned mesh (5 surfaces) plus one harness mesh.
+## The one exception to rigid binding is the safety tether, which blends from the
+## hips to the left thigh so its hooks stay on the thigh in every pose.
 
 const SUIT := 0
 const VISOR := 1
 const ACCENT := 2
+const FABRIC := 3          # soft goods
+const RUBBER := 4          # soles, seals, grips on the new parts
 
 enum Bone { HIPS, CHEST, HEAD, UPARM_L, FOREARM_L, HAND_L, UPARM_R, FOREARM_R, HAND_R,
 	THIGH_L, SHIN_L, BOOT_L, THIGH_R, SHIN_R, BOOT_R }
@@ -31,6 +35,13 @@ const C_DARK := Color(0.17, 0.18, 0.20)
 const C_STRAP := Color(0.10, 0.11, 0.13)
 const C_METAL := Color(0.62, 0.63, 0.66)
 const C_LENS := Color(0.80, 0.90, 1.0)
+const C_SOFT := Color(0.76, 0.76, 0.73)
+const C_SOFT_DIM := Color(0.60, 0.60, 0.58)
+const C_SEAM := Color(0.36, 0.37, 0.39)
+const C_RUBBER := Color(0.12, 0.12, 0.13)
+const C_GLASS := Color(0.025, 0.035, 0.05)
+
+const PACK_Z := 0.231      # backpack core centre (chest space)
 
 const VIS_AZ := 1.22       # visor half-width, radians
 const VIS_MID := 0.04
@@ -40,6 +51,8 @@ static var _cache: Dictionary = {}
 
 var _data: Array = []
 var _rest: Array[Vector3] = []
+var _parts: Dictionary = {}   # name -> [[surface, first_vertex, end_vertex], ...], for checks
+var _marks: Array[int] = []
 
 
 ## Bone rest offsets relative to the parent bone (all rest rotations are identity).
@@ -58,7 +71,7 @@ static func rest_local(i: int) -> Vector3:
 		_: return Vector3(0, -SHIN, 0)
 
 
-## Shared by all instances: {"body": ArrayMesh, "harness": ArrayMesh, "skin": Skin}
+## Shared by all instances: {"body": ArrayMesh, "harness": ArrayMesh, "skin": Skin, "parts": Dictionary}
 static func get_shared() -> Dictionary:
 	if _cache.is_empty():
 		var b = new()
@@ -75,8 +88,12 @@ func _build() -> Dictionary:
 		_rest.append(p)
 		skin.add_bind(i, Transform3D(Basis.IDENTITY, -p))
 
-	_reset(3)
+	_reset(5)
 	_torso()
+	_chest_unit()
+	_backpack()
+	_waist()
+	_tether()
 	_helmet()
 	for s in [-1.0, 1.0]:
 		_arm(s)
@@ -86,20 +103,18 @@ func _build() -> Dictionary:
 	_reset(1)
 	_harness()
 	var harness := _commit()
-	return {"body": body, "harness": harness, "skin": skin}
+	return {"body": body, "harness": harness, "skin": skin, "parts": _parts}
 
 
 # ---------------------------------------------------------------- parts
 
 func _torso() -> void:
 	var c := Bone.CHEST
-	# pelvis / waist bearing
-	_loft(Bone.HIPS, SUIT, C_FABRIC, [[-0.10, 0.11, 0.085], [-0.05, 0.185, 0.125], [0.07, 0.19, 0.13], [0.14, 0.175, 0.125]], 20, 2.6)
-	_loft(Bone.HIPS, SUIT, C_JOINT, [[0.085, 0.196, 0.136], [0.115, 0.196, 0.136]], 20, 2.6)
+	# pelvis
+	_loft(Bone.HIPS, FABRIC, C_SOFT, [[-0.10, 0.11, 0.085], [-0.05, 0.185, 0.125], [0.07, 0.19, 0.13], [0.14, 0.175, 0.125]], 20, 2.6)
 	# soft waist (covers the seated compression)
-	_loft(c, SUIT, C_FABRIC, [[-0.02, 0.165, 0.115], [0.06, 0.18, 0.125], [0.14, 0.185, 0.13]], 20, 2.6)
-	# hard upper torso
-	_loft(c, SUIT, C_SHELL, [[0.12, 0.185, 0.135], [0.17, 0.212, 0.152], [0.37, 0.222, 0.155], [0.43, 0.19, 0.14], [0.46, 0.12, 0.11]], 24, 4.0)
+	_loft(c, FABRIC, C_SOFT, [[-0.02, 0.165, 0.115], [0.06, 0.18, 0.125], [0.14, 0.185, 0.13]], 20, 2.6)
+	_hard_torso()
 	# neck ring
 	_loft(c, SUIT, C_METAL, [[0.425, 0.138, 0.138], [0.437, 0.146, 0.146], [0.456, 0.146, 0.146], [0.466, 0.138, 0.138]], 40, 2.0)
 	_loft(c, SUIT, C_DARK, [[0.464, 0.132, 0.132], [0.478, 0.130, 0.130]], 40, 2.0)
@@ -107,20 +122,207 @@ func _torso() -> void:
 		var ang := TAU * (k + 0.5) / 6.0
 		var out := Vector3(sin(ang), 0, cos(ang))
 		_box(c, SUIT, C_JOINT, out * 0.147 + Vector3(0, 0.447, 0), Vector3(0.028, 0.024, 0.012), Basis(Vector3.UP, ang))
-	# chest control unit
-	_box(c, SUIT, C_SHELL, Vector3(0, 0.305, -0.182), Vector3(0.20, 0.11, 0.065))
-	_box(c, SUIT, C_DARK, Vector3(0, 0.325, -0.217), Vector3(0.11, 0.035, 0.008))
-	var cols := [Color(0.75, 0.16, 0.12), Color(0.95, 0.72, 0.12), Color(0.16, 0.55, 0.28), Color(0.15, 0.35, 0.75)]
+
+
+## Hard upper torso with real grooves: two horizontal seams (round the waist
+## bearing and across the chest) and vertical seams front, side and shoulder.
+func _hard_torso() -> void:
+	var profile := [[0.12, 0.185, 0.135], [0.17, 0.212, 0.152], [0.37, 0.222, 0.155], [0.43, 0.19, 0.14], [0.46, 0.12, 0.11]]
+	# [y, inset]; inset rings are the floor of a horizontal seam
+	var levels := [[0.12, 0.0], [0.146, 0.0], [0.149, 0.005], [0.155, 0.005], [0.158, 0.0], [0.17, 0.0],
+		[0.388, 0.0], [0.391, 0.005], [0.397, 0.005], [0.400, 0.0], [0.43, 0.0], [0.46, 0.0]]
+	var seams: Array[float] = []
+	for deg in [0.0, 37.0, 143.0, 180.0, 232.0, 308.0]:  # 270 degrees is the front
+		seams.append(deg_to_rad(deg))
+	var cols: Array = []   # [angle, inset]
+	for k in 32:
+		var a := TAU * k / 32.0
+		var near := false
+		for m in seams:
+			if absf(angle_difference(a, m)) < 0.07:
+				near = true
+		if not near:
+			cols.append([a, 0.0])
+	for m in seams:
+		cols.append_array([[m - 0.017, 0.0], [m - 0.011, 0.005], [m + 0.011, 0.005], [m + 0.017, 0.0]])
+	for col in cols:
+		col[0] = fposmod(col[0], TAU)
+	cols.sort_custom(func(x, y): return x[0] < y[0])
+	cols.append([cols[0][0] + TAU, cols[0][1]])
+	for i in levels.size() - 1:
+		for k in cols.size() - 1:
+			var quad: Array[int] = []
+			var floor_face: bool = (levels[i][1] > 0.0 and levels[i + 1][1] > 0.0) or (cols[k][1] > 0.0 and cols[k + 1][1] > 0.0)
+			var colour := C_SEAM if floor_face else C_SHELL
+			for corner in [[i, k], [i, k + 1], [i + 1, k + 1], [i + 1, k]]:
+				var lv: Array = levels[corner[0]]
+				var cv: Array = cols[corner[1]]
+				var ring := _ring_at(profile, lv[0])
+				var inset: float = maxf(lv[1], cv[1])
+				var p := _super(cv[0], ring.x - inset, ring.y - inset, 4.0)
+				var n := Vector3(signf(p.x) * pow(absf(p.x / ring.x), 3.0) / ring.x, 0.0,
+					signf(p.z) * pow(absf(p.z / ring.y), 3.0) / ring.y).normalized()
+				var lo := _ring_at(profile, maxf(lv[0] - 0.012, 0.12))
+				var hi := _ring_at(profile, minf(lv[0] + 0.012, 0.46))
+				n.y = (lo.x - hi.x) / 0.024 * 0.8
+				quad.append(_vert(Bone.CHEST, SUIT, colour, Vector3(p.x, lv[0], p.z), n))
+			_tri(SUIT, quad[0], quad[1], quad[2])
+			_tri(SUIT, quad[0], quad[2], quad[3])
+	for end in [[0.12, -1.0], [0.46, 1.0]]:
+		var ring := _ring_at(profile, end[0])
+		var n := Vector3(0, end[1], 0)
+		var centre := _vert(Bone.CHEST, SUIT, C_SHELL, Vector3(0, end[0], 0), n)
+		var rim: Array[int] = []
+		for k in cols.size():
+			var p := _super(cols[k][0], ring.x - cols[k][1], ring.y - cols[k][1], 4.0)
+			rim.append(_vert(Bone.CHEST, SUIT, C_SHELL, Vector3(p.x, end[0], p.z), n))
+		for k in cols.size() - 1:
+			_tri(SUIT, centre, rim[k], rim[k + 1])
+
+
+## Chest control module. Geometry only; labels are plain bars and ticks.
+## The housing face sits where the v2 box face was, so ChestPoint still touches it.
+func _chest_unit() -> void:
+	var c := Bone.CHEST
+	var face := -0.2145
+	_mark()
+	_box(c, SUIT, C_SHELL, Vector3(0, 0.3045, -0.182), Vector3(0.210, 0.139, 0.065))
+	_box(c, RUBBER, C_RUBBER, Vector3(0, 0.3045, -0.165), Vector3(0.218, 0.147, 0.012))
+	# dark display in a raised bezel (top centre)
+	_box(c, SUIT, C_GLASS, Vector3(0, 0.349, face - 0.0015), Vector3(0.070, 0.026, 0.003))
+	for y in [0.364, 0.334]:
+		_box(c, SUIT, C_JOINT, Vector3(0, y, face - 0.004), Vector3(0.080, 0.005, 0.008))
+	for x in [-0.0375, 0.0375]:
+		_box(c, SUIT, C_JOINT, Vector3(x, 0.349, face - 0.004), Vector3(0.005, 0.025, 0.008))
+	# rotary dials with pointer notch and tick marks
+	for d in [[-0.069, 35.0], [0.069, -55.0]]:
+		var at := Vector3(d[0], 0.342, face)
+		var turn := Basis(Vector3.BACK, deg_to_rad(d[1]))
+		_disc(c, SUIT, C_METAL, at + Vector3(0, 0, -0.002), 0.022, 0.005)
+		_disc(c, RUBBER, C_RUBBER, at + Vector3(0, 0, -0.010), 0.0165, 0.016)
+		_box(c, SUIT, C_SHELL, at + turn * Vector3(0, 0.0095, -0.0188), Vector3(0.004, 0.013, 0.003), turn)
+		for t in [-60.0, 0.0, 60.0]:
+			var tb := Basis(Vector3.BACK, deg_to_rad(t))
+			_box(c, SUIT, C_DARK, at + tb * Vector3(0, 0.0265, -0.001), Vector3(0.0025, 0.006, 0.002), tb)
+	# button cluster on a raised pad: three large, four small
+	_box(c, SUIT, C_JOINT, Vector3(-0.040, 0.291, face - 0.003), Vector3(0.096, 0.050, 0.006))
+	var caps := [Color(0.75, 0.16, 0.12), Color(0.95, 0.72, 0.12), Color(0.16, 0.55, 0.28)]
+	for i in 3:
+		_disc(c, SUIT, caps[i], Vector3(-0.068 + 0.028 * i, 0.301, face - 0.0105), 0.0095, 0.009)
 	for i in 4:
-		_disc(c, SUIT, cols[i], Vector3(-0.06 + 0.04 * i, 0.275, -0.215), 0.012, 0.014)
-	for x in [-0.078, 0.078]:
-		_disc(c, SUIT, C_DARK, Vector3(x, 0.325, -0.215), 0.015, 0.02)
-	# PLSS backpack
-	_loft(c, SUIT, C_SHELL, [[0.01, 0.16, 0.070], [0.04, 0.19, 0.085], [0.48, 0.19, 0.085], [0.52, 0.16, 0.070]], 24, 6.0, Vector3(0, 0, 0.235))
-	_box(c, SUIT, C_JOINT, Vector3(0, 0.07, 0.322), Vector3(0.28, 0.07, 0.012))
-	_box(c, ACCENT, Color.WHITE, Vector3(0, 0.30, 0.322), Vector3(0.075, 0.36, 0.012))
-	for x in [-0.193, 0.193]:
-		_box(c, ACCENT, Color.WHITE, Vector3(x, 0.30, 0.235), Vector3(0.008, 0.36, 0.045))
+		_disc(c, SUIT, Color(0.15, 0.35, 0.75) if i == 0 else C_DARK, Vector3(-0.073 + 0.022 * i, 0.278, face - 0.0095), 0.0058, 0.007)
+	# two guarded toggles
+	for i in 2:
+		var x := 0.038 + 0.040 * i
+		_box(c, SUIT, C_DARK, Vector3(x, 0.290, face - 0.002), Vector3(0.018, 0.030, 0.004))
+		_tube(c, SUIT, C_METAL, [Vector3(x, 0.290, face - 0.002), Vector3(x, 0.297 - 0.014 * i, face - 0.017)], 0.0038, 8)
+		for g in [-0.013, 0.013]:
+			_box(c, SUIT, C_SHELL, Vector3(x + g, 0.290, face - 0.011), Vector3(0.0045, 0.040, 0.022))
+	# label bars
+	for b in [[-0.040, 0.3215, 0.050], [0.038, 0.3185, 0.022], [0.078, 0.3185, 0.022]]:
+		_box(c, SUIT, C_DARK, Vector3(b[0], b[1], face - 0.001), Vector3(b[2], 0.004, 0.002))
+	# umbilical port rings on the lower edge
+	for x in [-0.050, 0.050]:
+		var at := Vector3(x, 0.249, face - 0.007)
+		_ring(c, SUIT, C_METAL, at, Vector3.FORWARD, 0.0155, 0.0048, 14, 6)
+		_disc(c, RUBBER, C_RUBBER, Vector3(x, 0.249, face - 0.003), 0.0135, 0.008)
+	_end_mark("chest_unit")
+
+
+## PLSS. Nothing reaches behind v2's rearmost plane (chest z = 0.328): the core
+## was pulled in by 8 mm and the panels stand on it, so the gaps read as seams.
+func _backpack() -> void:
+	var c := Bone.CHEST
+	_mark()
+	_loft(c, SUIT, C_SEAM, [[0.01, 0.152, 0.066], [0.04, 0.182, 0.081], [0.48, 0.182, 0.081], [0.52, 0.152, 0.066]], 24, 6.0, Vector3(0, 0, PACK_Z))
+	# rear panels, outer face at z = 0.320
+	for x in [-0.099, 0.099]:
+		_box(c, SUIT, C_SHELL, Vector3(x, 0.386, 0.314), Vector3(0.110, 0.150, 0.012))
+		_box(c, SUIT, C_SHELL, Vector3(x, 0.202, 0.314), Vector3(0.110, 0.200, 0.012))
+	_box(c, SUIT, C_JOINT, Vector3(0, 0.07, 0.317), Vector3(0.300, 0.050, 0.018))
+	_box(c, ACCENT, Color.WHITE, Vector3(0, 0.30, 0.320), Vector3(0.070, 0.36, 0.016))
+	# side panels, outer face at x = +/-0.190; the low left one makes way for the vent
+	for s in [-1.0, 1.0]:
+		_box(c, SUIT, C_SHELL, Vector3(s * 0.184, 0.392, PACK_Z), Vector3(0.012, 0.150, 0.124))
+		if s > 0.0:
+			_box(c, SUIT, C_SHELL, Vector3(s * 0.184, 0.180, PACK_Z), Vector3(0.012, 0.250, 0.124))
+		else:
+			_box(c, SUIT, C_SHELL, Vector3(s * 0.184, 0.233, PACK_Z), Vector3(0.012, 0.144, 0.124))
+		_box(c, ACCENT, Color.WHITE, Vector3(s * 0.1925, 0.392, PACK_Z), Vector3(0.009, 0.130, 0.045))
+	# top panel
+	_box(c, SUIT, C_SHELL, Vector3(0, 0.521, PACK_Z), Vector3(0.270, 0.008, 0.110))
+	# vent grille, low on the left face: dark well with thin slots between bars
+	_box(c, RUBBER, C_RUBBER, Vector3(-0.183, 0.094, PACK_Z), Vector3(0.006, 0.096, 0.116))
+	for k in 6:
+		_box(c, SUIT, C_JOINT, Vector3(-0.187, 0.056 + 0.0152 * k, PACK_Z), Vector3(0.008, 0.008, 0.104))
+	for z in [-0.056, 0.056]:
+		_box(c, SUIT, C_JOINT, Vector3(-0.187, 0.094, PACK_Z + z), Vector3(0.008, 0.092, 0.008))
+	# two tank bands round the sides and back (rear face at z = 0.3278)
+	for y in [0.150, 0.455]:
+		_loft(c, SUIT, C_METAL, [[y - 0.011, 0.1945, 0.0968], [y + 0.011, 0.1945, 0.0968]], 24, 6.0, Vector3(0, 0, PACK_Z), false)
+		_box(c, SUIT, C_DARK, Vector3(0.115, y, 0.3245), Vector3(0.026, 0.028, 0.0065))  # band buckle
+	# whip antenna from the top left corner, upright and forward of the rear face
+	var base := Vector3(-0.150, 0.522, 0.240)
+	_tube(c, RUBBER, C_RUBBER, [base, base + Vector3(0, 0.028, 0)], 0.013, 10)
+	_tube(c, SUIT, C_DARK, [base + Vector3(0, 0.025, 0), base + Vector3(-0.006, 0.105, -0.004), base + Vector3(-0.016, 0.178, -0.012)], 0.0036, 6)
+	_sphere(c, SUIT, C_METAL, base + Vector3(-0.016, 0.180, -0.012), Vector3.ONE * 0.0068, 0.0, TAU, -PI / 2, PI / 2, 8, 5)
+	_end_mark("backpack")
+
+
+## Waist bearing ring with segment lines, and two umbilical ports on the left.
+func _waist() -> void:
+	var h := Bone.HIPS
+	_loft(h, SUIT, C_METAL, [[0.076, 0.194, 0.134], [0.084, 0.202, 0.142], [0.118, 0.202, 0.142], [0.126, 0.194, 0.134]], 28, 2.6, Vector3.ZERO, false)
+	for k in 12:
+		var a := TAU * (k + 0.5) / 12.0
+		var p := _super(a, 0.202, 0.142, 2.6)
+		var out := Vector3(signf(p.x) * pow(absf(p.x / 0.202), 1.6) / 0.202, 0, signf(p.z) * pow(absf(p.z / 0.142), 1.6) / 0.142).normalized()
+		_box(h, SUIT, C_SEAM, p + Vector3(0, 0.101, 0), Vector3(0.006, 0.036, 0.004), Basis(Vector3.UP, atan2(out.x, out.z)))
+	_mark()
+	for z in [-0.052, 0.040]:
+		var at := Vector3(-0.190, 0.045, z)
+		_tube(h, SUIT, C_METAL, [at, at + Vector3(-0.022, 0, 0)], 0.026, 14)
+		_ring(h, RUBBER, C_RUBBER, at + Vector3(-0.026, 0, 0), Vector3.LEFT, 0.016, 0.005, 14, 6)
+		_tube(h, SUIT, C_DARK, [at + Vector3(-0.022, 0, 0), at + Vector3(-0.027, 0, 0)], 0.009, 10)
+	_end_mark("waist_ports")
+
+
+## Safety tether: hangs outside the left hip and ends in two hooks on the thigh.
+## Points are relative to the hips; weights go from hips (0) to left thigh (1).
+func _tether() -> void:
+	var ctrl := [Vector3(-0.196, 0.086, 0.044), Vector3(-0.232, 0.062, 0.056), Vector3(-0.240, -0.004, 0.064),
+		Vector3(-0.240, -0.082, 0.060), Vector3(-0.232, -0.130, 0.030), Vector3(-0.228, -0.148, 0.000)]
+	var path: Array = []
+	var along: Array[float] = []
+	var steps := 5
+	for i in ctrl.size() - 1:
+		for j in steps:
+			var t := float(j) / steps
+			var p0: Vector3 = ctrl[maxi(i - 1, 0)]
+			var p1: Vector3 = ctrl[i]
+			var p2: Vector3 = ctrl[i + 1]
+			var p3: Vector3 = ctrl[mini(i + 2, ctrl.size() - 1)]
+			path.append(p1.cubic_interpolate(p2, p0, p3, t))
+			along.append((i + t) / (ctrl.size() - 1))
+	path.append(ctrl[-1])
+	along.append(1.0)
+	_mark()
+	var start := _counts()
+	_tube(Bone.HIPS, RUBBER, Color(0.20, 0.21, 0.23), path, 0.0065, 7)
+	_blend(start, path, along)
+	# two hook clips lying flat against the outside of the thigh
+	var clip_start := _counts()
+	var end: Vector3 = path[-1]
+	for k in 2:
+		var top := end + Vector3(0.002, 0, 0) + Vector3(0, -0.006, -0.018 + 0.036 * k)
+		var hook: Array = []
+		for q in [Vector2(0, 0), Vector2(-0.011, -0.010), Vector2(-0.012, -0.036), Vector2(-0.003, -0.049),
+				Vector2(0.009, -0.045), Vector2(0.012, -0.030)]:  # (z, y): an open J
+			hook.append(top + Vector3(0, q.y, q.x * (1.0 if k == 0 else -1.0)))
+		_tube(Bone.HIPS, SUIT, C_METAL, hook, 0.0045, 6)
+		_tube(Bone.HIPS, RUBBER, C_RUBBER, [end, top], 0.0055, 6)
+	_blend(clip_start, [end], [1.0])
+	_end_mark("tether")
 
 
 func _helmet() -> void:
@@ -198,12 +400,23 @@ func _arm(s: float) -> void:
 	var up: int = Bone.UPARM_L if s < 0 else Bone.UPARM_R
 	var fo := up + 1
 	var ha := up + 2
-	_sphere(up, SUIT, C_JOINT, Vector3.ZERO, Vector3.ONE * 0.079, 0.0, TAU, -PI / 2, PI / 2, 16, 10)
-	_loft(up, SUIT, C_FABRIC, [[-UPARM, 0.066, 0.066], [-0.22, 0.072, 0.072], [-0.10, 0.076, 0.076], [-0.02, 0.072, 0.072]], 18, 2.0)
+	var upper := [[-UPARM, 0.066, 0.066], [-0.22, 0.072, 0.072], [-0.10, 0.076, 0.076], [-0.02, 0.072, 0.072]]
+	var lower := [[-FOREARM + 0.02, 0.052, 0.052], [-0.15, 0.064, 0.064], [-0.02, 0.066, 0.066]]
+	_sphere(up, FABRIC, C_SOFT_DIM, Vector3.ZERO, Vector3.ONE * 0.076, 0.0, TAU, -PI / 2, PI / 2, 16, 8)
+	_loft(up, FABRIC, C_SOFT, upper, 18, 2.0)
+	_bellows(up, upper, -0.090, -0.012, 3, 0.0065, 2.0)               # shoulder
+	_bellows(up, upper, -UPARM + 0.004, -0.228, 3, 0.0065, 2.0)       # elbow, upper half
 	_loft(up, ACCENT, Color.WHITE, [[-0.19, 0.078, 0.078], [-0.12, 0.080, 0.080]], 18, 2.0, Vector3.ZERO, false)
-	_sphere(fo, SUIT, C_JOINT, Vector3.ZERO, Vector3.ONE * 0.072, 0.0, TAU, -PI / 2, PI / 2, 16, 10)
-	_loft(fo, SUIT, C_FABRIC, [[-FOREARM + 0.02, 0.052, 0.052], [-0.15, 0.064, 0.064], [-0.02, 0.066, 0.066]], 18, 2.0)
+	_sphere(fo, FABRIC, C_SOFT_DIM, Vector3.ZERO, Vector3.ONE * 0.069, 0.0, TAU, -PI / 2, PI / 2, 12, 8)
+	_loft(fo, FABRIC, C_SOFT, lower, 18, 2.0)
+	_bellows(fo, lower, -0.082, -0.010, 3, 0.0065, 2.0)               # elbow, lower half
 	_loft(fo, SUIT, C_METAL, [[-FOREARM - 0.005, 0.056, 0.056], [-FOREARM + 0.03, 0.056, 0.056]], 18, 2.0)
+	# fabric panel split down the outside and front of the arm
+	var outer := 0.0 if s > 0 else PI
+	for a in [outer, PI * 1.5]:
+		_split(up, upper, -0.220, -0.192, a, 2.0)
+		_split(up, upper, -0.118, -0.092, a, 2.0)
+		_split(fo, lower, -FOREARM + 0.032, -0.084, a, 2.0)
 	_glove(ha, s)
 
 
@@ -247,18 +460,45 @@ func _leg(s: float) -> void:
 	var th: int = Bone.THIGH_L if s < 0 else Bone.THIGH_R
 	var sh := th + 1
 	var bt := th + 2
-	_sphere(th, SUIT, C_FABRIC, Vector3.ZERO, Vector3.ONE * 0.098, 0.0, TAU, -PI / 2, PI / 2, 16, 10)
-	_loft(th, SUIT, C_FABRIC, [[-THIGH, 0.080, 0.082], [-0.30, 0.090, 0.092], [-0.08, 0.102, 0.104], [0.0, 0.098, 0.098]], 20, 2.2)
+	var upper := [[-THIGH, 0.080, 0.082], [-0.30, 0.090, 0.092], [-0.08, 0.102, 0.104], [0.0, 0.098, 0.098]]
+	var lower := [[-SHIN + 0.05, 0.068, 0.072], [-0.26, 0.077, 0.082], [-0.10, 0.080, 0.083], [-0.01, 0.079, 0.081]]
+	_sphere(th, FABRIC, C_SOFT, Vector3.ZERO, Vector3.ONE * 0.098, 0.0, TAU, -PI / 2, PI / 2, 14, 8)
+	_loft(th, FABRIC, C_SOFT, upper, 20, 2.2)
+	_bellows(th, upper, -0.100, -0.012, 3, 0.0065, 2.2)               # hip
+	_bellows(th, upper, -THIGH + 0.008, -0.360, 3, 0.0085, 2.2)       # knee, upper half
 	for y in [-0.33, -0.25]:
 		var r: float = 0.093 if y < -0.3 else 0.097
 		_loft(th, ACCENT, Color.WHITE, [[y, r, r + 0.003], [y + 0.04, r + 0.001, r + 0.004]], 20, 2.2, Vector3.ZERO, false)
-	_sphere(sh, SUIT, C_JOINT, Vector3.ZERO, Vector3.ONE * 0.087, 0.0, TAU, -PI / 2, PI / 2, 16, 10)
-	_loft(sh, SUIT, C_FABRIC, [[-SHIN + 0.05, 0.068, 0.072], [-0.26, 0.077, 0.082], [-0.10, 0.080, 0.083], [-0.01, 0.079, 0.081]], 20, 2.2)
-	_loft(sh, SUIT, C_METAL, [[-SHIN + 0.035, 0.074, 0.078], [-SHIN + 0.07, 0.074, 0.078]], 20, 2.2)
-	# boot: origin at the ankle, sole bottom at -ANKLE
-	_loft(bt, SUIT, C_FABRIC, [[-0.03, 0.072, 0.082], [0.06, 0.071, 0.076]], 18, 2.4)
-	_loft(bt, SUIT, C_SHELL, [[-ANKLE + 0.03, 0.078, 0.140], [-0.03, 0.076, 0.132], [0.005, 0.070, 0.095]], 20, 3.5, Vector3(0, 0, -0.045))
-	_loft(bt, SUIT, C_DARK, [[-ANKLE, 0.080, 0.145], [-ANKLE + 0.032, 0.081, 0.146]], 20, 3.5, Vector3(0, 0, -0.045))
+	_sphere(sh, FABRIC, C_SOFT_DIM, Vector3.ZERO, Vector3.ONE * 0.083, 0.0, TAU, -PI / 2, PI / 2, 12, 8)
+	_loft(sh, FABRIC, C_SOFT, lower, 20, 2.2)
+	_bellows(sh, lower, -0.096, -0.010, 3, 0.0085, 2.2)               # knee, lower half
+	_loft(sh, SUIT, C_METAL, [[-SHIN + 0.035, 0.0775, 0.0815], [-SHIN + 0.07, 0.0775, 0.0815]], 20, 2.2)
+	# hard shin panel with a raised centre rib
+	_front_plate(sh, lower, -0.335, -0.115, 0.82, 2.2)
+	_box(sh, SUIT, C_JOINT, Vector3(0, -0.225, -0.0905), Vector3(0.022, 0.160, 0.008), Basis(Vector3.RIGHT, deg_to_rad(1.2)))
+	# fabric panel split down the outside and back of the leg
+	var outer := 0.0 if s > 0 else PI
+	for a in [outer, PI * 0.5]:
+		_split(th, upper, -0.248, -0.104, a, 2.2)
+		_split(th, upper, -0.362, -0.332, a, 2.2)
+		_split(sh, lower, -SHIN + 0.072, -0.100, a, 2.2)
+	_boot(bt)
+
+
+## Boot: origin at the ankle, lug bottoms at -ANKLE (v2's sole height).
+func _boot(bt: int) -> void:
+	var z0 := -0.045
+	_loft(bt, FABRIC, C_SOFT, [[-0.03, 0.072, 0.082], [0.06, 0.071, 0.076]], 18, 2.4)
+	_loft(bt, SUIT, C_SHELL, [[-ANKLE + 0.03, 0.078, 0.140], [-0.03, 0.076, 0.132], [0.005, 0.070, 0.095]], 20, 3.5, Vector3(0, 0, z0))
+	# midsole, then a row of block lugs slightly proud of it at the sides
+	_loft(bt, RUBBER, Color(0.20, 0.20, 0.21), [[-ANKLE + 0.014, 0.079, 0.144], [-ANKLE + 0.034, 0.081, 0.146]], 20, 3.5, Vector3(0, 0, z0))
+	for k in 6:
+		var dz := -0.120 + 0.048 * k
+		var half := 0.084 * pow(1.0 - pow(absf(dz) / 0.150, 3.5), 1.0 / 3.5)
+		_box(bt, RUBBER, C_RUBBER, Vector3(0, -ANKLE + 0.0075, z0 + dz), Vector3(half * 2.0, 0.015, 0.030))
+	# toe cap: a curved plate standing just proud of the boot shell
+	_front_plate(bt, [[-ANKLE + 0.03, 0.078, 0.140], [-0.03, 0.076, 0.132], [0.005, 0.070, 0.095]],
+		-ANKLE + 0.033, -0.022, 1.15, 3.5, RUBBER, Color(0.24, 0.25, 0.27), Vector3(0, 0, z0 + 0.003))
 
 
 func _harness() -> void:
@@ -280,6 +520,113 @@ func _harness() -> void:
 
 
 # ---------------------------------------------------------------- primitives
+
+func _super(a: float, w: float, d: float, power: float) -> Vector3:
+	var e := 2.0 / power
+	return Vector3(w * signf(cos(a)) * pow(absf(cos(a)), e), 0.0, d * signf(sin(a)) * pow(absf(sin(a)), e))
+
+
+## Half width and half depth of a loft profile at height y.
+func _ring_at(profile: Array, y: float) -> Vector2:
+	for i in profile.size() - 1:
+		if y <= profile[i + 1][0] or i == profile.size() - 2:
+			var t := clampf((y - profile[i][0]) / (profile[i + 1][0] - profile[i][0]), 0.0, 1.0)
+			return Vector2(lerpf(profile[i][1], profile[i + 1][1], t), lerpf(profile[i][2], profile[i + 1][2], t))
+	return Vector2.ZERO
+
+
+## Accordion rings between y0 and y1 over a limb profile. Each slope is its own
+## loft so the folds stay crisp; the valleys are shaded darker.
+func _bellows(bone: int, profile: Array, y0: float, y1: float, folds: int, height: float, power: float) -> void:
+	var step := (y1 - y0) / (folds * 2)
+	for i in folds * 2:
+		var pair: Array = []
+		for j in [i, i + 1]:
+			var y: float = y0 + step * j
+			var r := _ring_at(profile, y) + Vector2.ONE * (0.0012 + (height if j % 2 == 1 else 0.0))
+			pair.append([y, r.x, r.y])
+		_loft(bone, FABRIC, C_SOFT if i % 2 == 0 else C_SOFT_DIM, pair, 14, power, Vector3.ZERO, false)
+
+
+## Narrow inlaid strip following a limb profile at angle a.
+func _split(bone: int, profile: Array, y0: float, y1: float, a: float, power: float) -> void:
+	var ids: Array = []
+	for j in 4:
+		var y := lerpf(y0, y1, j / 3.0)
+		var r := _ring_at(profile, y) + Vector2.ONE * 0.0016
+		var row: Array[int] = []
+		for side in [-1.0, 1.0]:
+			var p := _super(a + side * 0.045, r.x, r.y, power)
+			row.append(_vert(bone, FABRIC, C_SEAM, Vector3(p.x, y, p.z), p))
+		ids.append(row)
+	_grid(FABRIC, ids)
+
+
+## Curved hard plate on the front (-Z) of a limb, with closed edges.
+func _front_plate(bone: int, profile: Array, y0: float, y1: float, half: float, power: float,
+		surf := SUIT, colour := C_SHELL, off := Vector3.ZERO) -> void:
+	var cols: Array = [[-half, 0.0]]
+	for k in 9:
+		cols.append([lerpf(-half, half, k / 8.0), 0.008])
+	cols.append([half, 0.0])
+	var ids: Array = []
+	for row_def in [[y0, 0.0], [y0, 0.008], [(y0 + y1) * 0.5, 0.008], [y1, 0.008], [y1, 0.0]]:
+		var row: Array[int] = []
+		for col in cols:
+			var lift: float = minf(row_def[1], col[1]) + 0.001
+			var r := _ring_at(profile, row_def[0]) + Vector2.ONE * lift
+			var p := _super(PI * 1.5 + col[0], r.x, r.y, power)
+			row.append(_vert(bone, surf, colour, off + Vector3(p.x, row_def[0], p.z), p))
+		ids.append(row)
+	_grid(surf, ids)
+
+
+## Torus around an axis.
+func _ring(bone: int, surf: int, col: Color, centre: Vector3, axis: Vector3, radius: float, tube: float, segs: int, sides: int) -> void:
+	var u := axis.cross(Vector3.UP).normalized()
+	var v := axis.cross(u).normalized()
+	var pts: Array = []
+	for k in segs:
+		var a := TAU * k / segs
+		pts.append(centre + (u * cos(a) + v * sin(a)) * radius)
+	_tube(bone, surf, col, pts, tube, sides, true)
+
+
+func _counts() -> Array[int]:
+	var out: Array[int] = []
+	for d in _data:
+		out.append(d.v.size())
+	return out
+
+
+func _mark() -> void:
+	_marks = _counts()
+
+
+func _end_mark(part: String) -> void:
+	var ranges: Array = []
+	for surf in _data.size():
+		if _data[surf].v.size() > _marks[surf]:
+			ranges.append([surf, _marks[surf], _data[surf].v.size()])
+	_parts[part] = ranges
+
+
+## Re-weights vertices added since `start` from hips to left thigh, by the
+## position along `path` of the nearest path point.
+func _blend(start: Array[int], path: Array, along: Array) -> void:
+	for surf in _data.size():
+		var d: Dictionary = _data[surf]
+		for i in range(start[surf], d.v.size()):
+			var p: Vector3 = d.v[i] - _rest[Bone.HIPS]
+			var best := 0
+			for k in path.size():
+				if p.distance_squared_to(path[k]) < p.distance_squared_to(path[best]):
+					best = k
+			var w := smoothstep(0.0, 1.0, along[best])
+			d.b[i * 4] = Bone.HIPS
+			d.b[i * 4 + 1] = Bone.THIGH_L
+			d.w[i * 4] = 1.0 - w
+			d.w[i * 4 + 1] = w
 
 func _reset(n: int) -> void:
 	_data = []

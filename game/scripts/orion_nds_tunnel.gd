@@ -36,6 +36,8 @@ var _orion_goal_mat: StandardMaterial3D
 var _hls_goal_mat: StandardMaterial3D
 var _goal_pulse_target := "hls"
 var _pulse_t := 0.0
+var _orion_monitors: Array = []
+var _orion_seat_targets: Array[Dictionary] = []
 
 
 func build(rig: ZeroGRig, cabin: CabinBuilder, registry: HandrailRegistry, p_capsule: Node3D = null) -> void:
@@ -230,9 +232,73 @@ func build(rig: ZeroGRig, cabin: CabinBuilder, registry: HandrailRegistry, p_cap
 
 	_rig.set_axial_tunnel_state(true, orion_hatch_open, hls_hatch_open)
 	_spawn_remaining_orion_crew()
+	_build_orion_seats_and_monitors()
 	print("[TRANSFER] ORION_CAPSULE_MATED capture=%s orion_hatch=%s hls_hatch=%s" % [
 		str(capture_confirmed), str(orion_hatch_open), str(hls_hatch_open)
 	])
+
+
+func _build_orion_seats_and_monitors() -> void:
+	_orion_seat_targets.clear()
+	_orion_monitors.clear()
+	if capsule == null:
+		return
+	for s_spec in [
+		["SeatCommander", -1.02, true],
+		["SeatPilot", -0.34, false],
+		["SeatPlayer", 0.34, false],
+		["SeatSpecialist", 1.02, true],
+	]:
+		var sid: String = s_spec[0]
+		var sx: float = float(s_spec[1])
+		var is_occ: bool = bool(s_spec[2])
+		var anc := capsule.get_node_or_null(sid) as Node3D
+		if anc:
+			var box_xf := capsule.global_transform * Transform3D(Basis.IDENTITY, Vector3(sx, 0.68, -0.18))
+			_orion_seat_targets.append({
+				"id": sid,
+				"occupied": is_occ,
+				"transform": box_xf,
+				"half_extents": Vector3(0.28, 0.62, 0.38),
+				"eye_world": anc.global_position,
+				"forward": (-anc.global_basis.z).normalized(),
+			})
+
+	var disp_dict: Variant = capsule.get("displays")
+	if disp_dict is Dictionary:
+		var pages := ["pfd", "systems", "camera", "dock"]
+		for m_spec in [
+			["orion_left", "commander", "page_left"],
+			["orion_center", "pilot", "page_center"],
+			["orion_right", "specialist", "page_right"],
+		]:
+			var mid: String = m_spec[0]
+			var seat_key: String = m_spec[1]
+			var ctrl_key: String = m_spec[2]
+			var d_node: Node3D = (disp_dict as Dictionary).get(seat_key, null)
+			if d_node:
+				var vp: SubViewport = d_node.get("viewport")
+				var mon := ExternalScreenMonitor.new()
+				add_child(mon)
+				mon.global_transform = d_node.global_transform
+				mon.setup(mid, Vector2(0.40, 0.30), vp, func(uv: Vector2, _from_fs: bool):
+					if uv.y >= 0.88 and capsule.has_method("set_display_page"):
+						var p_idx := clampi(int(uv.x * 4.0), 0, 3)
+						capsule.call("set_display_page", seat_key, pages[p_idx])
+					elif capsule.has_method("press_control"):
+						capsule.call("press_control", ctrl_key)
+						if capsule.has_method("release_control"):
+							capsule.call("release_control", ctrl_key)
+				)
+				_orion_monitors.append(mon)
+
+
+func get_orion_monitors() -> Array:
+	return _orion_monitors
+
+
+func get_capsule_seat_targets() -> Array[Dictionary]:
+	return _orion_seat_targets
 
 
 func _spawn_remaining_orion_crew() -> void:

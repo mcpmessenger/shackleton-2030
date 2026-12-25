@@ -124,6 +124,15 @@ var _last_tunnel_slide_dir := 0
 var _outside_vehicle_timer := 0.0
 var _outside_prompt_logged := false
 var _active_probe_tag := ""
+var _tunnel_inserting := false
+var _tunnel_insert_side := ""
+var _insert_stage := 0
+var _insert_wp1 := Vector3.ZERO
+var _insert_wp2 := Vector3.ZERO
+var _insert_min_radial := 0.0
+var _insert_max_hatch_radial := 0.0
+var _tunnel_rail_latched := false
+var _tunnel_travel_dir := -1
 var _hud_banner_lbl: Label3D
 var _tunnel_hint_shown := false
 var _hud_hint_timer := 0.0
@@ -312,6 +321,47 @@ func show_tunnel_hint(text: String, duration: float = 5.0) -> void:
 		_hud_hint_timer = duration
 
 
+func _start_tunnel_insert(side: String) -> void:
+	for s_hand in ["left", "right"]:
+		var hh: Dictionary = _hands[s_hand]
+		hh["grabbing"] = false
+		hh["grab_id"] = ""
+		hh["grab_kind"] = ""
+		hh["grab_label"] = ""
+		hh["vel_samples"].clear()
+	if _fs_overlay != null and _fs_overlay.is_open():
+		_close_fullscreen_display("tunnel_insert")
+	is_seated = false
+	seated_id = ""
+	_tunnel_rail_latched = false
+	_tunnel_inserting = true
+	_tunnel_insert_side = side
+	_tunnel_travel_dir = -1 if side == "orion" else 1
+	var hp := camera.global_position
+	_insert_stage = 0
+	_insert_wp1 = Vector3(0.0, maxf(hp.y, 6.62), 0.0) if side == "orion" else Vector3(0.0, clampf(hp.y, 3.55, 3.72), 0.0)
+	_insert_wp2 = Vector3(0.0, 6.02, 0.0) if side == "orion" else Vector3(0.0, 4.48, 0.0)
+	_insert_min_radial = Vector2(hp.x, hp.z).length()
+	_insert_max_hatch_radial = 0.0
+	velocity = Vector3.ZERO
+	frictionless_drift = false
+	_ambient_stall_timer = 0.0
+	_ambient_drift_suppressed = true
+	var cur_fwd := -camera.global_basis.z
+	if Vector2(cur_fwd.x, cur_fwd.z).length_squared() > 0.0001:
+		var cur_yaw := atan2(-cur_fwd.x, -cur_fwd.z)
+		var d_yaw := wrapf(0.0 - cur_yaw, -PI, PI)
+		var pivot := camera.global_position
+		var off := origin.global_position - pivot
+		origin.rotate_y(d_yaw)
+		origin.global_position = pivot + off.rotated(Vector3.UP, d_yaw)
+	if _desktop_mode:
+		_look_yaw = 0.0
+		_look_pitch = deg_to_rad(-28.0 if side == "orion" else 28.0)
+		camera.rotation.x = _look_pitch
+	print("[TUNNEL] INSERT side=%s from=(%.2f,%.2f,%.2f)" % [side, hp.x, hp.y, hp.z])
+
+
 func _update_fullscreen_transform() -> void:
 	if _fs_overlay:
 		_fs_overlay.update_transform()
@@ -377,6 +427,8 @@ func reset_to_spawn(reason: String = "manual") -> void:
 	is_seated = false
 	seated_id = ""
 	_seat_glide_t = 1.0
+	_tunnel_inserting = false
+	_tunnel_rail_latched = false
 	_mouse_lmb = false
 	_mouse_rmb = false
 	_touch_lmb = false
@@ -1313,29 +1365,54 @@ func _step_locomotion(delta: float, inp: Dictionary) -> void:
 			else:
 				_close_fullscreen_display("tap_outside")
 			consumed = true
+		elif _tunnel_rail_latched:
+			_tunnel_rail_latched = false
+			consumed = true
 		elif bool(d_hit.get("hit", false)):
 			var rail_blocking := bool(r_hit.get("hit", false)) and float(r_hit.get("dist", 999.0)) < float(d_hit.get("dist", 999.0))
 			if not rail_blocking:
 				var d_node: Node = d_hit["display"]
-				d_node.handle_tap(d_hit["uv"], false)
 				_open_fullscreen_display(d_node, via)
+				d_node.handle_tap(d_hit["uv"], false)
 				consumed = true
-		elif _capsule_ref != null and _capsule_ref.has_method("raycast_control"):
+		if not consumed and tunnel_bounds_enabled and not _in_tunnel_zone(camera.global_position.y) and not _tunnel_inserting and registry != null:
+			var t_hit := registry.raycast_rail(c_orig, c_dir, 5.8, 0.22)
+			if bool(t_hit.get("hit", false)) and str(t_hit.get("id", "")) == "tunnel_center_rail":
+				var side := "orion" if camera.global_position.y >= 6.40 else "hls"
+				var h_open := tunnel_orion_hatch_open if side == "orion" else tunnel_hls_hatch_open
+				if not h_open:
+					show_tunnel_hint("OPEN THE HATCH FIRST — PANEL IN THE TUNNEL, CONTROLS AT THE HATCH.", 5.0)
+					print("[TUNNEL] INSERT_BLOCKED side=%s reason=hatch_closed" % side)
+				else:
+					_start_tunnel_insert(side)
+				consumed = true
+		if not consumed and _capsule_ref != null and _capsule_ref.has_method("raycast_control"):
 			# Rail grab wins over capsule control press when both overlap on the same click ray
 			if not bool(r_hit.get("hit", false)):
 				var cid := str(_capsule_ref.call("raycast_control", c_orig, c_dir, 4.0))
 				if not cid.is_empty():
+					if not is_seated and cid in ["page_left", "page_center", "page_right", "feed_select"]:
+						var u_name := "orion_center"
+						if cid == "page_left": u_name = "orion_left"
+						elif cid == "page_right": u_name = "orion_right"
+						var vb := velocity.length()
+						velocity = Vector3.ZERO
+						frictionless_drift = false
+						_ambient_stall_timer = 0.0
+						_ambient_drift_suppressed = true
+						print("[DISPLAY] GRAB_STOP display=%s vel_before=%.2f" % [u_name, vb])
 					_capsule_ref.call("press_control", cid)
 					_held_capsule_ctrl = cid
 					consumed = true
 		if not consumed and not seat_targets.is_empty():
 			var s_hit := _raycast_seats(c_orig, c_dir, 4.5)
 			if bool(s_hit.get("hit", false)):
-				var sid := str(s_hit["id"])
-				if is_seated and seated_id == sid:
-					_release_seat("toggle")
-				else:
-					_occupy_seat(s_hit)
+				if not bool(s_hit.get("occupied", false)):
+					var sid := str(s_hit["id"])
+					if is_seated and seated_id == sid:
+						_release_seat("toggle")
+					else:
+						_occupy_seat(s_hit)
 				consumed = true
 		if consumed:
 			if tk == "lmb":
@@ -1347,7 +1424,9 @@ func _step_locomotion(delta: float, inp: Dictionary) -> void:
 			elif tk == "pad_a":
 				_display_consumed_pad_a = true
 
-	var eff_left_grip: bool = bool(inp["left_grip"]) and not (_display_consumed_lmb and left_mode == "mouse_ray") and not (_display_consumed_l_trig and left_mode == "xr_trigger")
+	if _tunnel_rail_latched and brake:
+		_tunnel_rail_latched = false
+	var eff_left_grip: bool = _tunnel_rail_latched or (bool(inp["left_grip"]) and not (_display_consumed_lmb and left_mode == "mouse_ray") and not (_display_consumed_l_trig and left_mode == "xr_trigger"))
 	var eff_right_grip: bool = bool(inp["right_grip"]) and not (_display_consumed_r_trig and right_mode == "xr_trigger")
 	if _display_consumed_pad_a:
 		brake = false
@@ -1496,14 +1575,56 @@ func _step_locomotion(delta: float, inp: Dictionary) -> void:
 	var is_grabbing: bool = _hands["left"]["grabbing"] or _hands["right"]["grabbing"]
 	var is_holding_display: bool = _fs_overlay != null and _fs_overlay.is_open()
 	var on_tunnel_rail := is_on_tunnel_rail()
-	var is_anchored: bool = is_grabbing or is_seated or is_holding_display
-	if is_anchored:
+	var is_anchored: bool = is_grabbing or is_seated or is_holding_display or _tunnel_inserting
+	if _tunnel_inserting:
+		var hp_i := camera.global_position
+		var tgt_i := _insert_wp1 if _insert_stage == 0 else _insert_wp2
+		var step_max := 0.42 * delta
+		var to_tgt := tgt_i - hp_i
+		if to_tgt.length() <= step_max + 0.005:
+			origin.position += to_tgt
+			if _insert_stage == 0:
+				_insert_stage = 1
+			else:
+				_tunnel_inserting = false
+				_tunnel_rail_latched = true
+				_hands["left"]["grabbing"] = true
+				_hands["left"]["grab_id"] = "tunnel_center_rail"
+				_hands["left"]["grab_kind"] = "rail"
+				_hands["left"]["grab_label"] = "Tunnel Pull Rail"
+				_hands["left"]["vel_samples"].clear()
+				active_rail_label = "TUNNEL PULL RAIL"
+				var h_arr := camera.global_position
+				var r_arr := Vector2(h_arr.x, h_arr.z).length()
+				_insert_min_radial = minf(_insert_min_radial, r_arr)
+				print("[TUNNEL] INSERT_ARRIVED side=%s y=%.2f min_radial=%.3f max_hatch_radial=%.3f" % [
+					_tunnel_insert_side, h_arr.y, _insert_min_radial, _insert_max_hatch_radial
+				])
+				print("[TUNNEL] RAIL_GRAB hand=left y=%.2f" % h_arr.y)
+				rail_grabbed.emit("tunnel_center_rail", "rail")
+		else:
+			origin.position += to_tgt.normalized() * step_max
+		var h_cur := camera.global_position
+		var r_cur := Vector2(h_cur.x, h_cur.z).length()
+		_insert_min_radial = minf(_insert_min_radial, r_cur)
+		var hatch_y_chk := 6.40 if _tunnel_insert_side == "orion" else 4.20
+		if absf(h_cur.y - hatch_y_chk) <= 0.30:
+			_insert_max_hatch_radial = maxf(_insert_max_hatch_radial, r_cur)
+		velocity = Vector3.ZERO
+		frictionless_drift = false
+		_ambient_stall_timer = 0.0
+	elif is_anchored:
 		if on_tunnel_rail:
 			# Continuous pull rail: no lateral movement; forward/back thrust slides along tunnel Y at 0.35 m/s
 			var fwd_y := (-camera.global_basis.z).y
 			var slide_axis := 0.0
 			if absf(stick.y) > STICK_DEADZONE:
-				slide_axis += stick.y * (1.0 if fwd_y >= -0.15 else -1.0)
+				if fwd_y > 0.22:
+					slide_axis += stick.y
+				elif fwd_y < -0.22:
+					slide_axis -= stick.y
+				else:
+					slide_axis += stick.y * float(_tunnel_travel_dir)
 			if absf(vert) > STICK_DEADZONE:
 				slide_axis += vert
 			if absf(slide_axis) > 0.01:
@@ -1515,6 +1636,9 @@ func _step_locomotion(delta: float, inp: Dictionary) -> void:
 				var max_y := 6.18 if not tunnel_orion_hatch_open else 6.48
 				var next_y := clampf(camera.global_position.y + float(s_dir) * 0.35 * delta, min_y, max_y)
 				origin.position.y += (next_y - camera.global_position.y)
+				if _tunnel_rail_latched:
+					if (s_dir < 0 and tunnel_hls_hatch_open and next_y <= 4.08) or (s_dir > 0 and tunnel_orion_hatch_open and next_y >= 6.45):
+						_tunnel_rail_latched = false
 			else:
 				_last_tunnel_slide_dir = 0
 		elif is_grabbing:
@@ -1653,7 +1777,7 @@ func _step_locomotion(delta: float, inp: Dictionary) -> void:
 	_was_in_tunnel = in_tunnel_after
 
 	# 5. Soft collision / true geometric mirror bounce (no clipping, no random angles)
-	if not is_seated:
+	if not is_seated and not _tunnel_inserting:
 		_enforce_cabin_bounds(is_anchored)
 
 
@@ -1724,6 +1848,8 @@ func _release_seat(reason: String) -> void:
 	is_seated = false
 	seated_id = ""
 	_seat_glide_t = 1.0
+	_tunnel_inserting = false
+	_tunnel_rail_latched = false
 	velocity = _seat_forward * 0.25
 	frictionless_drift = true
 	_ambient_stall_timer = 0.0
