@@ -59,6 +59,9 @@ var _lmb_down := false
 var _ptr_pos := Vector2.ZERO
 var _has_ptr := false
 var _menu_yaw_override: float = 0.0
+var _float_guide_light: Node3D = null
+var objectives := ObjectiveSystem.new()
+var _prev_hatch_xr := false
 
 # Opt-in verification overrides from user://verify_input.json (disabled when absent)
 var _verify_cfg: Dictionary = {}
@@ -235,6 +238,7 @@ func _enter_mode(mode: String, is_full_run: bool, from_beat5: bool = false) -> v
 		print("[GAME] START parked=%s" % mode)
 
 	if mode == "cabin":
+		objectives.start_thread(0)
 		menu_origin.visible = false
 		_enter_cabin(from_beat5)
 		return
@@ -309,6 +313,7 @@ func _enter_mode(mode: String, is_full_run: bool, from_beat5: bool = false) -> v
 	elif mode == "descent":
 		var ds := DescentScene.new()
 		add_child(ds)
+		ds.set_objective_system(objectives)
 		ds.build(_verify_cfg)
 		ds.menu_requested.connect(func(): _enter_mode("mission_select", false))
 		ds.airlock_ready.connect(func():
@@ -318,8 +323,11 @@ func _enter_mode(mode: String, is_full_run: bool, from_beat5: bool = false) -> v
 		active_scene = ds
 		ds.sync_camera_origin(menu_origin, menu_cam)
 	elif mode == "surface":
+		if objectives.current_idx == 0 and not objectives.thread_complete:
+			objectives.start_thread(1)
 		var sf := SurfaceScene.new()
 		add_child(sf)
+		sf.set_objective_system(objectives)
 		sf.set_xr_controllers(menu_left, menu_right)
 		sf.build(_verify_cfg)
 		sf.menu_requested.connect(func(): _enter_mode("mission_select", false))
@@ -397,8 +405,13 @@ func _enter_cabin(from_beat5: bool) -> void:
 		comms_ui = ShipComputerUI.new()
 		cabin_root.add_child(comms_ui)
 		comms_ui.build(computer, ship_state)
+		comms_ui.set_objective_line(objectives.get_hud_line(true))
 		comms_ui.menu_requested.connect(func(): _enter_mode("mission_select", false))
-		comms_ui.descent_requested.connect(func(): _enter_mode("descent", full_run))
+		comms_ui.descent_requested.connect(func(): _begin_descent("computer"))
+
+	_float_guide_light = ObjectiveSystem.build_guide_light()
+	_float_guide_light.position = Vector3(0.0, 0.02, 1.10)
+	cabin_root.add_child(_float_guide_light)
 
 	var all_monitors: Array = []
 	for d in displays:
@@ -448,7 +461,7 @@ func _enter_cabin(from_beat5: bool) -> void:
 	])
 
 	for d in displays:
-		d.set_controls_hint(SPAWN_CONTROLS_HINT)
+		d.set_controls_hint(objectives.get_hud_line(true))
 	_refresh_displays(true)
 
 	if orion_tunnel:
@@ -493,7 +506,7 @@ func _on_rail_grabbed(_id: String, _kind: String) -> void:
 	if not _controls_hint_cleared:
 		_controls_hint_cleared = true
 		for d in displays:
-			d.set_controls_hint("")
+			d.set_controls_hint(objectives.get_hud_line(true))
 		print("[W1] Controls hint cleared permanently after first grab")
 	if computer:
 		computer.trigger_event("on_first_grab")
@@ -520,6 +533,14 @@ func _refresh_displays(all_now: bool = false) -> void:
 			displays[i].update_state(tel, stat)
 
 
+func _begin_descent(via: String) -> void:
+	if active_mode != "cabin":
+		return
+	print("[UX] DESCENT_VIA %s" % via)
+	objectives.notify_event("descent_started")
+	_enter_mode("descent", full_run)
+
+
 func _input(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
@@ -536,6 +557,8 @@ func _input(event: InputEvent) -> void:
 			menu_overlay.close("esc")
 		elif kc == KEY_M and active_mode != "mission_select":
 			_enter_mode("mission_select", false)
+		elif active_mode == "cabin" and kc == KEY_F and rig and rig.camera.global_position.distance_to(Vector3(0.0, 0.35, 1.10)) <= 2.4:
+			_begin_descent("hatch")
 		elif active_mode == "mission_select":
 			if kc == KEY_0: _enter_mode("cabin", true)
 			elif kc == KEY_1: _enter_mode("mission_control", false)

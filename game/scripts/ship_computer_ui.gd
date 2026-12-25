@@ -19,6 +19,8 @@ var _last_mode := ""
 var _last_reply := "Hold V / Y for PTT, press T for text, or tap a quick query below."
 var _ptt_down := false
 var _prev_ray_down := false
+var _tab := "map"
+var _objective_line := "OBJECTIVE — Descend to the surface"
 
 
 func build(comp: ShipComputer, state: ShipState) -> void:
@@ -39,6 +41,12 @@ func build(comp: ShipComputer, state: ShipState) -> void:
 		_last_reply = "[%s %dms] %s" % [mode, ms, r]
 		_refresh()
 	)
+	print("[UX] MAP_OPEN loc=float_cabin")
+	_refresh()
+
+
+func set_objective_line(line: String) -> void:
+	_objective_line = line
 	_refresh()
 
 
@@ -47,6 +55,22 @@ func _refresh() -> void:
 		return
 	var mode_txt := ship_state.computer_mode if ship_state else "LOCAL"
 	_last_mode = mode_txt
+	if _tab == "map":
+		panel.set_content({
+			"dialect": "spacex",
+			"title": "HLS SHIP MAP  ·  VERTICAL STACK",
+			"subtitle": "AFTER LANDING: AIRLOCK IS FORWARD OF THE CABIN BAY — FOLLOW THE LIT FRAME.",
+			"badge": "FLOAT CABIN",
+			"buttons": [
+				{"id": "descent", "label": "DESCEND  (G)", "rect": Rect2(22, 84, 448, 62), "accent": true},
+				{"id": "tab_telemetry", "label": "TELEMETRY / COMMS", "rect": Rect2(486, 84, 452, 62)},
+				{"id": "menu", "label": "MISSION SELECT  (M)", "rect": Rect2(22, 160, 448, 48)},
+			],
+			"caption": "FLOAT CABIN [YOU ARE HERE · ★ OBJECTIVE]  →  DECK 1 · CABIN  →  DECK 2 · AIRLOCK  →  ELEVATOR  →  SURFACE",
+			"status_line": _objective_line,
+			"credit": "TAP DESCEND (G) OR INTERACT WITH FLOOR HATCH",
+		})
+		return
 	panel.set_content({
 		"dialect": "spacex",
 		"title": "SHIP COMPUTER COMMS  ·  §A6B",
@@ -56,12 +80,13 @@ func _refresh() -> void:
 			{"id": "ptt", "label": "HOLD TO TALK  (V / Y)", "rect": Rect2(22, 82, 294, 52), "accent": _ptt_down},
 			{"id": "q_tel", "label": "ASK: LIVE TELEMETRY", "rect": Rect2(332, 82, 300, 52)},
 			{"id": "q_spec", "label": "ASK: HLS SPECS", "rect": Rect2(648, 82, 290, 52)},
-			{"id": "q_refuse", "label": "ASK: OUT-OF-CORPUS", "rect": Rect2(22, 150, 300, 50)},
-			{"id": "descent", "label": "BEGIN DESCENT  (G)", "rect": Rect2(338, 150, 300, 50), "accent": true},
-			{"id": "menu", "label": "MISSION SELECT  (M)", "rect": Rect2(654, 150, 284, 50)},
+			{"id": "q_refuse", "label": "ASK: OUT-OF-CORPUS", "rect": Rect2(22, 150, 294, 50)},
+			{"id": "tab_map", "label": "← MAP HOME", "rect": Rect2(332, 150, 200, 50), "accent": true},
+			{"id": "descent", "label": "DESCEND (G)", "rect": Rect2(548, 150, 186, 50)},
+			{"id": "menu", "label": "MENU (M)", "rect": Rect2(750, 150, 188, 50)},
 		],
 		"caption": _last_reply,
-		"status_line": "HOLD V / Y PTT · T TEXT INPUT · G BEGIN DESCENT · M MISSION SELECT",
+		"status_line": _objective_line,
 		"credit": "NO WEB ACCESS · LOCAL LOG ONLY",
 	})
 
@@ -73,6 +98,13 @@ func _on_button(btn_id: String) -> void:
 		computer.ask_question(Q_SPECS, "comms_panel")
 	elif btn_id == "q_refuse":
 		computer.ask_question(Q_REFUSAL, "comms_panel")
+	elif btn_id == "tab_telemetry":
+		_tab = "telemetry"
+		_refresh()
+	elif btn_id == "tab_map":
+		_tab = "map"
+		print("[UX] MAP_OPEN loc=float_cabin")
+		_refresh()
 	elif btn_id == "descent":
 		descent_requested.emit()
 	elif btn_id == "menu":

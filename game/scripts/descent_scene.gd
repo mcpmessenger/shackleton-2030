@@ -68,6 +68,11 @@ var camera_look_at := Vector3(0.0, PROFILE_START_ALT_M + CABIN_EYE_HEIGHT_M, -10
 var extra_monitors: Array = []
 var panel: BeatPanel  # Left HUD panel (also exposed as BeatPanel for main.gd interaction)
 var _panel_right: BeatPanel
+var _objectives: ObjectiveSystem = null
+
+
+func set_objective_system(obj: ObjectiveSystem) -> void:
+	_objectives = obj
 
 # Scene nodes
 var _terrain_mesh: MeshInstance3D
@@ -1344,7 +1349,7 @@ func _refresh_hud(_force: bool) -> void:
 			{"label": "LOX", "pct": lox_pct, "text": "%.1f%%" % lox_pct, "color_tag": "warn" if is_crash else "accent"},
 			{"label": "CH4", "pct": ch4_pct, "text": "%.1f%%" % ch4_pct, "color_tag": "warn" if is_crash else "accent"},
 		],
-		"status_line": "TILT %.1f° / 8.0°  ·  RANGE %.0f M / 120 M" % [_tilt_deg(), dist],
+		"status_line": _objectives.get_hud_line(true) if _objectives else ("TILT %.1f° / 8.0°  ·  RANGE %.0f M / 120 M" % [_tilt_deg(), dist]),
 		"credit": "NASA LOLA · NASA GIBS (RECENT)",
 		"caption": "STATE: %s" % ("CRASH · " + crash_reason.to_upper() if is_crash else eng_str),
 		"buttons": [],

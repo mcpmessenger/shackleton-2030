@@ -417,7 +417,7 @@ func _build_deck_and_ceiling() -> void:
 	_add_box(dc, Vector3(0.05, 0.016, 1.10), Vector3(-0.56, 0.014, 1.10), _mat_light_strip)
 	_add_box(dc, Vector3(0.05, 0.016, 1.10), Vector3(0.56, 0.014, 1.10), _mat_light_strip)
 	var hatch_lbl := Label3D.new()
-	hatch_lbl.text = "AIRLOCK — ACCESS AFTER LANDING"
+	hatch_lbl.text = "HATCH — BEGIN DESCENT"
 	hatch_lbl.pixel_size = 0.0022
 	hatch_lbl.font_size = 34
 	hatch_lbl.modulate = Color(0.68, 0.94, 1.0)

@@ -105,6 +105,9 @@ var _cabin_deck_panel: BeatPanel
 var _cabin_deck_computer_panel: BeatPanel
 var _player_deck := 1
 var _shaft_cooldown := 0.0
+var _objectives: ObjectiveSystem = null
+var _guide_light: Node3D = null
+var _deck1_tab := "map"
 var _inner_door_node: MeshInstance3D
 var _outer_door_node: MeshInstance3D
 var _airlock_cycle_mat: StandardMaterial3D
@@ -217,6 +220,10 @@ func set_xr_controllers(left_ctrl: XRController3D, right_ctrl: XRController3D) -
 	_xr_right = right_ctrl
 
 
+func set_objective_system(obj: ObjectiveSystem) -> void:
+	_objectives = obj
+
+
 func build(verify_cfg: Dictionary = {}) -> void:
 	name = "SurfaceScene"
 	_verify_cfg = verify_cfg
@@ -252,6 +259,13 @@ func build(verify_cfg: Dictionary = {}) -> void:
 	if _companion:
 		_companion.position = Vector3(0.68, DECK1_Y, 0.45)
 	_update_head_rig()
+	if _objectives == null:
+		_objectives = ObjectiveSystem.new()
+		_objectives.start_thread(1)
+	_guide_light = ObjectiveSystem.build_guide_light()
+	add_child(_guide_light)
+	_update_guide_light()
+	print("[UX] MAP_OPEN loc=cabin_deck")
 	_say("cabin_deck_wake", "Unit OPT-SHK-01 awake on Deck 1 — Cabin Deck. Follow the lit floor hatch down to the airlock deck.")
 	_refresh_hud(true)
 
@@ -616,6 +630,8 @@ func drop_survey_marker() -> void:
 
 	_survey_markers.append({"pos": marker_pos, "conc": conc})
 	print("[PROSPECT] MARKER conc=%.1f pos=(%.1f,%.1f) count=%d" % [conc, marker_pos.x, marker_pos.z, _survey_markers.size()])
+	if conc >= 60.0 and _objectives and _objectives.notify_event("prospect_marker_rich"):
+		_update_guide_light()
 	_say("marker_drop", "Survey marker #%d planted (%.1f%% ice concentration)." % [_survey_markers.size(), conc])
 	_update_rover_console()
 	_refresh_hud(true)
@@ -658,6 +674,9 @@ func _tick_prospecting(dt: float) -> void:
 			_scan_log_timer = 0.0
 			_last_scan_pos = cur_p
 			print("[PROSPECT] SCAN conc=%.1f trend=%s pos=(%.1f,%.1f)" % [_scan_conc, _scan_trend, cur_p.x, cur_p.z])
+			if in_shadow and _objectives and _objectives.notify_event("prospect_scan_shadow"):
+				_update_guide_light()
+				_refresh_hud(true)
 		if in_shadow and _scan_conc >= 60.0 and not _tutorial_rich_found:
 			_tutorial_rich_found = true
 			_say("prospect_rich", "Rich concentration detected. Drop a survey marker and seal the ice sample.")
@@ -1480,6 +1499,8 @@ func _step_off_elevator() -> void:
 	if not _surface_started:
 		_surface_started = true
 		print("[EVA] SURFACE_START pos=(%.1f,%.1f,%.1f)" % [player_pos.x, player_pos.y, player_pos.z])
+	if _objectives and _objectives.notify_event("elevator_bottom_exit"):
+		_update_guide_light()
 	_say("surface_start", "Treads on Shackleton rim. Inspect the hull stops, or board the LTV rover.")
 	_refresh_hud(true)
 
@@ -1814,6 +1835,8 @@ func _process(delta: float) -> void:
 	_tick_suit_and_shadow(dt)
 	_tick_prospecting(dt)
 	_tick_orion_overhead(dt)
+	if _guide_light and _guide_light.visible:
+		_guide_light.scale.y = 1.0 + 0.08 * sin(_total_t * 4.0)
 	_update_head_rig()
 
 	if (mode == Mode.WALKING or mode == Mode.DRIVING) and _input_log_timer >= INPUT_LOG_SEC:
@@ -1842,6 +1865,8 @@ func _tick_airlock(dt: float) -> void:
 				_inner_door_open = true
 				_say("airlock_in_open", "Cabin pressure nominal. Inner hatch open.")
 			print("[AIRLOCK] CYCLE_DONE dir=%s dur=%.2fs" % [_airlock_cycle_dir, _airlock_cycle_timer])
+			if _airlock_cycle_dir == "out" and _objectives and _objectives.notify_event("airlock_cycle_out_done"):
+				_update_guide_light()
 			_refresh_hud(true)
 
 	# Animate sliding doors smoothly
@@ -1977,6 +2002,8 @@ func _tick_walking(dt: float) -> void:
 					_player_deck = 2
 					_shaft_cooldown = 0.85
 					print("[DECK] TRANSIT from=cabin to=airlock pos=(%.2f,%.2f,%.2f)" % [player_pos.x, player_pos.y, player_pos.z])
+					if _objectives and _objectives.notify_event("deck_transit_airlock"):
+						_update_guide_light()
 					_say("deck2_arrive", "Deck 2 — Airlock Deck. Follow the lit frame forward to the airlock.")
 					_refresh_hud(true)
 			else:
@@ -2063,6 +2090,9 @@ func _tick_walking(dt: float) -> void:
 		player_pos.y = ground_y
 		if _was_on_platform:
 			print("[EVA] ELEVATOR_EXIT end=bottom pos=(%.2f,%.2f,%.2f)" % [player_pos.x, player_pos.y, player_pos.z])
+			if _objectives and _objectives.notify_event("elevator_bottom_exit"):
+				_update_guide_light()
+				_refresh_hud(true)
 		if not _surface_started:
 			_surface_started = true
 			print("[EVA] SURFACE_START pos=(%.1f,%.1f,%.1f)" % [player_pos.x, player_pos.y, player_pos.z])
@@ -2234,6 +2264,26 @@ func _update_head_rig() -> void:
 		_terrain_mat.set_shader_parameter("lamp_dir", -b.z)
 
 
+func _update_guide_light() -> void:
+	if not _guide_light or not _objectives:
+		return
+	var anc := _objectives.get_current_anchor()
+	if anc == "deck1_floor_hatch":
+		_guide_light.visible = true
+		_guide_light.position = Vector3(0.0, DECK1_Y + 0.02, 1.50)
+	elif anc == "airlock_inner_door":
+		_guide_light.visible = true
+		_guide_light.position = Vector3(0.0, ELEVATOR_TOP_Y + 0.02, AIRLOCK_INNER_Z)
+	elif anc == "elevator_platform":
+		_guide_light.visible = true
+		_guide_light.position = Vector3(0.0, elev_y + 0.02, ELEVATOR_Z)
+	elif anc == "shadow_entry_point":
+		_guide_light.visible = true
+		_guide_light.position = Vector3(SHADOW_ENTER_X, sample_terrain_y(SHADOW_ENTER_X, 14.0) + 0.05, 14.0)
+	else:
+		_guide_light.visible = false
+
+
 func sync_camera_origin(menu_origin: XROrigin3D, menu_cam: XRCamera3D) -> void:
 	if not _head_rig or not menu_origin or not menu_cam:
 		return
@@ -2282,6 +2332,7 @@ func _refresh_hud(_force: bool) -> void:
 			{"label": "ICE SCAN (%s)" % _scan_trend if scanner_active else "DUST", "pct": _scan_conc if scanner_active else dust_pct, "text": ("%.1f%%" % _scan_conc) if scanner_active else ("%.0f%%" % dust_pct), "color_tag": "accent"},
 		]
 
+		var obj_line := _objectives.get_hud_line(_on_airlock_deck) if _objectives else "OBJECTIVE — Prospect the shadow"
 		panel.set_content({
 			"dialect": "spacex",
 			"title": "OPT-SHK-01 · %s" % mode_lbl,
@@ -2289,7 +2340,7 @@ func _refresh_hud(_force: bool) -> void:
 			"badge": ("SCAN %.0f%%" % _scan_conc) if scanner_active else ("SHADOW" if in_shadow else ("LOW COOLANT" if o2_pct < 25.0 else "NOMINAL")),
 			"metrics": metrics_arr,
 			"bars": bars_arr,
-			"status_line": "WASD MOVE/DRIVE · F INTERACT · X/C SCAN · Y/B MARKER · L LAMP · R RESET",
+			"status_line": obj_line,
 			"credit": "MOON: NASA LOLA · EARTH: NASA GIBS (RECENT)",
 			"caption": _current_caption,
 			"buttons": btns,
@@ -2314,14 +2365,21 @@ func _refresh_hud(_force: bool) -> void:
 		})
 
 	if _cabin_deck_computer_panel:
+		var here_d1 := " [YOU ARE HERE]" if (_on_airlock_deck and _player_deck == 1) else ""
+		var here_d2 := " [YOU ARE HERE]" if (_on_airlock_deck and _player_deck == 2) else ""
+		var here_sf := " [YOU ARE HERE]" if (not _on_airlock_deck) else ""
+		var obj_anc := _objectives.get_current_anchor() if _objectives else ""
+		var star_d1 := " ★" if obj_anc == "deck1_floor_hatch" else ""
+		var star_d2 := " ★" if (obj_anc == "airlock_inner_door" or obj_anc == "elevator_platform") else ""
+		var star_sf := " ★" if (obj_anc == "shadow_entry_point" or obj_anc == "live_scanner_prompt") else ""
 		_cabin_deck_computer_panel.set_content({
 			"dialect": "spacex",
-			"title": "DECK 1 — CABIN  ·  SHIP COMPUTER",
-			"subtitle": "UNIT OPT-SHK-01 · SHACKLETON RIM",
-			"badge": "ELEVATOR: %s" % elev_state_str,
-			"status_line": "AIRLOCK DECK ↓ (LIT FLOOR HATCH FORWARD)",
-			"credit": "DECK 2 AIRLOCK DIRECTLY BELOW",
-			"caption": "Walk into the lit floor hatch to descend the shaft to Deck 2.",
+			"title": "SHIP COMPUTER  ·  HLS DECK MAP",
+			"subtitle": "DECK 1 · CABIN%s%s  |  DECK 2 · AIRLOCK%s%s  |  ELEVATOR: %s  |  SURFACE%s%s" % [here_d1, star_d1, here_d2, star_d2, elev_state_str, here_sf, star_sf],
+			"badge": "MAP HOME",
+			"status_line": _objectives.get_hud_line(_on_airlock_deck) if _objectives else "AIRLOCK DECK ↓",
+			"credit": "TELEMETRY AVAILABLE ON SUIT HUD",
+			"caption": "STACK: DECK 1 CABIN → SHAFT → DECK 2 AIRLOCK → ELEVATOR (%s) → SURFACE" % elev_state_str,
 			"buttons": [],
 		})
 
