@@ -1,0 +1,59 @@
+--------- beginning of main
+12-24 20:43:53.293  7154  7154 E godot   : WARNING: Property not found: 'xr/openxr/extensions/hand_tracking'.
+12-24 20:43:53.293  7154  7154 E godot   :    at: get_setting_with_override (core/config/project_settings.cpp:439)
+12-24 20:43:54.024  7154  7212 I godot   : Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+12-24 20:43:54.679  7154  7212 I godot   : OpenXR: Created instance for OpenXR 1.1.63
+12-24 20:43:54.679  7154  7212 I godot   : OpenXR: Running on OpenXR runtime:  Pico XRRuntime()   30148.0.65537
+12-24 20:43:54.941  7154  7212 I godot   : OpenGL API OpenGL ES 3.2.0 V@0772.0 (ANGLE 2.1.24130 git hash: 3254f9e8f440) - Compatibility - Using Device: Google Inc. (Qualcomm) - ANGLE Adreno (TM) 740 (Qualcomm, Vulkan 1.3.0 (AMD Radeon(TM) Graphics (0x00001638)), Qualcomm-2.0.279)
+12-24 20:43:54.987  7154  7212 I godot   : 
+12-24 20:43:58.812  7154  7212 I godot   : [W2] Loaded verify config start_mode=descent offline=true probes=0
+12-24 20:43:58.841  7154  7212 I godot   : [W1] OpenXR initialised; viewport.use_xr = true (stereo)
+12-24 20:43:58.841  7154  7212 I godot   : [W2] ENTER_MODE mode=descent full_run=false
+12-24 20:43:58.988  7154  7212 I godot   : [DESCENT] Loaded 1:1 Site04 DEM 97x97 tile=16000m LZ_elev=1714.5m (range -2853..1777m)
+12-24 20:43:59.249  7154  7212 I godot   : [DATELOCK] date=2030-06-24T12:00Z sun_az=49.9 sun_el=0.60 earth_az=160.1 earth_el=5.25 earth_visible=true
+12-24 20:43:59.250  7154  7212 I godot   : [DESCENT] CALLOUT key=profile_start text="Raptors at descent thrust. Shackleton rim ahead. Orion departing overhead."
+12-24 20:43:59.251  7154  7212 I godot   : [DESCENT] PROFILE_START alt=1000
+12-24 20:43:59.268  7154  7212 I godot   : [W1] OpenXR session begun
+12-24 20:44:00.849  7154  7212 I godot   : [W2] beat=descent t=1.1 fps=23.5 eng_fps=2 ft=42.5ms draws=104 prims=28938 xr=stereo
+12-24 20:44:01.843  7154  7212 I godot   : [W2] beat=descent t=2.1 fps=52.9 eng_fps=33 ft=18.9ms draws=104 prims=28938 xr=stereo
+12-24 20:44:02.852  7154  7212 I godot   : [W2] beat=descent t=3.1 fps=57.5 eng_fps=60 ft=17.4ms draws=29 prims=27744 xr=stereo
+12-24 20:44:03.870  7154  7212 I godot   : [W2] beat=descent t=4.1 fps=60.2 eng_fps=56 ft=16.6ms draws=29 prims=27744 xr=stereo
+12-24 20:44:04.892  7154  7212 I godot   : [W2] beat=descent t=5.1 fps=57.4 eng_fps=61 ft=17.4ms draws=29 prims=27744 xr=stereo
+12-24 20:44:05.892  7154  7212 I godot   : [W2] beat=descent t=6.1 fps=56.9 eng_fps=56 ft=17.6ms draws=29 prims=27744 xr=stereo
+12-24 20:44:06.893  7154  7212 I godot   : [W2] beat=descent t=7.1 fps=59.9 eng_fps=59 ft=16.7ms draws=29 prims=27744 xr=stereo
+12-24 20:44:07.908  7154  7212 I godot   : [W2] beat=descent t=8.1 fps=59.8 eng_fps=60 ft=16.7ms draws=29 prims=27744 xr=stereo
+12-24 20:44:08.906  7154  7212 I godot   : [W2] beat=descent t=9.2 fps=59.1 eng_fps=59 ft=16.9ms draws=21 prims=26688 xr=stereo
+12-24 20:44:09.945  7154  7212 I godot   : [W2] beat=descent t=10.2 fps=59.4 eng_fps=59 ft=16.8ms draws=96 prims=27882 xr=stereo
+12-24 20:44:10.945  7154  7212 I godot   : [W2] beat=descent t=11.2 fps=59.9 eng_fps=60 ft=16.7ms draws=21 prims=26688 xr=stereo
+12-24 20:44:11.944  7154  7212 I godot   : [W2] beat=descent t=12.2 fps=58.9 eng_fps=60 ft=17.0ms draws=22 prims=27264 xr=stereo
+12-24 20:44:12.962  7154  7212 I godot   : [W2] beat=descent t=13.2 fps=59.2 eng_fps=58 ft=16.9ms draws=22 prims=27264 xr=stereo
+12-24 20:44:13.961  7154  7212 I godot   : [W2] beat=descent t=14.2 fps=59.8 eng_fps=60 ft=16.7ms draws=22 prims=27264 xr=stereo
+12-24 20:44:14.127  7154  7212 I godot   : [DESCENT] CALLOUT key=raptor_cut text="Raptor cutoff."
+12-24 20:44:14.645  7154  7212 I godot   : [DESCENT] HANDOVER alt=97.2
+12-24 20:44:14.645  7154  7212 I godot   : [DESCENT] CALLOUT key=handover text="Ring has the ship."
+12-24 20:44:14.976  7154  7212 I godot   : [W2] beat=descent t=15.2 fps=58.1 eng_fps=60 ft=17.2ms draws=24 prims=27288 xr=stereo
+12-24 20:44:15.128  7154  7212 I godot   : [DESCENT] PROBE tag=cut_ring_for_crash t=15.00 phase=2 alt=94.5 vs=-5.90 tilt=0.00 dist=0.0
+12-24 20:44:15.993  7154  7212 I godot   : [W2] beat=descent t=16.2 fps=59.0 eng_fps=57 ft=16.9ms draws=24 prims=27288 xr=stereo
+12-24 20:44:16.993  7154  7212 I godot   : [W2] beat=descent t=17.3 fps=59.0 eng_fps=59 ft=16.9ms draws=24 prims=27288 xr=stereo
+12-24 20:44:18.010  7154  7212 I godot   : [W2] beat=descent t=18.3 fps=59.0 eng_fps=61 ft=16.9ms draws=24 prims=27288 xr=stereo
+12-24 20:44:19.026  7154  7212 I godot   : [W2] beat=descent t=19.3 fps=59.0 eng_fps=59 ft=16.9ms draws=24 prims=27288 xr=stereo
+12-24 20:44:19.694  7154  7212 I godot   : [DESCENT] CALLOUT key=alt_50 text="Fifty meters. Rate nominal."
+12-24 20:44:20.026  7154  7212 I godot   : [W2] beat=descent t=20.3 fps=59.0 eng_fps=59 ft=16.9ms draws=24 prims=27288 xr=stereo
+12-24 20:44:21.009  7154  7212 I godot   : [W2] beat=descent t=21.3 fps=58.9 eng_fps=60 ft=17.0ms draws=24 prims=27288 xr=stereo
+12-24 20:44:21.060  7154  7212 I godot   : [DESCENT] DUST alt=29.8
+12-24 20:44:21.722  7154  7212 I godot   : [DESCENT] CALLOUT key=alt_20 text="Twenty meters. Regolith sheet."
+12-24 20:44:22.026  7154  7212 I godot   : [W2] beat=descent t=22.3 fps=48.5 eng_fps=57 ft=20.6ms draws=26 prims=29736 xr=stereo
+12-24 20:44:22.320  7154  7212 I godot   : [DESCENT] CALLOUT key=alt_10 text="Ten meters."
+12-24 20:44:22.593  7154  7212 I godot   : [DESCENT] CALLOUT key=alt_5 text="Five meters. Stand by for contact."
+12-24 20:44:22.861  7154  7212 I godot   : [DESCENT] CRASH reason=vspeed vspeed=18.45 tilt=0.00 dist=0.0
+12-24 20:44:23.041  7154  7212 I godot   : [W2] beat=descent t=23.3 fps=57.1 eng_fps=51 ft=17.5ms draws=24 prims=27660 xr=stereo
+12-24 20:44:24.043  7154  7212 I godot   : [W2] beat=descent t=24.3 fps=59.5 eng_fps=57 ft=16.8ms draws=24 prims=27660 xr=stereo
+12-24 20:44:25.062  7154  7212 I godot   : [W2] beat=descent t=25.4 fps=60.0 eng_fps=60 ft=16.7ms draws=24 prims=27660 xr=stereo
+12-24 20:44:26.067  7154  7212 I godot   : [W2] beat=descent t=26.4 fps=55.8 eng_fps=59 ft=17.9ms draws=24 prims=27660 xr=stereo
+12-24 20:44:27.072  7154  7212 I godot   : [W2] beat=descent t=27.4 fps=59.7 eng_fps=56 ft=16.7ms draws=99 prims=28876 xr=stereo
+12-24 20:44:28.127  7154  7212 I godot   : [W2] beat=descent t=28.4 fps=60.4 eng_fps=60 ft=16.6ms draws=24 prims=27660 xr=stereo
+12-24 20:44:28.179  7154  7212 I godot   : [DESCENT] CALLOUT key=reset_handover text="Ring has the ship. Reset to 100 meters."
+12-24 20:44:28.179  7154  7212 I godot   : [DESCENT] RESET_HANDOVER alt=100.0
+12-24 20:44:28.179  7154  7212 I godot   : [DESCENT] PROBE tag=after_reset_trigger t=28.00 phase=2 alt=100.0 vs=-5.00 tilt=0.00 dist=0.0
+12-24 20:44:29.161  7154  7212 I godot   : [W2] beat=descent t=29.4 fps=58.0 eng_fps=57 ft=17.2ms draws=24 prims=27288 xr=stereo
+12-24 20:44:30.174  7154  7212 I godot   : [W2] beat=descent t=30.4 fps=58.4 eng_fps=59 ft=17.1ms draws=24 prims=27288 xr=stereo

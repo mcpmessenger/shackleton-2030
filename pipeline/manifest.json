@@ -1,8 +1,8 @@
 {
   "schema_version": "1.0",
   "project": "Shackleton 2030",
-  "wave": 1,
-  "generated_at": "2026-12-23T19:21:49Z",
+  "wave": "3A",
+  "generated_at": "2026-12-25T02:45:26Z",
   "style_ref": "anchors/nasa-hls-on-surface.jpg (reference-only; see ANCHORS.md)",
   "assets": [
     {
@@ -2006,6 +2006,96 @@
           "result": "passed",
           "evidence": "Verified on emulator-5554 (0.3.2): crew_v3 Beat 4 55.43 FPS & Cabin 55.80 FPS, Orion seats, Orion MDUs, MC 3 screens, two-way tunnel bar INSERT (min_radial=0.000), 0 errors.",
           "ts": "2026-12-25T01:12:00Z"
+        }
+      ]
+    },
+    {
+      "id": "AST-0069",
+      "type": "script",
+      "name": "descent_scene_wave3a",
+      "work_order": "WO-W3A-DESCENT",
+      "generator": "project-gdscript",
+      "prompt_or_source": "Wave 3A Powered Descent & Landing scene (1:1 Site04 LOLA DEM, locked 2030-06-24T12:00Z ephemeris, Raptor->methox ring handover, flat ballistic dust sheet, honest crash & reset-to-100m)",
+      "model_version": "0.4.0",
+      "params_hash": "",
+      "output_sha256": "acf08bb6a894f7f0b1023fd0786ddf7afc1ec77af48fa8dfe58d1b76d1991e56",
+      "style_ref": "SURFACE-ACT.md \u00a71 / ANCHORS.md",
+      "file": "game/scripts/descent_scene.gd",
+      "format": "gdscript",
+      "status": "integrated",
+      "used_in": [
+        "game/main.tscn"
+      ],
+      "source_kind": "procedural-gdscript",
+      "license": "project-internal",
+      "cost_usd": 0.0,
+      "seconds": 0.0,
+      "gate_records": [
+        {
+          "gate": "W3A-DESCENT-0.4.0",
+          "result": "passed",
+          "evidence": "Verified on emulator-5554 (0.4.0, versionCode=21): DATELOCK logged, 1000m->97.3m handover->30m dust->1.10 m/s contact, 58.83 FPS avg (n=47, min=51.0), crash reason=vspeed (18.45 m/s) + reset to 100.0 m, 0 errors.",
+          "ts": "2026-12-25T02:45:26Z"
+        }
+      ]
+    },
+    {
+      "id": "AST-0070",
+      "type": "script",
+      "name": "descent_audio_procedural",
+      "work_order": "WO-W3A-DESCENT",
+      "generator": "project-gdscript",
+      "prompt_or_source": "Procedural Wave 3A descent audio bank (Raptor roar, 0.5 s cutoff quiet, methox ring crackle, cooling-hull creaks, impact thud, ops chime)",
+      "model_version": "0.4.0",
+      "params_hash": "",
+      "output_sha256": "cd2102ef09baca18676ed0ddcd9297507b018969a8dd73f7488dd5627885301b",
+      "style_ref": "SURFACE-ACT.md \u00a71 / FACTS.md",
+      "file": "game/scripts/descent_audio.gd",
+      "format": "gdscript",
+      "status": "integrated",
+      "used_in": [
+        "game/scripts/descent_scene.gd"
+      ],
+      "source_kind": "procedural-gdscript",
+      "license": "project-internal",
+      "cost_usd": 0.0,
+      "seconds": 0.0,
+      "gate_records": [
+        {
+          "gate": "W3A-DESCENT-0.4.0",
+          "result": "passed",
+          "evidence": "Wired into DescentScene for 0.4.0; verified zero runtime errors on emulator-5554.",
+          "ts": "2026-12-25T02:45:26Z"
+        }
+      ]
+    },
+    {
+      "id": "AST-0071",
+      "type": "tool",
+      "name": "compute_date_lock_ephemeris",
+      "work_order": "WO-W3A-DESCENT",
+      "generator": "project-python",
+      "prompt_or_source": "Analytical Meeus Ch. 25/47/53 ephemeris solver locking 2030-06-24T12:00Z against Site04 baked LOLA DEM horizon",
+      "model_version": "0.4.0",
+      "params_hash": "",
+      "output_sha256": "f1c3bd78eee932b9b5333be84478ef11cc5b3d08d7efb84ccb876eefe8712364",
+      "style_ref": "PRD Mission Date Lock",
+      "file": "game/tools/compute_date_lock.py",
+      "format": "python",
+      "status": "integrated",
+      "used_in": [
+        "game/scripts/descent_scene.gd"
+      ],
+      "source_kind": "procedural-python",
+      "license": "project-internal",
+      "cost_usd": 0.0,
+      "seconds": 0.0,
+      "gate_records": [
+        {
+          "gate": "W3A-DESCENT-0.4.0",
+          "result": "passed",
+          "evidence": "Locked 2030-06-24T12:00Z: sun_el=0.60 deg, earth_el=5.25 deg, earth_horizon=-5.79 deg (+11.04 deg clearance), earth_illum=67%.",
+          "ts": "2026-12-25T02:45:26Z"
         }
       ]
     }
