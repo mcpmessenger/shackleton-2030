@@ -2,7 +2,7 @@
   "schema_version": "1.0",
   "project": "Shackleton 2030",
   "wave": "3A",
-  "generated_at": "2026-12-25T02:45:26Z",
+  "generated_at": "2026-12-25T03:32:39Z",
   "style_ref": "anchors/nasa-hls-on-surface.jpg (reference-only; see ANCHORS.md)",
   "assets": [
     {
@@ -2016,9 +2016,9 @@
       "work_order": "WO-W3A-DESCENT",
       "generator": "project-gdscript",
       "prompt_or_source": "Wave 3A Powered Descent & Landing scene (1:1 Site04 LOLA DEM, locked 2030-06-24T12:00Z ephemeris, Raptor->methox ring handover, flat ballistic dust sheet, honest crash & reset-to-100m)",
-      "model_version": "0.4.0",
+      "model_version": "0.4.1",
       "params_hash": "",
-      "output_sha256": "acf08bb6a894f7f0b1023fd0786ddf7afc1ec77af48fa8dfe58d1b76d1991e56",
+      "output_sha256": "bce36b752c8b277cf1ab1dd3bc9ff1492ac7ca872ed5c37f50e2c2303c9ae917",
       "style_ref": "SURFACE-ACT.md \u00a71 / ANCHORS.md",
       "file": "game/scripts/descent_scene.gd",
       "format": "gdscript",
@@ -2036,6 +2036,12 @@
           "result": "passed",
           "evidence": "Verified on emulator-5554 (0.4.0, versionCode=21): DATELOCK logged, 1000m->97.3m handover->30m dust->1.10 m/s contact, 58.83 FPS avg (n=47, min=51.0), crash reason=vspeed (18.45 m/s) + reset to 100.0 m, 0 errors.",
           "ts": "2026-12-25T02:45:26Z"
+        },
+        {
+          "gate": "W3A-AUTOLAND-0.4.1",
+          "result": "passed",
+          "evidence": "Verified on emulator-5554 (0.4.1, versionCode=22): full autoland ride PROFILE_START(1000m)->HANDOVER(97.2m)->50/20/10/5m->DUST(30.0m)->CONTACT(vspeed=1.10,tilt=0.00,dist=0.0), 59.10 FPS mean (n=47, min=50.5), 0 errors.",
+          "ts": "2026-12-25T03:32:39Z"
         }
       ]
     },

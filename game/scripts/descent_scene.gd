@@ -58,6 +58,8 @@ const LZ_RADIUS_M := 120.0              # m landing zone radius
 const LEG_COMPRESS_M := 0.45            # m gear compression on touchdown
 const THROTTLE_RATE := 0.52             # units/sec on Q/E or LT/RT
 const LOOK_SENS := 0.0028               # rad/px mouse look
+const AUTOLAND_ENABLED := true          # 0.4.1: ship flies itself from 1,000 m -> contact; player rides
+const MANUAL_FLIGHT_ENABLED := false    # dormant manual controls (retired from shipped flow)
 
 enum Phase { RAIL, HANDOVER_QUIET, MANUAL, LANDED, CRASHED }
 
@@ -138,7 +140,7 @@ var _script_override_active := false
 var _script_throttle := -1.0
 var _script_move := Vector2.ZERO
 var _script_stabilize := false
-var _autopilot_hover := false
+var _autopilot_hover := AUTOLAND_ENABLED
 var _verify_cfg: Dictionary = {}
 var _rng := RandomNumberGenerator.new()
 
@@ -883,7 +885,9 @@ func _box(sz: Vector3, pos: Vector3, mat: Material) -> MeshInstance3D:
 
 
 func _on_hud_button(btn_id: String) -> void:
-	if btn_id == "reset_handover":
+	if btn_id == "reset_ride":
+		_reset_to_rail_start()
+	elif btn_id == "reset_handover":
 		reset_to_handover()
 	elif btn_id == "menu":
 		menu_requested.emit()
@@ -942,8 +946,11 @@ func _input(event: InputEvent) -> void:
 		look_pitch = clampf(look_pitch - d.y * LOOK_SENS, -0.85, 0.65)
 	elif event is InputEventKey and (event as InputEventKey).pressed and not (event as InputEventKey).echo:
 		var kc := (event as InputEventKey).keycode
-		if kc == KEY_R and phase != Phase.RAIL:
-			reset_to_handover()
+		if kc == KEY_R:
+			if AUTOLAND_ENABLED:
+				_reset_to_rail_start()
+			elif phase != Phase.RAIL:
+				reset_to_handover()
 
 
 func _process_script_events() -> void:
@@ -995,8 +1002,11 @@ func _process(delta: float) -> void:
 			look_yaw = clampf(look_yaw - rx * 1.4 * dt, -1.35, 1.35)
 		if absf(ry) > 0.16:
 			look_pitch = clampf(look_pitch - ry * 1.1 * dt, -0.85, 0.65)
-		if Input.is_joy_button_pressed(joy, JOY_BUTTON_START) and phase != Phase.RAIL:
-			reset_to_handover()
+		if Input.is_joy_button_pressed(joy, JOY_BUTTON_START):
+			if AUTOLAND_ENABLED:
+				_reset_to_rail_start()
+			elif phase != Phase.RAIL:
+				reset_to_handover()
 
 	match phase:
 		Phase.RAIL:
@@ -1088,26 +1098,27 @@ func _tick_manual(dt: float) -> void:
 	var throt_delta := 0.0
 	var stabilize := false
 
-	# Desktop controls (consistent with ZeroGRig!)
-	if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT): move_in.x -= 1.0
-	if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT): move_in.x += 1.0
-	if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP): move_in.y -= 1.0
-	if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN): move_in.y += 1.0
-	if Input.is_key_pressed(KEY_E) or Input.is_key_pressed(KEY_SHIFT): throt_delta += 1.0
-	if Input.is_key_pressed(KEY_Q) or Input.is_key_pressed(KEY_CTRL): throt_delta -= 1.0
-	if Input.is_key_pressed(KEY_SPACE): stabilize = true
+	# Desktop & gamepad manual flight controls (dormant in 0.4.1 autoland ride)
+	if MANUAL_FLIGHT_ENABLED:
+		if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT): move_in.x -= 1.0
+		if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT): move_in.x += 1.0
+		if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP): move_in.y -= 1.0
+		if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN): move_in.y += 1.0
+		if Input.is_key_pressed(KEY_E) or Input.is_key_pressed(KEY_SHIFT): throt_delta += 1.0
+		if Input.is_key_pressed(KEY_Q) or Input.is_key_pressed(KEY_CTRL): throt_delta -= 1.0
+		if Input.is_key_pressed(KEY_SPACE): stabilize = true
 
-	# Xbox gamepad (left stick = translate, LT/RT = throttle down/up, A = stabilize)
-	for joy in Input.get_connected_joypads():
-		var lx := Input.get_joy_axis(joy, JOY_AXIS_LEFT_X)
-		var ly := Input.get_joy_axis(joy, JOY_AXIS_LEFT_Y)
-		if Vector2(lx, ly).length() > 0.15:
-			move_in += Vector2(lx, ly)
-		var rt := Input.get_joy_axis(joy, JOY_AXIS_TRIGGER_RIGHT)
-		var lt := Input.get_joy_axis(joy, JOY_AXIS_TRIGGER_LEFT)
-		if rt > 0.08: throt_delta += rt
-		if lt > 0.08: throt_delta -= lt
-		if Input.is_joy_button_pressed(joy, JOY_BUTTON_A): stabilize = true
+		# Xbox gamepad (left stick = translate, LT/RT = throttle down/up, A = stabilize)
+		for joy in Input.get_connected_joypads():
+			var lx := Input.get_joy_axis(joy, JOY_AXIS_LEFT_X)
+			var ly := Input.get_joy_axis(joy, JOY_AXIS_LEFT_Y)
+			if Vector2(lx, ly).length() > 0.15:
+				move_in += Vector2(lx, ly)
+			var rt := Input.get_joy_axis(joy, JOY_AXIS_TRIGGER_RIGHT)
+			var lt := Input.get_joy_axis(joy, JOY_AXIS_TRIGGER_LEFT)
+			if rt > 0.08: throt_delta += rt
+			if lt > 0.08: throt_delta -= lt
+			if Input.is_joy_button_pressed(joy, JOY_BUTTON_A): stabilize = true
 
 	# Verification script overrides
 	if _script_override_active:
@@ -1349,12 +1360,12 @@ func _refresh_hud(_force: bool) -> void:
 	elif is_landed:
 		btns = [
 			{"id": "airlock", "label": "AIRLOCK READY · WAVE 3B FRONT DOOR", "rect": Rect2(26, 162, 728, 72), "accent": true},
-			{"id": "reset_handover", "label": "RE-FLY FROM 100 M", "rect": Rect2(26, 248, 356, 56)},
+			{"id": "reset_ride", "label": "R · RESTART DESCENT (1,000 M)", "rect": Rect2(26, 248, 356, 56)},
 			{"id": "menu", "label": "M · MISSION SELECT", "rect": Rect2(398, 248, 356, 56)},
 		]
 	else:
 		btns = [
-			{"id": "reset_handover", "label": "R · RESET 100 M", "rect": Rect2(26, 242, 356, 56)},
+			{"id": "reset_ride", "label": "R · RESTART 1,000 M", "rect": Rect2(26, 242, 356, 56)},
 			{"id": "menu", "label": "M · MENU", "rect": Rect2(398, 242, 356, 56)},
 		]
 
@@ -1362,13 +1373,13 @@ func _refresh_hud(_force: bool) -> void:
 		"dialect": "spacex",
 		"title": "GUIDANCE" if not is_crash else "ABORT · IMPACT",
 		"subtitle": "EARTH +%.2f° (UPSIDE-DOWN) · SUN +%.2f°" % [LOCK_EARTH_EL_DEG, LOCK_SUN_EL_DEG],
-		"badge": "RING ARMED" if phase == Phase.MANUAL else badge,
+		"badge": "RING AUTOLAND" if phase == Phase.MANUAL else badge,
 		"metrics": [
-			{"label": "PHASE", "value": ["RAIL", "QUIET", "MANUAL", "DOWN", "CRASH"][phase]},
+			{"label": "PHASE", "value": ["RAIL", "QUIET", "AUTOLAND", "DOWN", "CRASH"][phase]},
 			{"label": "LZ RANGE", "value": "%.0f M" % dist},
 			{"label": "TILT", "value": "%.1f°" % _tilt_deg()},
 		],
-		"status_line": "WASD TRANSLATE · Q/E THROTTLE · SPACE STABILIZE · RMB LOOK · R RESET",
+		"status_line": "RMB DRAG / RIGHT STICK FREE LOOK · R RESTART 1,000 M · M MENU",
 		"credit": "NO BELLYFLOP · HOT-GAS METHOX RING",
 		"caption": _current_caption,
 		"buttons": btns,
