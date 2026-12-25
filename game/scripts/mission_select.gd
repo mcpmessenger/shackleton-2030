@@ -77,22 +77,22 @@ func _refresh_panel() -> void:
 	if not panel:
 		return
 	var btns := [
-		{"id": "full", "label": "0  ·  FLY THE MISSION  (BEAT 4 → 5 → CABIN)", "sub": "Orion launch ride, docking, TLI coast & transfer to HLS cabin", "rect": Rect2(26, 84, 908, 72), "accent": true},
-		{"id": "mission_control", "label": "1  ·  MISSION CONTROL", "sub": "Tracking board, launch coverage feeds & flight director telemetry", "rect": Rect2(26, 174, 446, 88), "accent": true},
-		{"id": "cabin", "label": "6  ·  HLS CABIN  (UNIT WAKE)", "sub": "OPT-SHK-01 boot sequence, zero-g float & Ship Computer §A6B", "rect": Rect2(488, 174, 446, 88)},
-		{"id": "beat4", "label": "4  ·  BEAT 4 — ORION RIDE  (PLAYER LAUNCH)", "sub": "SLS launch → SRB sep → HLS reveal in window → docking", "rect": Rect2(26, 280, 446, 88)},
-		{"id": "beat5", "label": "5  ·  BEAT 5 — TLI, COAST & TRANSFER", "sub": "Docked burn, Earth shrinks / Moon grows, tunnel → HLS cabin", "rect": Rect2(488, 280, 446, 88)},
+		{"id": "new_game", "label": "0  ·  NEW GAME  ·  HLS SHACKLETON  (CABIN → DESCENT → SURFACE)", "sub": "Start in the HLS cabin on the active Shackleton Rim spine", "rect": Rect2(26, 84, 908, 72), "accent": true},
+		{"id": "mission_control", "label": "1  ·  MISSION CONTROL  (PROLOGUE / PARKED)", "sub": "Tracking board, launch coverage feeds & flight director telemetry", "rect": Rect2(26, 174, 446, 88)},
+		{"id": "cabin", "label": "6  ·  HLS CABIN  (DIRECT)", "sub": "OPT-SHK-01 boot sequence, zero-g float & Ship Computer §A6B", "rect": Rect2(488, 174, 446, 88), "accent": true},
+		{"id": "beat4", "label": "4  ·  ORION RIDE  (PROLOGUE / PARKED)", "sub": "SLS launch → SRB sep → HLS reveal in window → docking", "rect": Rect2(26, 280, 446, 88)},
+		{"id": "beat5", "label": "5  ·  TLI, COAST & TRANSFER  (PROLOGUE / PARKED)", "sub": "Docked burn, Earth shrinks / Moon grows, tunnel → HLS cabin", "rect": Rect2(488, 280, 446, 88)},
 		{"id": "descent", "label": "7  ·  POWERED DESCENT  (1,000 M → SHACKLETON RIM)", "sub": "Raptor profile → 100 m methox ring handover → dust sheet → landing", "rect": Rect2(26, 386, 446, 80), "accent": true},
-		{"id": "surface", "label": "8  ·  SURFACE / EVA  (AIRLOCK → ROVER)", "sub": "35 m elevator, EVA-1 near field, shadow run, LTV rover traverse", "rect": Rect2(488, 386, 446, 80), "accent": true},
+		{"id": "surface", "label": "8  ·  SURFACE / EVA  (AIRLOCK → ROVER)", "sub": "Walkable airlock cycle, 35 m elevator, EVA-1 & LTV rover", "rect": Rect2(488, 386, 446, 80), "accent": true},
 	]
 	panel.set_content({
 		"dialect": "spacex",
 		"title": "SHACKLETON 2030  ·  MISSION SELECT",
-		"subtitle": "ORION + HLS CABIN + MISSION CONTROL + DESCENT + SURFACE",
+		"subtitle": "ACTIVE SPINE: HLS CABIN → DESCENT → SURFACE",
 		"badge": _computer_status,
 		"status_line": "SELECT WITH RAY + TRIGGER / LMB / GAMEPAD A  ·  OR KEYS 0, 1, 4–8",
 		"credit": "EARTH: NASA GIBS (RECENT)  ·  MOON: NASA LOLA",
-		"caption": "Watch launch coverage in Mission Control, fly the mission from Beat 4, or enter the HLS cabin.",
+		"caption": "NEW GAME starts in the HLS cabin. Prologue entries (1, 4, 5) remain available.",
 		"buttons": btns,
 	})
 
@@ -103,7 +103,7 @@ func _process(delta: float) -> void:
 
 
 func _on_button(btn_id: String) -> void:
-	if btn_id == "full":
-		beat_selected.emit("beat4", true)
+	if btn_id == "new_game" or btn_id == "full":
+		beat_selected.emit("cabin", true)
 	else:
 		beat_selected.emit(btn_id, false)

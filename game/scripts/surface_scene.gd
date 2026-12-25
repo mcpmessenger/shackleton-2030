@@ -36,7 +36,12 @@ const ROVER_TRIS := 23502
 const ELEVATOR_TOP_Y := 35.0
 const ELEVATOR_BOTTOM_Y := 0.35
 const ELEVATOR_Z := 5.4
-const AIRLOCK_DECK_POS := Vector3(0.0, ELEVATOR_TOP_Y, 3.85)
+const AIRLOCK_INNER_Z := 2.65
+const AIRLOCK_OUTER_Z := 4.52
+const AIRLOCK_CYCLE_DUR := 2.0
+const CABIN_BAY_POS := Vector3(0.0, ELEVATOR_TOP_Y, 1.75)
+const AIRLOCK_DECK_POS := Vector3(0.0, ELEVATOR_TOP_Y, 3.65)
+const BOT_CALL_POS := Vector3(-1.35, 0.0, 7.40)
 const ELEVATOR_SPEED := 0.70            # m/s stately 35 m ride (~49.5 s)
 const WALK_SPEED := 1.20                # m/s suited EVA pace
 const ROVER_MAX_SPEED := 3.00           # m/s jogging-pace cap per SURFACE-ACT
@@ -83,6 +88,12 @@ var _hull_dust_band: MeshInstance3D
 var _hull_dust_mat: StandardMaterial3D
 var _elevator_group: Node3D
 var _elev_panel: BeatPanel
+var _inner_door_node: MeshInstance3D
+var _outer_door_node: MeshInstance3D
+var _airlock_cycle_mat: StandardMaterial3D
+var _top_call_btn_mat: StandardMaterial3D
+var _bot_call_btn_mat: StandardMaterial3D
+var _bot_call_world := Vector3.ZERO
 var _rover: LTVRover
 var _companion: Node3D
 var _fit_driver_dummy: Node3D
@@ -133,6 +144,13 @@ var _bound_warned := false
 var _surface_started := false
 var _on_airlock_deck := true
 var _was_on_platform := false
+var _in_cabin_bay := true
+var _inner_door_open := true
+var _outer_door_open := false
+var _airlock_cycling := false
+var _airlock_cycle_timer := 0.0
+var _airlock_cycle_dir := ""
+var _elev_call_target := ""
 var _orion_radio_fired := false
 var _rover_boarded_once := false
 var _rover_drive_logged := false
@@ -189,7 +207,7 @@ func build(verify_cfg: Dictionary = {}) -> void:
 		_script_events = ss
 
 	respawn_at_airlock("spawn", false)
-	_say("airlock_exit", "Airlock cycled. Unit OPT-SHK-01 stationed at Shackleton Rim (permanent posting). Walk onto the elevator platform.")
+	_say("airlock_ready", "Unit OPT-SHK-01 at HLS cabin bay. Walk into the airlock and press A / F to equalize.")
 	_refresh_hud(true)
 
 
@@ -541,10 +559,10 @@ func _build_landed_ships() -> void:
 
 
 func _build_elevator() -> void:
-	# Enclosed HLS Airlock Deck & Hatch at y = 35.0 m (z = 2.85..4.50 m) opening onto elevator at z = 5.4 m
+	# Walkable HLS Cabin Bay (z=0.85..2.65) -> Inner Hatch (z=2.65) -> Airlock Room (z=2.70..4.52) -> Outer Door (z=4.52) -> Deck/Elevator (z=5.4)
 	var airlock_deck := Node3D.new()
 	airlock_deck.name = "HlsAirlockDeck"
-	airlock_deck.position = Vector3(0.0, ELEVATOR_TOP_Y, 3.65)
+	airlock_deck.position = Vector3(0.0, ELEVATOR_TOP_Y, 0.0)
 	add_child(airlock_deck)
 
 	var m_deck := StandardMaterial3D.new()
@@ -555,20 +573,109 @@ func _build_elevator() -> void:
 	m_wall.albedo_color = Color(0.82, 0.85, 0.89); m_wall.roughness = 0.50
 	var m_hatch := StandardMaterial3D.new()
 	m_hatch.albedo_color = Color(0.16, 0.20, 0.26); m_hatch.metallic = 0.5; m_hatch.roughness = 0.38
+	var m_freight := StandardMaterial3D.new()
+	m_freight.albedo_color = Color(0.76, 0.56, 0.14); m_freight.metallic = 0.45; m_freight.roughness = 0.42
 
+	_airlock_cycle_mat = StandardMaterial3D.new()
+	_airlock_cycle_mat.albedo_color = Color(0.12, 0.55, 0.78)
+	_airlock_cycle_mat.emission_enabled = true
+	_airlock_cycle_mat.emission = Color(0.18, 0.72, 0.96)
+	_airlock_cycle_mat.emission_energy_multiplier = 1.6
+
+	_top_call_btn_mat = StandardMaterial3D.new()
+	_top_call_btn_mat.albedo_color = Color(0.16, 0.22, 0.28)
+	_top_call_btn_mat.emission_enabled = true
+	_top_call_btn_mat.emission = Color(0.10, 0.25, 0.35)
+	_top_call_btn_mat.emission_energy_multiplier = 0.8
+
+	_bot_call_btn_mat = StandardMaterial3D.new()
+	_bot_call_btn_mat.albedo_color = Color(0.16, 0.22, 0.28)
+	_bot_call_btn_mat.emission_enabled = true
+	_bot_call_btn_mat.emission = Color(0.10, 0.25, 0.35)
+	_bot_call_btn_mat.emission_energy_multiplier = 0.8
+
+	# Continuous walkable deck floor (Cabin Bay + Airlock Room + Outer Apron: z=0.85..4.90)
 	for spec in [
-		{"sz": Vector3(2.8, 0.14, 1.8), "pos": Vector3(0.0, -0.07, 0.0), "mat": m_deck},    # Airlock floor
-		{"sz": Vector3(2.8, 2.5, 0.16), "pos": Vector3(0.0, 1.25, -0.85), "mat": m_wall},   # Aft bulkhead
-		{"sz": Vector3(1.2, 2.0, 0.12), "pos": Vector3(0.0, 1.05, -0.74), "mat": m_hatch},  # Airlock hatch door
-		{"sz": Vector3(0.14, 2.5, 1.8), "pos": Vector3(-1.33, 1.25, 0.0), "mat": m_wall},   # Port wall
-		{"sz": Vector3(0.14, 2.5, 1.8), "pos": Vector3(1.33, 1.25, 0.0), "mat": m_wall},    # Stbd wall
-		{"sz": Vector3(2.8, 0.14, 1.8), "pos": Vector3(0.0, 2.48, 0.0), "mat": m_wall},     # Overhead brow
+		{"sz": Vector3(2.8, 0.14, 4.05), "pos": Vector3(0.0, -0.07, 2.875), "mat": m_deck},
+		{"sz": Vector3(2.8, 2.5, 0.16), "pos": Vector3(0.0, 1.25, 0.85), "mat": m_wall},    # Cabin bay aft bulkhead
+		{"sz": Vector3(0.14, 2.5, 3.80), "pos": Vector3(-1.33, 1.25, 2.75), "mat": m_wall}, # Port wall (bay + airlock)
+		{"sz": Vector3(0.14, 2.5, 3.80), "pos": Vector3(1.33, 1.25, 2.75), "mat": m_wall},  # Stbd wall (bay + airlock)
+		{"sz": Vector3(2.8, 0.14, 3.80), "pos": Vector3(0.0, 2.48, 2.75), "mat": m_wall},   # Overhead brow
+		# Inner bulkhead frame at z=2.65 (leaves central 1.26 m doorway open)
+		{"sz": Vector3(0.76, 2.5, 0.14), "pos": Vector3(-1.01, 1.25, AIRLOCK_INNER_Z), "mat": m_wall},
+		{"sz": Vector3(0.76, 2.5, 0.14), "pos": Vector3(1.01, 1.25, AIRLOCK_INNER_Z), "mat": m_wall},
+		{"sz": Vector3(1.26, 0.45, 0.14), "pos": Vector3(0.0, 2.275, AIRLOCK_INNER_Z), "mat": m_wall},
+		# Outer bulkhead frame at z=4.52 (leaves central 1.26 m doorway open)
+		{"sz": Vector3(0.76, 2.5, 0.14), "pos": Vector3(-1.01, 1.25, AIRLOCK_OUTER_Z), "mat": m_wall},
+		{"sz": Vector3(0.76, 2.5, 0.14), "pos": Vector3(1.01, 1.25, AIRLOCK_OUTER_Z), "mat": m_wall},
+		{"sz": Vector3(1.26, 0.45, 0.14), "pos": Vector3(0.0, 2.275, AIRLOCK_OUTER_Z), "mat": m_wall},
+		# Airlock cycle status beacon on port interior wall
+		{"sz": Vector3(0.08, 0.24, 0.36), "pos": Vector3(-1.22, 1.55, 3.60), "mat": _airlock_cycle_mat},
+		# Top call button housing & glowing cap on outer port stanchion (z=4.70)
+		{"sz": Vector3(0.14, 0.28, 0.16), "pos": Vector3(-1.18, 1.12, 4.70), "mat": m_hatch},
+		{"sz": Vector3(0.10, 0.12, 0.12), "pos": Vector3(-1.10, 1.14, 4.70), "mat": _top_call_btn_mat},
 	]:
 		var mi := MeshInstance3D.new()
 		var bm := BoxMesh.new(); bm.size = spec["sz"]
 		mi.mesh = bm; mi.material_override = spec["mat"]; mi.position = spec["pos"]
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		airlock_deck.add_child(mi)
+
+	# Animated sliding Inner Cabin Hatch (starts open) & Outer Deck Door (starts closed)
+	_inner_door_node = MeshInstance3D.new()
+	_inner_door_node.name = "AirlockInnerDoor"
+	var idm := BoxMesh.new(); idm.size = Vector3(1.24, 2.02, 0.10)
+	_inner_door_node.mesh = idm; _inner_door_node.material_override = m_hatch
+	_inner_door_node.position = Vector3(1.12 if _inner_door_open else 0.0, 1.02, AIRLOCK_INNER_Z)
+	_inner_door_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	airlock_deck.add_child(_inner_door_node)
+
+	_outer_door_node = MeshInstance3D.new()
+	_outer_door_node.name = "AirlockOuterDoor"
+	var odm := BoxMesh.new(); odm.size = Vector3(1.24, 2.02, 0.10)
+	_outer_door_node.mesh = odm; _outer_door_node.material_override = m_hatch
+	_outer_door_node.position = Vector3(1.12 if _outer_door_open else 0.0, 1.02, AIRLOCK_OUTER_Z)
+	_outer_door_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	airlock_deck.add_child(_outer_door_node)
+
+	# Freight Path Structure Only: Unloading Hopper on starboard airlock deck (clear of walk lane)
+	var hopper := Node3D.new()
+	hopper.name = "FreightHopper"
+	hopper.position = Vector3(1.06, 0.0, 4.18)
+	airlock_deck.add_child(hopper)
+	var hopper_cone := MeshInstance3D.new()
+	var hcm := CylinderMesh.new()
+	hcm.top_radius = 0.34; hcm.bottom_radius = 0.14; hcm.height = 0.62
+	hcm.radial_segments = 8; hcm.rings = 1
+	hopper_cone.mesh = hcm; hopper_cone.material_override = m_freight
+	hopper_cone.position = Vector3(0.0, 0.72, 0.0)
+	hopper_cone.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	hopper.add_child(hopper_cone)
+	for lx in [-0.18, 0.18]:
+		for lz in [-0.18, 0.18]:
+			var leg := MeshInstance3D.new()
+			var lm := BoxMesh.new(); lm.size = Vector3(0.05, 0.44, 0.05)
+			leg.mesh = lm; leg.material_override = m_deck
+			leg.position = Vector3(lx, 0.22, lz)
+			leg.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			hopper.add_child(leg)
+
+	# Bottom Surface Call Pedestal (at z=7.40, x=-1.35)
+	_bot_call_world = Vector3(BOT_CALL_POS.x, sample_terrain_y(BOT_CALL_POS.x, BOT_CALL_POS.z), BOT_CALL_POS.z)
+	var bot_ped := Node3D.new()
+	bot_ped.name = "ElevatorBottomCallPedestal"
+	bot_ped.position = _bot_call_world
+	add_child(bot_ped)
+	for bspec in [
+		{"sz": Vector3(0.14, 1.15, 0.14), "pos": Vector3(0.0, 0.575, 0.0), "mat": m_deck},
+		{"sz": Vector3(0.24, 0.18, 0.22), "pos": Vector3(0.0, 1.18, 0.0), "mat": m_hatch},
+		{"sz": Vector3(0.12, 0.08, 0.12), "pos": Vector3(0.0, 1.28, 0.02), "mat": _bot_call_btn_mat},
+	]:
+		var bmi := MeshInstance3D.new()
+		var bbm := BoxMesh.new(); bbm.size = bspec["sz"]
+		bmi.mesh = bbm; bmi.material_override = bspec["mat"]; bmi.position = bspec["pos"]
+		bmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		bot_ped.add_child(bmi)
 
 	_elevator_group = Node3D.new()
 	_elevator_group.name = "HlsElevatorPlatform"
@@ -582,6 +689,22 @@ func _build_elevator() -> void:
 	floor_m.position = Vector3(0.0, -0.06, 0.0)
 	floor_m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_elevator_group.add_child(floor_m)
+
+	# Freight Path Structure Only: Regolith Load Slot frame on starboard side of elevator platform
+	var load_slot := Node3D.new()
+	load_slot.name = "FreightLoadSlot"
+	load_slot.position = Vector3(0.68, 0.02, 0.0)
+	_elevator_group.add_child(load_slot)
+	for fspec in [
+		{"sz": Vector3(0.64, 0.03, 0.05), "pos": Vector3(0.0, 0.0, -0.34)},
+		{"sz": Vector3(0.64, 0.03, 0.05), "pos": Vector3(0.0, 0.0, 0.34)},
+		{"sz": Vector3(0.05, 0.03, 0.72), "pos": Vector3(0.32, 0.0, 0.0)},
+	]:
+		var fmi := MeshInstance3D.new()
+		var fbm := BoxMesh.new(); fbm.size = fspec["sz"]
+		fmi.mesh = fbm; fmi.material_override = m_freight; fmi.position = fspec["pos"]
+		fmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		load_slot.add_child(fmi)
 
 	# Side handrails along X = +/-1.12 m, leaving BOTH -Z (airlock) and +Z (surface) wide open (1.4 m central gap)!
 	for px in [-1.12, 1.12]:
@@ -858,7 +981,7 @@ func _is_on_platform_footprint(pos: Vector3) -> bool:
 
 
 func _is_on_airlock_deck_footprint(pos: Vector3) -> bool:
-	return absf(pos.x) <= 1.28 and pos.z >= 2.85 and pos.z <= 4.52
+	return absf(pos.x) <= 1.28 and pos.z >= 0.85 and pos.z <= 4.90
 
 
 func respawn_at_airlock(reason: String = "manual", announce: bool = true) -> void:
@@ -869,12 +992,19 @@ func respawn_at_airlock(reason: String = "manual", announce: bool = true) -> voi
 	mode = Mode.WALKING
 	elev_y = ELEVATOR_TOP_Y
 	elev_dir = 0
+	_elev_call_target = ""
 	if _elevator_group:
 		_elevator_group.position = Vector3(0.0, ELEVATOR_TOP_Y, ELEVATOR_Z)
 	_on_airlock_deck = true
+	_in_cabin_bay = true
 	_was_on_platform = false
-	player_pos = AIRLOCK_DECK_POS
-	look_yaw = PI  # Facing +Z out of airlock onto the open elevator platform
+	_inner_door_open = true
+	_outer_door_open = false
+	_airlock_cycling = false
+	_airlock_cycle_timer = 0.0
+	_airlock_cycle_dir = ""
+	player_pos = CABIN_BAY_POS
+	look_yaw = PI  # Facing +Z through inner hatch into airlock and elevator platform
 	look_pitch = -0.05
 	o2_pct = 100.0
 	power_pct = 100.0
@@ -891,14 +1021,54 @@ func respawn_at_airlock(reason: String = "manual", announce: bool = true) -> voi
 		if _companion.get_parent() != self:
 			_companion.get_parent().remove_child(_companion)
 			add_child(_companion)
-		_companion.position = Vector3(0.62, ELEVATOR_TOP_Y, 3.85)
+		_companion.position = Vector3(0.62, ELEVATOR_TOP_Y, 1.85)
 		_companion.rotation_degrees = Vector3(0.0, 180.0, 0.0)
 		_companion.call("set_pose", "stand")
 	print("[EVA] RESPAWN anchor=airlock reason=%s pos=(%.2f,%.2f,%.2f)" % [
 		reason, player_pos.x, player_pos.y, player_pos.z
 	])
 	if announce:
-		_say("respawn_airlock", "Returned to HLS airlock deck. Coolant loop and power cell restored.")
+		_say("respawn_airlock", "Returned to HLS cabin bay. Coolant loop and power cell restored.")
+	_refresh_hud(true)
+
+
+func call_elevator(end_name: String) -> void:
+	if end_name == "top":
+		if elev_y >= ELEVATOR_TOP_Y - 0.8:
+			return
+		elev_dir = 1
+		_elev_call_target = "top"
+		_audio.set_elevator(true)
+		print("[EVA] ELEVATOR_CALL end=top elev_y=%.1f" % elev_y)
+		_say("elev_call_top", "Elevator summoned to upper airlock deck.")
+	elif end_name == "bottom":
+		if elev_y <= ELEVATOR_BOTTOM_Y + 0.8:
+			return
+		elev_dir = -1
+		_elev_call_target = "bottom"
+		_audio.set_elevator(true)
+		print("[EVA] ELEVATOR_CALL end=bottom elev_y=%.1f" % elev_y)
+		_say("elev_call_bot", "Elevator summoned to Shackleton rim surface.")
+
+
+func start_airlock_cycle(dir_name: String = "") -> void:
+	if _airlock_cycling:
+		return
+	var dir := dir_name
+	if dir.is_empty():
+		dir = "out" if (_inner_door_open and not _outer_door_open) else "in"
+	_airlock_cycle_dir = dir
+	_airlock_cycling = true
+	_airlock_cycle_timer = 0.0
+	if dir == "out":
+		_inner_door_open = false
+		_outer_door_open = false
+		_say("airlock_cycle_out", "Inner hatch sealed. Equalizing airlock to lunar vacuum.")
+	else:
+		_outer_door_open = false
+		_inner_door_open = false
+		_say("airlock_cycle_in", "Outer door sealed. Repressurizing airlock to cabin nominal.")
+	print("[AIRLOCK] CYCLE_START dir=%s dur=%.1fs" % [dir, AIRLOCK_CYCLE_DUR])
 	_refresh_hud(true)
 
 
@@ -999,14 +1169,51 @@ func _interact_nearest() -> void:
 	if mode == Mode.ELEVATOR:
 		return
 
-	# Check boarding/starting elevator when standing on or near platform at either end
-	if mode == Mode.WALKING:
-		if elev_y >= ELEVATOR_TOP_Y - 0.8 and (_is_on_platform_footprint(player_pos) or _is_on_airlock_deck_footprint(player_pos)):
+	# Upper-deck airlock & elevator call/boarding
+	if mode == Mode.WALKING and _on_airlock_deck:
+		if _airlock_cycling:
+			return
+		# Inside airlock room: seal behind and run 2.0 s cycle
+		if player_pos.z >= AIRLOCK_INNER_Z and player_pos.z <= AIRLOCK_OUTER_Z:
+			if _inner_door_open and not _outer_door_open:
+				start_airlock_cycle("out")
+				return
+			elif _outer_door_open and not _inner_door_open:
+				start_airlock_cycle("in")
+				return
+		# In cabin bay with inner door closed (and airlock equalized to cabin): open inner door
+		if player_pos.z < AIRLOCK_INNER_Z and not _inner_door_open and not _outer_door_open:
+			_inner_door_open = true
+			print("[AIRLOCK] INNER_DOOR_OPEN")
+			return
+		# On outer deck apron / platform
+		if player_pos.z > AIRLOCK_OUTER_Z:
+			if elev_y < ELEVATOR_TOP_Y - 0.8:
+				call_elevator("top")
+				return
+			if _is_on_platform_footprint(player_pos):
+				start_elevator(-1)
+				return
+			if not _outer_door_open and not _inner_door_open:
+				_outer_door_open = true
+				print("[AIRLOCK] OUTER_DOOR_OPEN")
+				return
+		# Fallback if standing on airlock deck near outer doorway and elevator is at top
+		if _outer_door_open and elev_y >= ELEVATOR_TOP_Y - 0.8 and _is_on_platform_footprint(player_pos):
 			start_elevator(-1)
 			return
-		if elev_y <= ELEVATOR_BOTTOM_Y + 0.8 and (_is_on_platform_footprint(player_pos) or player_pos.distance_to(Vector3(0.0, sample_terrain_y(0.0, ELEVATOR_Z), ELEVATOR_Z)) <= 3.8):
-			start_elevator(1)
-			return
+
+	# Surface bottom elevator call pedestal or boarding
+	if mode == Mode.WALKING and not _on_airlock_deck:
+		var near_bot_elev := player_pos.distance_to(Vector3(0.0, sample_terrain_y(0.0, ELEVATOR_Z), ELEVATOR_Z)) <= 4.6
+		var near_bot_ped := player_pos.distance_to(_bot_call_world) <= 3.6
+		if near_bot_elev or near_bot_ped:
+			if elev_y > ELEVATOR_BOTTOM_Y + 0.8:
+				call_elevator("bottom")
+				return
+			if _is_on_platform_footprint(player_pos) or near_bot_elev:
+				start_elevator(1)
+				return
 
 	# Check boarding rover if walking nearby
 	if mode == Mode.WALKING and _rover and not _on_airlock_deck:
@@ -1096,6 +1303,10 @@ func _process_script_events() -> void:
 				player_pos = Vector3(float(tp[0]), sample_terrain_y(float(tp[0]), float(tp[1])), float(tp[1]))
 			if ev.has("elev_dir"):
 				start_elevator(int(ev["elev_dir"]))
+			if ev.has("call_elevator"):
+				call_elevator(str(ev["call_elevator"]))
+			if ev.has("cycle_airlock"):
+				start_airlock_cycle(str(ev["cycle_airlock"]))
 			if bool(ev.get("step_off", false)):
 				_step_off_elevator()
 			if ev.has("walk"):
@@ -1187,12 +1398,18 @@ func _process(delta: float) -> void:
 		if Input.is_joy_button_pressed(joy, JOY_BUTTON_START):
 			respawn_at_airlock("gamepad_start")
 
+	_tick_airlock(dt)
+
 	match mode:
 		Mode.ELEVATOR:
 			_tick_elevator(dt)
 		Mode.WALKING:
+			if elev_dir != 0:
+				_tick_elevator(dt)
 			_tick_walking(dt)
 		Mode.DRIVING:
+			if elev_dir != 0:
+				_tick_elevator(dt)
 			_tick_driving(dt)
 
 	_tick_suit_and_shadow(dt)
@@ -1213,41 +1430,94 @@ func _process(delta: float) -> void:
 		_refresh_hud(false)
 
 
+func _tick_airlock(dt: float) -> void:
+	if _airlock_cycling:
+		_airlock_cycle_timer += dt
+		if _airlock_cycle_timer >= AIRLOCK_CYCLE_DUR:
+			_airlock_cycling = false
+			if _airlock_cycle_dir == "out":
+				_outer_door_open = true
+				_say("airlock_out_open", "Equalized to lunar vacuum. Outer door open.")
+			else:
+				_inner_door_open = true
+				_say("airlock_in_open", "Cabin pressure nominal. Inner hatch open.")
+			print("[AIRLOCK] CYCLE_DONE dir=%s dur=%.2fs" % [_airlock_cycle_dir, _airlock_cycle_timer])
+			_refresh_hud(true)
+
+	# Animate sliding doors smoothly
+	if _inner_door_node:
+		var itgt := 1.12 if _inner_door_open else 0.0
+		_inner_door_node.position.x = move_toward(_inner_door_node.position.x, itgt, dt * 1.8)
+	if _outer_door_node:
+		var otgt := 1.12 if _outer_door_open else 0.0
+		_outer_door_node.position.x = move_toward(_outer_door_node.position.x, otgt, dt * 1.8)
+
+	# Cycle beacon & call button glows
+	if _airlock_cycle_mat:
+		if _airlock_cycling:
+			var pulse := 0.55 + 0.45 * sin(_total_t * 10.0)
+			_airlock_cycle_mat.emission = Color(0.95, 0.58, 0.12) * pulse
+		elif _outer_door_open:
+			_airlock_cycle_mat.emission = Color(0.18, 0.86, 0.42)
+		else:
+			_airlock_cycle_mat.emission = Color(0.18, 0.72, 0.96)
+	if _top_call_btn_mat:
+		var top_ready := (elev_y < ELEVATOR_TOP_Y - 0.8)
+		_top_call_btn_mat.emission = Color(0.20, 0.82, 0.98) if top_ready else Color(0.08, 0.18, 0.24)
+	if _bot_call_btn_mat:
+		var bot_ready := (elev_y > ELEVATOR_BOTTOM_Y + 0.8)
+		_bot_call_btn_mat.emission = Color(0.20, 0.82, 0.98) if bot_ready else Color(0.08, 0.18, 0.24)
+
+
 func _tick_elevator(dt: float) -> void:
 	if elev_dir != 0:
-		elev_ride_timer += dt * elev_speed_mult
+		if mode == Mode.ELEVATOR:
+			elev_ride_timer += dt * elev_speed_mult
 		elev_y += float(elev_dir) * ELEVATOR_SPEED * elev_speed_mult * dt
 		if elev_dir < 0 and elev_y <= ELEVATOR_BOTTOM_Y:
 			elev_y = ELEVATOR_BOTTOM_Y
 			elev_dir = 0
 			_audio.set_elevator(false)
-			# Disengage platform carry immediately on arrival — player walks freely off onto surface!
-			mode = Mode.WALKING
-			_on_airlock_deck = false
-			_was_on_platform = true
 			if _elevator_group:
 				_elevator_group.position = Vector3(0.0, elev_y, ELEVATOR_Z)
-			player_pos = Vector3(0.0, ELEVATOR_BOTTOM_Y, ELEVATOR_Z)
-			print("[EVA] ELEVATOR_DOWN dur=%.1fs" % elev_ride_timer)
-			_say("elev_bottom", "Elevator at surface. Walk forward off the platform onto Shackleton rim.")
+			if mode == Mode.ELEVATOR:
+				mode = Mode.WALKING
+				_on_airlock_deck = false
+				_was_on_platform = true
+				player_pos = Vector3(0.0, ELEVATOR_BOTTOM_Y, ELEVATOR_Z)
+				print("[EVA] ELEVATOR_DOWN dur=%.1fs" % elev_ride_timer)
+				_say("elev_bottom", "Elevator at surface. Walk forward off the platform onto Shackleton rim.")
+			else:
+				_elev_call_target = ""
+				print("[EVA] ELEVATOR_ARRIVED end=bottom")
+				_say("elev_arrived_bot", "Elevator arrived at surface. Walk onto platform and press A / F to ascend.")
 			_refresh_hud(true)
 			return
 		elif elev_dir > 0 and elev_y >= ELEVATOR_TOP_Y:
 			elev_y = ELEVATOR_TOP_Y
 			elev_dir = 0
 			_audio.set_elevator(false)
-			# Disengage platform carry immediately on arrival — player walks freely into airlock!
-			mode = Mode.WALKING
-			_on_airlock_deck = true
-			_was_on_platform = true
 			if _elevator_group:
 				_elevator_group.position = Vector3(0.0, elev_y, ELEVATOR_Z)
-			player_pos = Vector3(0.0, ELEVATOR_TOP_Y, ELEVATOR_Z)
-			print("[EVA] ELEVATOR_UP dur=%.1fs" % elev_ride_timer)
-			_say("elev_top", "Returned to airlock deck. Walk forward into the airlock.")
+			if mode == Mode.ELEVATOR:
+				mode = Mode.WALKING
+				_on_airlock_deck = true
+				_was_on_platform = true
+				_outer_door_open = true
+				_inner_door_open = false
+				player_pos = Vector3(0.0, ELEVATOR_TOP_Y, ELEVATOR_Z)
+				print("[EVA] ELEVATOR_UP dur=%.1fs" % elev_ride_timer)
+				_say("elev_top", "Returned to airlock deck. Walk into the airlock and press A / F to repressurize.")
+			else:
+				_elev_call_target = ""
+				print("[EVA] ELEVATOR_ARRIVED end=top")
+				_say("elev_arrived_top", "Elevator arrived at upper airlock deck. Walk onto platform to descend.")
 			_refresh_hud(true)
 			return
-	_sync_player_on_elevator()
+	if mode == Mode.ELEVATOR:
+		_sync_player_on_elevator()
+	elif _elevator_group:
+		_elevator_group.position = Vector3(0.0, elev_y, ELEVATOR_Z)
 
 
 func _sync_player_on_elevator() -> void:
@@ -1288,11 +1558,25 @@ func _tick_walking(dt: float) -> void:
 	var on_plat := _is_on_platform_footprint(player_pos)
 	var on_airlock := _is_on_airlock_deck_footprint(player_pos)
 	if _on_airlock_deck or (elev_y >= ELEVATOR_TOP_Y - 0.8 and on_plat):
-		# Keep player safely inside airlock deck + top elevator footprint (no 35 m fall off edge)
-		player_pos.x = clampf(player_pos.x, -1.08, 1.08)
-		player_pos.z = clampf(player_pos.z, 2.95, ELEVATOR_Z + 0.78)
+		# Keep player safely inside Cabin Bay -> Airlock Room -> Outer Apron -> Top Elevator (no 35 m fall off edge, no clipping closed doors)
+		var min_z := 1.05
+		var max_z := ELEVATOR_Z + 0.78 if (_outer_door_open and elev_y >= ELEVATOR_TOP_Y - 0.8) else 4.78
+		if player_pos.z >= AIRLOCK_INNER_Z and not _inner_door_open:
+			min_z = AIRLOCK_INNER_Z + 0.14
+		if player_pos.z <= AIRLOCK_OUTER_Z and not _outer_door_open:
+			max_z = AIRLOCK_OUTER_Z - 0.14
+		elif player_pos.z > AIRLOCK_OUTER_Z and not _outer_door_open:
+			min_z = AIRLOCK_OUTER_Z + 0.14
+		player_pos.x = clampf(player_pos.x, -0.95, 0.95)
+		player_pos.z = clampf(player_pos.z, min_z, max_z)
 		player_pos.y = ELEVATOR_TOP_Y
 		_on_airlock_deck = true
+		var now_bay := (player_pos.z < AIRLOCK_INNER_Z)
+		if now_bay and not _in_cabin_bay:
+			print("[EVA] CABIN_ENTERED pos=(%.2f,%.2f,%.2f)" % [player_pos.x, player_pos.y, player_pos.z])
+		elif not now_bay and _in_cabin_bay:
+			print("[EVA] AIRLOCK_ENTERED pos=(%.2f,%.2f,%.2f)" % [player_pos.x, player_pos.y, player_pos.z])
+		_in_cabin_bay = now_bay
 		var now_plat := _is_on_platform_footprint(player_pos)
 		if now_plat and not _was_on_platform:
 			print("[EVA] ELEVATOR_BOARD end=top pos=(%.2f,%.2f,%.2f)" % [player_pos.x, player_pos.y, player_pos.z])
@@ -1300,7 +1584,7 @@ func _tick_walking(dt: float) -> void:
 			print("[EVA] ELEVATOR_EXIT end=top pos=(%.2f,%.2f,%.2f)" % [player_pos.x, player_pos.y, player_pos.z])
 		_was_on_platform = now_plat
 		if _companion and not _script_cam_override:
-			var ctgt := Vector3(0.55, ELEVATOR_TOP_Y, clampf(player_pos.z - 0.25, 3.2, ELEVATOR_Z + 0.4))
+			var ctgt := Vector3(0.55, ELEVATOR_TOP_Y, clampf(player_pos.z - 0.25, 1.3, ELEVATOR_Z + 0.4))
 			_companion.position = _companion.position.lerp(ctgt, clampf(dt * 3.0, 0.0, 1.0))
 			_companion.call("set_look_target", player_pos + Vector3(0.0, 1.65, 0.0))
 		return

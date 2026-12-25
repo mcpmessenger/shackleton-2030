@@ -6,6 +6,7 @@ class_name ShipComputerUI
 extends Node3D
 
 signal menu_requested()
+signal descent_requested()
 
 const Q_TELEMETRY := "What are our current LOX percentage, cabin pressure, and orbital altitude?"
 const Q_SPECS := "How tall is the Starship HLS upper stage, what is its diameter, and how many Raptor engines does it have?"
@@ -55,11 +56,12 @@ func _refresh() -> void:
 			{"id": "ptt", "label": "HOLD TO TALK  (V / Y)", "rect": Rect2(22, 82, 294, 52), "accent": _ptt_down},
 			{"id": "q_tel", "label": "ASK: LIVE TELEMETRY", "rect": Rect2(332, 82, 300, 52)},
 			{"id": "q_spec", "label": "ASK: HLS SPECS", "rect": Rect2(648, 82, 290, 52)},
-			{"id": "q_refuse", "label": "ASK: OUT-OF-CORPUS", "rect": Rect2(22, 150, 448, 50)},
-			{"id": "menu", "label": "MISSION SELECT  (M)", "rect": Rect2(486, 150, 452, 50)},
+			{"id": "q_refuse", "label": "ASK: OUT-OF-CORPUS", "rect": Rect2(22, 150, 300, 50)},
+			{"id": "descent", "label": "BEGIN DESCENT  (G)", "rect": Rect2(338, 150, 300, 50), "accent": true},
+			{"id": "menu", "label": "MISSION SELECT  (M)", "rect": Rect2(654, 150, 284, 50)},
 		],
 		"caption": _last_reply,
-		"status_line": "HOLD V / Y PTT · T TEXT INPUT · M MISSION SELECT",
+		"status_line": "HOLD V / Y PTT · T TEXT INPUT · G BEGIN DESCENT · M MISSION SELECT",
 		"credit": "NO WEB ACCESS · LOCAL LOG ONLY",
 	})
 
@@ -71,6 +73,8 @@ func _on_button(btn_id: String) -> void:
 		computer.ask_question(Q_SPECS, "comms_panel")
 	elif btn_id == "q_refuse":
 		computer.ask_question(Q_REFUSAL, "comms_panel")
+	elif btn_id == "descent":
+		descent_requested.emit()
 	elif btn_id == "menu":
 		menu_requested.emit()
 
@@ -88,6 +92,8 @@ func _input(event: InputEvent) -> void:
 				_refresh()
 		elif ek.keycode == KEY_T and ek.pressed and not ek.echo:
 			computer.ask_question(Q_SPECS, "text_t")
+		elif ek.keycode == KEY_G and ek.pressed and not ek.echo:
+			descent_requested.emit()
 		elif ek.keycode == KEY_M and ek.pressed and not ek.echo:
 			menu_requested.emit()
 

@@ -84,8 +84,8 @@ func _ready() -> void:
 	_start_xr()
 
 	var start_m := str(_verify_cfg.get("start_mode", "mission_select"))
-	if start_m == "full":
-		_enter_mode("beat4", true)
+	if start_m == "full" or start_m == "new_game":
+		_enter_mode("cabin", true)
 	else:
 		_enter_mode(start_m, false, bool(_verify_cfg.get("from_beat5", false)))
 
@@ -229,6 +229,10 @@ func _enter_mode(mode: String, is_full_run: bool, from_beat5: bool = false) -> v
 	_verify_mp_fired.clear()
 	_look_window_active = false
 	print("[W2] ENTER_MODE mode=%s full_run=%s" % [mode, str(full_run)])
+	if mode == "cabin" and full_run:
+		print("[GAME] START spine=hls_cabin")
+	elif (mode == "mission_control" or mode == "beat4" or mode == "beat5") and not full_run:
+		print("[GAME] START parked=%s" % mode)
 
 	if mode == "cabin":
 		menu_origin.visible = false
@@ -394,6 +398,7 @@ func _enter_cabin(from_beat5: bool) -> void:
 		cabin_root.add_child(comms_ui)
 		comms_ui.build(computer, ship_state)
 		comms_ui.menu_requested.connect(func(): _enter_mode("mission_select", false))
+		comms_ui.descent_requested.connect(func(): _enter_mode("descent", full_run))
 
 	var all_monitors: Array = []
 	for d in displays:
@@ -532,7 +537,7 @@ func _input(event: InputEvent) -> void:
 		elif kc == KEY_M and active_mode != "mission_select":
 			_enter_mode("mission_select", false)
 		elif active_mode == "mission_select":
-			if kc == KEY_0: _enter_mode("beat4", true)
+			if kc == KEY_0: _enter_mode("cabin", true)
 			elif kc == KEY_1: _enter_mode("mission_control", false)
 			elif kc == KEY_4: _enter_mode("beat4", false)
 			elif kc == KEY_5: _enter_mode("beat5", false)

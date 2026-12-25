@@ -2048,6 +2048,12 @@
           "result": "passed",
           "evidence": "Daily 0 Unit OPT-SHK-01 reframing verified on emulator-5554 (0.6.0, versionCode=26): [UNIT] WAKE -> 4 BOOT_STEP -> SYSTEMS_NOMINAL; COOLANT LOOP 22% & 0% warnings; autoland CONTACT vspeed=1.10; FPS cabin 50.97 (n=40), descent 58.64 (n=42), surface 59.61 (n=10); 0 errors.",
           "ts": "2026-12-25T19:21:12Z"
+        },
+        {
+          "gate": "DAILY1-START-IN-THE-STARSHIP-0.6.1",
+          "result": "passed",
+          "evidence": "Daily 1 (0.6.1, versionCode=27) verified on emulator-5554: NEW GAME -> [GAME] START spine=hls_cabin (cabin 46.8 FPS avg, descent 59.9 FPS); parked entries [GAME] START parked=mission_control/beat4/beat5 (0 errors); walkable airlock both directions (2.01s out / 2.00s in) + call buttons at both ends ([EVA] ELEVATOR_CALL end=top/bottom); Surface steady ~58.5 FPS; +288 net new tris (<= 8000 budget); cabin tris 23328 unchanged.",
+          "ts": "2026-12-25T19:37:00Z"
         }
       ]
     },
@@ -2186,6 +2192,12 @@
           "result": "passed",
           "evidence": "Daily 0 Unit OPT-SHK-01 reframing verified on emulator-5554 (0.6.0, versionCode=26): [UNIT] WAKE -> 4 BOOT_STEP -> SYSTEMS_NOMINAL; COOLANT LOOP 22% & 0% warnings; autoland CONTACT vspeed=1.10; FPS cabin 50.97 (n=40), descent 58.64 (n=42), surface 59.61 (n=10); 0 errors.",
           "ts": "2026-12-25T19:21:12Z"
+        },
+        {
+          "gate": "DAILY1-START-IN-THE-STARSHIP-0.6.1",
+          "result": "passed",
+          "evidence": "Daily 1 (0.6.1, versionCode=27) verified on emulator-5554: NEW GAME -> [GAME] START spine=hls_cabin (cabin 46.8 FPS avg, descent 59.9 FPS); parked entries [GAME] START parked=mission_control/beat4/beat5 (0 errors); walkable airlock both directions (2.01s out / 2.00s in) + call buttons at both ends ([EVA] ELEVATOR_CALL end=top/bottom); Surface steady ~58.5 FPS; +288 net new tris (<= 8000 budget); cabin tris 23328 unchanged.",
+          "ts": "2026-12-25T19:37:00Z"
         }
       ]
     },
