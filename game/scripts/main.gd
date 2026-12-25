@@ -52,6 +52,9 @@ var _frames_in_window: int = 0
 var _frame_total: int = 0
 var _last_head_pos: Vector3 = Vector3.ZERO
 var _controls_hint_cleared := false
+var _unit_boot_elapsed := 0.0
+var _unit_boot_stage := 0
+var _unit_boot_done := false
 var _lmb_down := false
 var _ptr_pos := Vector2.ZERO
 var _has_ptr := false
@@ -212,6 +215,9 @@ func _enter_mode(mode: String, is_full_run: bool, from_beat5: bool = false) -> v
 	_perf_timer = 0.0
 	_frames_in_window = 0
 	_controls_hint_cleared = false
+	_unit_boot_elapsed = 0.0
+	_unit_boot_stage = 0
+	_unit_boot_done = false
 	_verify_fired_probes.clear()
 	_verify_menu_opened = false
 	_verify_menu_tapped = false
@@ -446,13 +452,14 @@ func _enter_cabin(from_beat5: bool) -> void:
 				computer.speak_line(
 					"w2_b5_arrival",
 					"on_beat5_arrival",
-					"Transfer complete. Welcome aboard the HLS. Shackleton crater is beneath us — powered descent is next.",
-					"TRANSFER COMPLETE · SHACKLETON BENEATH US · DESCENT IS NEXT",
+					"Transfer complete. Unit OPT-SHK-01 stationed at HLS Shackleton. Powered descent is next.",
+					"TRANSFER COMPLETE · UNIT OPT-SHK-01 STATIONED · DESCENT IS NEXT",
 					"res://audio/wave2/hls_b5_arrival.wav",
 					6.8
 				)
 		)
 
+	print("[UNIT] WAKE unit=OPT-SHK-01 station=SHACKLETON_RIM posting=permanent")
 	print("[W1] Shackleton 2030 ready | rails=%d displays=%d xr=%s" % [
 		handrail_registry.get_rail_count(),
 		displays.size(),
@@ -768,10 +775,28 @@ func _process(delta: float) -> void:
 			_verify_fired_probes[i] = true
 			computer.ask_question(str(pr.get("question", "")), str(pr.get("via", "probe")))
 
-	# Wave 1 scripted callouts (muted on Orion side until player arrives inside HLS cabin)
+	# Daily 0 unit boot sequence + Wave 1 callouts (muted on Orion side until unit enters HLS bay)
 	var in_hls_cabin := (orion_tunnel == null or orion_tunnel.first_cabin_arrival)
-	if _verify_probes.is_empty() and in_hls_cabin:
-		if _elapsed >= SPAWN_CALLOUT_DELAY and not computer.has_fired("on_first_spawn"):
+	if in_hls_cabin and not _unit_boot_done:
+		_unit_boot_elapsed += delta
+		const BOOT_LINES := [
+			"OPT-SHK-01 BOOT · POWER BUS 28.4 V NOMINAL",
+			"COOLANT LOOP 100% · THERMAL RADIATORS NOMINAL",
+			"ACTUATORS CALIBRATED · 1/6-G + ZERO-G SERVO LIMITS LOADED",
+			"OPTICS ONLINE · STATION: SHACKLETON RIM · PERMANENT POSTING (ONE-WAY)",
+		]
+		var next_stage := mini(4, int(_unit_boot_elapsed / 0.75) + 1)
+		while _unit_boot_stage < next_stage:
+			var msg: String = BOOT_LINES[_unit_boot_stage]
+			for d in displays:
+				d.set_caption("UNIT OPT-SHK-01 · BOOT", msg, true)
+			print("[UNIT] BOOT_STEP idx=%d line=\"%s\"" % [_unit_boot_stage + 1, msg])
+			_unit_boot_stage += 1
+		if _unit_boot_elapsed >= 3.0:
+			_unit_boot_done = true
+			print("[UNIT] SYSTEMS_NOMINAL unit=OPT-SHK-01")
+	if _verify_probes.is_empty() and in_hls_cabin and _unit_boot_done:
+		if _elapsed >= SPAWN_CALLOUT_DELAY + 2.4 and not computer.has_fired("on_first_spawn"):
 			computer.trigger_event("on_first_spawn")
 		var dist_to_window := head_pos.distance_to(cabin.window_center_world)
 		if (head_pos.z < WINDOW_TRIGGER_Z or dist_to_window < WINDOW_TRIGGER_DIST) and not computer.has_fired("on_first_window_approach"):

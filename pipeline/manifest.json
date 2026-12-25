@@ -1,8 +1,8 @@
 {
   "schema_version": "1.0",
   "project": "Shackleton 2030",
-  "wave": "3B",
-  "generated_at": "2026-12-25T06:13:13Z",
+  "wave": "Daily0",
+  "generated_at": "2026-12-25T19:21:12Z",
   "style_ref": "anchors/nasa-hls-on-surface.jpg (reference-only; see ANCHORS.md)",
   "assets": [
     {
@@ -2016,9 +2016,9 @@
       "work_order": "WO-W3A-DESCENT",
       "generator": "project-gdscript",
       "prompt_or_source": "Wave 3A Powered Descent & Landing scene (1:1 Site04 LOLA DEM, locked 2030-06-24T12:00Z ephemeris, Raptor->methox ring handover, flat ballistic dust sheet, honest crash & reset-to-100m)",
-      "model_version": "0.4.1",
+      "model_version": "0.6.0",
       "params_hash": "",
-      "output_sha256": "bce36b752c8b277cf1ab1dd3bc9ff1492ac7ca872ed5c37f50e2c2303c9ae917",
+      "output_sha256": "ff6ac52f2d24bed7e9bf158871b2029e6c69d66cce68e1a396c676f7efa258c3",
       "style_ref": "SURFACE-ACT.md \u00a71 / ANCHORS.md",
       "file": "game/scripts/descent_scene.gd",
       "format": "gdscript",
@@ -2042,6 +2042,12 @@
           "result": "passed",
           "evidence": "Verified on emulator-5554 (0.4.1, versionCode=22): full autoland ride PROFILE_START(1000m)->HANDOVER(97.2m)->50/20/10/5m->DUST(30.0m)->CONTACT(vspeed=1.10,tilt=0.00,dist=0.0), 59.10 FPS mean (n=47, min=50.5), 0 errors.",
           "ts": "2026-12-25T03:32:39Z"
+        },
+        {
+          "gate": "DAILY0-BE-THE-BOT-0.6.0",
+          "result": "passed",
+          "evidence": "Daily 0 Unit OPT-SHK-01 reframing verified on emulator-5554 (0.6.0, versionCode=26): [UNIT] WAKE -> 4 BOOT_STEP -> SYSTEMS_NOMINAL; COOLANT LOOP 22% & 0% warnings; autoland CONTACT vspeed=1.10; FPS cabin 50.97 (n=40), descent 58.64 (n=42), surface 59.61 (n=10); 0 errors.",
+          "ts": "2026-12-25T19:21:12Z"
         }
       ]
     },
@@ -2142,9 +2148,9 @@
       "work_order": "WO-W3B-SURFACE",
       "generator": "project-gdscript",
       "prompt_or_source": "Wave 3B Surface & EVA scene (35m elevator, 1/6-g walking, O2/power/dust/frost HUD, EVA-1 near field, EVA-3 shadow run + ice + Orion pass, LTV rover driving + EVA-2 deploy)",
-      "model_version": "0.5.2",
+      "model_version": "0.6.0",
       "params_hash": "",
-      "output_sha256": "32220cbe2eb8fe69051ba62350980132eae2976c4b924a1144d047076703cf61",
+      "output_sha256": "7367d23fbaffed8637fc97608d23920eba3e9fab496a9b01988ba7601ccf1380",
       "style_ref": "SURFACE-ACT.md \u00a72-\u00a73",
       "file": "game/scripts/surface_scene.gd",
       "format": "gdscript",
@@ -2174,6 +2180,12 @@
           "result": "passed",
           "evidence": "Verified via real Windows keybd_event holds on PICO Emulator - 6.3.0 (0.5.2, versionCode=25): W->left thumbstick stick=(0.00,1.00) key=(0.00,0.00) walked off elevator onto surface (z=5.40->14.43), Space->A button triggered ELEVATOR_DOWN, L->right thumbstick yawed 180.0->-8.5 deg, 0 errors.",
           "ts": "2026-12-25T06:13:13Z"
+        },
+        {
+          "gate": "DAILY0-BE-THE-BOT-0.6.0",
+          "result": "passed",
+          "evidence": "Daily 0 Unit OPT-SHK-01 reframing verified on emulator-5554 (0.6.0, versionCode=26): [UNIT] WAKE -> 4 BOOT_STEP -> SYSTEMS_NOMINAL; COOLANT LOOP 22% & 0% warnings; autoland CONTACT vspeed=1.10; FPS cabin 50.97 (n=40), descent 58.64 (n=42), surface 59.61 (n=10); 0 errors.",
+          "ts": "2026-12-25T19:21:12Z"
         }
       ]
     },

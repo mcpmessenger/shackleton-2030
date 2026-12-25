@@ -215,7 +215,7 @@ func _reset_to_rail_start() -> void:
 	_audio.stop_all()
 	_audio.set_raptor(0.92)
 	_update_ship_transform()
-	_say("profile_start", "Raptors at descent thrust. Shackleton rim ahead. Orion departing overhead.")
+	_say("profile_start", "Raptors at descent thrust. Shackleton rim ahead. Permanent station target below.")
 	print("[DESCENT] PROFILE_START alt=%d" % int(PROFILE_START_ALT_M))
 	_refresh_hud(true)
 
@@ -1370,7 +1370,7 @@ func _refresh_hud(_force: bool) -> void:
 
 	_panel_right.set_content({
 		"dialect": "spacex",
-		"title": "GUIDANCE" if not is_crash else "ABORT · IMPACT",
+		"title": "OPT-SHK-01 · GUIDANCE" if not is_crash else "ABORT · IMPACT",
 		"subtitle": "EARTH +%.2f° (UPSIDE-DOWN) · SUN +%.2f°" % [LOCK_EARTH_EL_DEG, LOCK_SUN_EL_DEG],
 		"badge": "RING AUTOLAND" if phase == Phase.MANUAL else badge,
 		"metrics": [

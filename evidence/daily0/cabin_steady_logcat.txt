@@ -1,0 +1,80 @@
+--------- beginning of main
+12-25 13:20:02.083 17826 17826 E godot   : WARNING: Property not found: 'xr/openxr/extensions/hand_tracking'.
+12-25 13:20:02.083 17826 17826 E godot   :    at: get_setting_with_override (core/config/project_settings.cpp:439)
+12-25 13:20:02.748 17826 17875 I godot   : Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+12-25 13:20:03.431 17826 17875 I godot   : OpenXR: Created instance for OpenXR 1.1.63
+12-25 13:20:03.432 17826 17875 I godot   : OpenXR: Running on OpenXR runtime:  Pico XRRuntime()   31617.0.65537
+12-25 13:20:03.632 17826 17875 I godot   : OpenGL API OpenGL ES 3.2.0 V@0772.0 (ANGLE 2.1.24130 git hash: 3254f9e8f440) - Compatibility - Using Device: Google Inc. (Qualcomm) - ANGLE Adreno (TM) 740 (Qualcomm, Vulkan 1.3.0 (AMD Radeon(TM) Graphics (0x00001638)), Qualcomm-2.0.279)
+12-25 13:20:03.683 17826 17875 I godot   : 
+12-25 13:20:07.708 17826 17875 I godot   : [W2] Loaded verify config start_mode=cabin offline=true probes=0
+12-25 13:20:07.731 17826 17875 I godot   : [W1] OpenXR initialised; viewport.use_xr = true (stereo)
+12-25 13:20:07.732 17826 17875 I godot   : [W2] ENTER_MODE mode=cabin full_run=false
+12-25 13:20:07.804 17826 17875 I godot   : [EXTERIOR] Loaded real NASA LOLA DEM res://data/shackleton_dem.bin (97x97, 16000->1600 m scaled, elev -2853..1777 m)
+12-25 13:20:07.969 17826 17875 I godot   : [EXTERIOR] Loaded real NASA GIBS Earth texture res://textures/earth_viirs_recent.jpg (disk ~2.1 deg at 1463m, elev +5.1 deg)
+12-25 13:20:08.506 17826 17875 I godot   : [COMPUTER] Loaded 4 callouts from res://data/callouts_wave1.json (mode=local_scripted)
+12-25 13:20:08.506 17826 17875 I godot   : [COMPUTER] Loaded FACTS corpus res://data/facts_corpus.md (8131 bytes)
+12-25 13:20:08.507 17826 17875 I godot   : [COMPUTER] LOCAL_MODE reason=forced_offline
+12-25 13:20:09.197 17826 17875 I godot   : [CREW] HLS_COMPANION role=pilot pose=float pos=(0.75,0.12,-1.75)
+12-25 13:20:09.198 17826 17875 I godot   : [UNIT] WAKE unit=OPT-SHK-01 station=SHACKLETON_RIM posting=permanent
+12-25 13:20:09.198 17826 17875 I godot   : [W1] Shackleton 2030 ready | rails=20 displays=3 xr=yes
+12-25 13:20:09.211 17826 17875 I godot   : [W1] OpenXR session begun
+12-25 13:20:09.678 17826 17875 I godot   : [FLOAT] Recentered spawn (hmd_local=(-0.56,-2.50,-0.43) hmd_yaw=49.6 deg) -> head=(0.00,1.80,1.85)
+12-25 13:20:09.687 17826 17875 I godot   : [UNIT] BOOT_STEP idx=1 line="OPT-SHK-01 BOOT · POWER BUS 28.4 V NOMINAL"
+12-25 13:20:09.689 17826 17875 I godot   : [COMPUTER] FIRE id=local_mode_notice trigger=offline_notice display=disp_mid_port dist=2.67m (disp_mid_port=2.67m, disp_win_stbd=4.99m, disp_aft_hatch=2.70m) caption="LOCAL MODE ACTIVE · SERVING TELEMETRY & SCRIPTED CALLOUTS" line="Local mode active. Serving onboard telemetry and scripted callouts."
+12-25 13:20:10.962 17826 17875 I godot   : [COMPUTER] VOICE wav=res://audio/wave2/hls_local_mode.wav
+12-25 13:20:11.264 17826 17875 I godot   : [UNIT] BOOT_STEP idx=2 line="COOLANT LOOP 100% · THERMAL RADIATORS NOMINAL"
+12-25 13:20:11.549 17826 17875 I godot   : [W1] t=1.0 fps=11.6 eng_fps=2 ft=86.1ms draws=453 prims=68952 pos=(0.00,1.80,1.85) vel=0.00 drift=false idle=0.9s xr=stereo
+12-25 13:20:12.066 17826 17875 I godot   : [UNIT] BOOT_STEP idx=3 line="ACTUATORS CALIBRATED · 1/6-G + ZERO-G SERVO LIMITS LOADED"
+12-25 13:20:12.622 17826 17875 I godot   : [FLOAT] AMBIENT_DRIFT kick=1 speed=0.22 dir=(0.000,-0.495,-0.869)
+12-25 13:20:12.639 17826 17875 I godot   : [W1] t=2.0 fps=28.7 eng_fps=23 ft=34.8ms draws=453 prims=68952 pos=(0.00,1.80,1.84) vel=0.22 drift=true idle=1.9s xr=stereo
+12-25 13:20:12.868 17826 17875 I godot   : [UNIT] BOOT_STEP idx=4 line="OPTICS ONLINE · STATION: SHACKLETON RIM · PERMANENT POSTING (ONE-WAY)"
+12-25 13:20:13.615 17826 17875 I godot   : [UNIT] SYSTEMS_NOMINAL unit=OPT-SHK-01
+12-25 13:20:13.657 17826 17875 I godot   : [W1] t=3.0 fps=40.9 eng_fps=26 ft=24.5ms draws=412 prims=67512 pos=(0.00,1.69,1.65) vel=0.22 drift=true idle=2.9s xr=stereo
+12-25 13:20:14.659 17826 17875 I godot   : [W1] t=4.0 fps=46.8 eng_fps=42 ft=21.4ms draws=381 prims=66444 pos=(0.00,1.58,1.46) vel=0.22 drift=true idle=3.9s xr=stereo
+12-25 13:20:15.709 17826 17875 I godot   : [W1] t=5.1 fps=23.9 eng_fps=44 ft=41.8ms draws=493 prims=68322 pos=(0.00,1.46,1.26) vel=0.22 drift=true idle=4.9s xr=stereo
+12-25 13:20:15.965 17826 17875 I godot   : [COMPUTER] FIRE id=w1_spawn trigger=on_first_spawn display=disp_mid_port dist=2.15m (disp_mid_port=2.15m, disp_win_stbd=4.43m, disp_aft_hatch=3.01m) caption="OPT-SHK-01 ONLINE · PERMANENT RIM POSTING · GRAB A RAIL AND PUSH OFF." line="Unit OPT-SHK-01 online aboard HLS Shackleton. Permanent rim posting. Grab a rail and push off."
+12-25 13:20:16.282 17826 17875 I godot   : [COMPUTER] VOICE wav=res://audio/placeholders/w1_spawn.wav
+12-25 13:20:16.716 17826 17875 I godot   : [W1] t=6.1 fps=34.5 eng_fps=24 ft=29.0ms draws=293 prims=62094 pos=(0.00,1.35,1.07) vel=0.22 drift=true idle=6.0s xr=stereo
+12-25 13:20:17.738 17826 17875 I godot   : [W1] t=7.1 fps=49.1 eng_fps=37 ft=20.4ms draws=273 prims=60918 pos=(0.00,1.24,0.87) vel=0.22 drift=true idle=7.0s xr=stereo
+12-25 13:20:18.797 17826 17875 I godot   : [W1] t=8.2 fps=43.6 eng_fps=47 ft=23.0ms draws=407 prims=62586 pos=(0.00,1.13,0.67) vel=0.22 drift=true idle=8.0s xr=stereo
+12-25 13:20:19.827 17826 17875 I godot   : [W1] t=9.2 fps=41.9 eng_fps=43 ft=23.9ms draws=236 prims=58674 pos=(0.00,1.02,0.47) vel=0.22 drift=true idle=9.1s xr=stereo
+12-25 13:20:20.810 17826 17875 I godot   : [W1] t=10.2 fps=46.7 eng_fps=42 ft=21.4ms draws=206 prims=58240 pos=(0.00,0.91,0.28) vel=0.22 drift=true idle=10.1s xr=stereo
+12-25 13:20:21.828 17826 17875 I godot   : [W1] t=11.2 fps=42.5 eng_fps=49 ft=23.5ms draws=192 prims=57812 pos=(0.00,0.80,0.09) vel=0.22 drift=true idle=11.1s xr=stereo
+12-25 13:20:22.863 17826 17875 I godot   : [W1] t=12.2 fps=43.5 eng_fps=43 ft=23.0ms draws=185 prims=57516 pos=(0.00,0.68,-0.11) vel=0.22 drift=true idle=12.1s xr=stereo
+12-25 13:20:23.854 17826 17875 I godot   : [W1] t=13.3 fps=51.4 eng_fps=40 ft=19.5ms draws=176 prims=57158 pos=(0.00,0.58,-0.30) vel=0.22 drift=true idle=13.1s xr=stereo
+12-25 13:20:24.739 17826 17875 I godot   : [FLOAT] MIRROR_BOUNCE hit=floor n=(0.000,1.000,0.000) v_in=(0.000,-0.109,-0.191) v_out=(0.000,0.076,-0.134) retain=0.70 head=(0.00,0.48,-0.47)
+12-25 13:20:24.858 17826 17875 I godot   : [W1] t=14.3 fps=47.4 eng_fps=53 ft=21.1ms draws=159 prims=56022 pos=(0.00,0.50,-0.48) vel=0.15 drift=true idle=14.1s xr=stereo
+12-25 13:20:25.872 17826 17875 I godot   : [W1] t=15.3 fps=55.8 eng_fps=49 ft=17.9ms draws=157 prims=55998 pos=(0.00,0.57,-0.62) vel=0.15 drift=true idle=15.1s xr=stereo
+12-25 13:20:26.869 17826 17875 I godot   : [W1] t=16.3 fps=52.8 eng_fps=54 ft=18.9ms draws=149 prims=55902 pos=(0.00,0.65,-0.75) vel=0.15 drift=true idle=16.1s xr=stereo
+12-25 13:20:27.887 17826 17875 I godot   : [W1] t=17.3 fps=51.0 eng_fps=53 ft=19.6ms draws=148 prims=55762 pos=(0.00,0.73,-0.89) vel=0.15 drift=true idle=17.1s xr=stereo
+12-25 13:20:28.936 17826 17875 I godot   : [W1] t=18.3 fps=52.3 eng_fps=51 ft=19.1ms draws=137 prims=55546 pos=(0.00,0.81,-1.03) vel=0.15 drift=true idle=18.2s xr=stereo
+12-25 13:20:29.937 17826 17875 I godot   : [W1] t=19.3 fps=53.8 eng_fps=53 ft=18.6ms draws=134 prims=55510 pos=(0.00,0.88,-1.16) vel=0.15 drift=true idle=19.2s xr=stereo
+12-25 13:20:30.961 17826 17875 I godot   : [W1] t=20.3 fps=50.3 eng_fps=51 ft=19.9ms draws=132 prims=55486 pos=(0.00,0.96,-1.30) vel=0.15 drift=true idle=20.2s xr=stereo
+12-25 13:20:31.951 17826 17875 I godot   : [W1] t=21.4 fps=50.3 eng_fps=51 ft=19.9ms draws=130 prims=55462 pos=(0.00,1.04,-1.43) vel=0.15 drift=true idle=21.2s xr=stereo
+12-25 13:20:32.965 17826 17875 I godot   : [W1] t=22.4 fps=52.4 eng_fps=51 ft=19.1ms draws=128 prims=55458 pos=(0.00,1.11,-1.57) vel=0.15 drift=true idle=22.2s xr=stereo
+12-25 13:20:33.593 17826 17875 I godot   : [COMPUTER] FIRE id=w1_window_approach trigger=on_first_window_approach display=disp_mid_port dist=1.74m (disp_mid_port=1.74m, disp_win_stbd=2.46m, disp_aft_hatch=5.13m) caption="SHACKLETON RIM BELOW · PERMANENT STATION TARGET." line="Shackleton rim below. Permanent station target."
+12-25 13:20:33.854 17826 17875 I godot   : [COMPUTER] VOICE wav=res://audio/placeholders/w1_window_approach.wav
+12-25 13:20:33.985 17826 17875 I godot   : [W1] t=23.4 fps=44.4 eng_fps=45 ft=22.5ms draws=125 prims=55422 pos=(0.00,1.19,-1.70) vel=0.15 drift=true idle=23.2s xr=stereo
+12-25 13:20:34.986 17826 17875 I godot   : [W1] t=24.4 fps=55.0 eng_fps=55 ft=18.2ms draws=119 prims=55350 pos=(0.00,1.27,-1.84) vel=0.15 drift=true idle=24.2s xr=stereo
+12-25 13:20:35.990 17826 17875 I godot   : [W1] t=25.4 fps=53.0 eng_fps=53 ft=18.9ms draws=119 prims=55350 pos=(0.00,1.34,-1.97) vel=0.15 drift=true idle=25.2s xr=stereo
+12-25 13:20:37.005 17826 17875 I godot   : [W1] t=26.4 fps=51.2 eng_fps=52 ft=19.5ms draws=272 prims=58602 pos=(0.00,1.42,-2.11) vel=0.15 drift=true idle=26.2s xr=stereo
+12-25 13:20:38.014 17826 17875 I godot   : [W1] t=27.4 fps=52.4 eng_fps=53 ft=19.1ms draws=109 prims=54970 pos=(0.00,1.50,-2.24) vel=0.15 drift=true idle=27.3s xr=stereo
+12-25 13:20:39.040 17826 17875 I godot   : [W1] t=28.4 fps=43.1 eng_fps=42 ft=23.2ms draws=251 prims=33812 pos=(0.00,1.58,-2.38) vel=0.15 drift=true idle=28.3s xr=stereo
+12-25 13:20:40.054 17826 17875 I godot   : [W1] t=29.4 fps=55.1 eng_fps=54 ft=18.1ms draws=91 prims=30120 pos=(0.00,1.65,-2.51) vel=0.15 drift=true idle=29.3s xr=stereo
+12-25 13:20:40.983 17826 17875 I godot   : [W1] t=30.4 fps=51.9 eng_fps=56 ft=19.3ms draws=89 prims=30012 pos=(0.00,1.73,-2.65) vel=0.15 drift=true idle=30.3s xr=stereo
+12-25 13:20:41.975 17826 17875 I godot   : [W1] t=31.5 fps=52.5 eng_fps=55 ft=19.0ms draws=239 prims=33228 pos=(0.00,1.81,-2.79) vel=0.15 drift=true idle=31.3s xr=stereo
+12-25 13:20:42.989 17826 17875 I godot   : [W1] t=32.5 fps=54.9 eng_fps=55 ft=18.2ms draws=83 prims=29940 pos=(0.00,1.89,-2.92) vel=0.15 drift=true idle=32.3s xr=stereo
+12-25 13:20:43.938 17826 17875 I godot   : [W1] t=33.5 fps=52.4 eng_fps=55 ft=19.1ms draws=233 prims=33156 pos=(0.00,1.96,-3.06) vel=0.15 drift=true idle=33.4s xr=stereo
+12-25 13:20:44.954 17826 17875 I godot   : [W1] t=34.5 fps=55.3 eng_fps=55 ft=18.1ms draws=231 prims=33132 pos=(0.00,2.04,-3.19) vel=0.15 drift=true idle=34.4s xr=stereo
+12-25 13:20:45.950 17826 17875 I godot   : [W1] t=35.5 fps=56.7 eng_fps=56 ft=17.6ms draws=73 prims=29688 pos=(0.00,2.12,-3.33) vel=0.15 drift=true idle=35.4s xr=stereo
+12-25 13:20:46.967 17826 17875 I godot   : [W1] t=36.5 fps=55.3 eng_fps=55 ft=18.1ms draws=64 prims=28672 pos=(0.00,2.20,-3.46) vel=0.15 drift=true idle=36.4s xr=stereo
+12-25 13:20:47.563 17826 17875 I godot   : [FLOAT] MIRROR_BOUNCE hit=wall n=(-0.000,0.000,1.000) v_in=(0.000,0.076,-0.134) v_out=(0.000,0.053,0.094) retain=0.70 head=(0.00,2.24,-3.54)
+12-25 13:20:47.932 17826 17875 I godot   : [W1] t=37.6 fps=52.1 eng_fps=55 ft=19.2ms draws=59 prims=27836 pos=(0.00,2.26,-3.49) vel=0.11 drift=true idle=37.4s xr=stereo
+12-25 13:20:48.914 17826 17875 I godot   : [W1] t=38.6 fps=54.8 eng_fps=55 ft=18.3ms draws=74 prims=29832 pos=(0.00,2.32,-3.40) vel=0.11 drift=true idle=38.4s xr=stereo
+12-25 13:20:49.935 17826 17875 I godot   : [W1] t=39.6 fps=54.3 eng_fps=54 ft=18.4ms draws=76 prims=29856 pos=(0.00,2.37,-3.31) vel=0.11 drift=true idle=39.4s xr=stereo
+12-25 13:20:50.933 17826 17875 I godot   : [W1] t=40.6 fps=55.9 eng_fps=56 ft=17.9ms draws=85 prims=29964 pos=(0.00,2.42,-3.21) vel=0.11 drift=true idle=40.4s xr=stereo
+12-25 13:20:51.949 17826 17875 I godot   : [W1] t=41.6 fps=57.2 eng_fps=58 ft=17.5ms draws=93 prims=30192 pos=(0.00,2.48,-3.12) vel=0.11 drift=true idle=41.4s xr=stereo
+12-25 13:20:52.956 17826 17875 I godot   : [W1] t=42.6 fps=53.1 eng_fps=53 ft=18.8ms draws=99 prims=30264 pos=(0.00,2.53,-3.02) vel=0.11 drift=true idle=42.5s xr=stereo
+12-25 13:20:54.002 17826 17875 I godot   : [W1] t=43.6 fps=55.1 eng_fps=55 ft=18.1ms draws=108 prims=30456 pos=(0.00,2.59,-2.93) vel=0.11 drift=true idle=43.5s xr=stereo
+12-25 13:20:54.962 17826 17875 I godot   : [W1] t=44.6 fps=51.6 eng_fps=52 ft=19.4ms draws=116 prims=31064 pos=(0.00,2.64,-2.83) vel=0.11 drift=true idle=44.5s xr=stereo
+12-25 13:20:55.969 17826 17875 I godot   : [W1] t=45.7 fps=52.0 eng_fps=53 ft=19.2ms draws=123 prims=31616 pos=(0.00,2.70,-2.74) vel=0.11 drift=true idle=45.5s xr=stereo

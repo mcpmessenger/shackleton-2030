@@ -1,0 +1,47 @@
+--------- beginning of main
+12-25 13:18:31.583 17147 17147 E godot   : WARNING: Property not found: 'xr/openxr/extensions/hand_tracking'.
+12-25 13:18:31.583 17147 17147 E godot   :    at: get_setting_with_override (core/config/project_settings.cpp:439)
+12-25 13:18:32.167 17147 17200 I godot   : Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+12-25 13:18:32.736 17147 17200 I godot   : OpenXR: Created instance for OpenXR 1.1.63
+12-25 13:18:32.736 17147 17200 I godot   : OpenXR: Running on OpenXR runtime:  Pico XRRuntime()   31617.0.65537
+12-25 13:18:32.921 17147 17200 I godot   : OpenGL API OpenGL ES 3.2.0 V@0772.0 (ANGLE 2.1.24130 git hash: 3254f9e8f440) - Compatibility - Using Device: Google Inc. (Qualcomm) - ANGLE Adreno (TM) 740 (Qualcomm, Vulkan 1.3.0 (AMD Radeon(TM) Graphics (0x00001638)), Qualcomm-2.0.279)
+12-25 13:18:33.022 17147 17200 I godot   : 
+12-25 13:18:36.813 17147 17200 I godot   : [W2] Loaded verify config start_mode=cabin offline=true probes=0
+12-25 13:18:36.840 17147 17200 I godot   : [W1] OpenXR initialised; viewport.use_xr = true (stereo)
+12-25 13:18:36.841 17147 17200 I godot   : [W2] ENTER_MODE mode=cabin full_run=false
+12-25 13:18:36.892 17147 17200 I godot   : [EXTERIOR] Loaded real NASA LOLA DEM res://data/shackleton_dem.bin (97x97, 16000->1600 m scaled, elev -2853..1777 m)
+12-25 13:18:36.992 17147 17200 I godot   : [EXTERIOR] Loaded real NASA GIBS Earth texture res://textures/earth_viirs_recent.jpg (disk ~2.1 deg at 1463m, elev +5.1 deg)
+12-25 13:18:37.589 17147 17200 I godot   : [COMPUTER] Loaded 4 callouts from res://data/callouts_wave1.json (mode=local_scripted)
+12-25 13:18:37.590 17147 17200 I godot   : [COMPUTER] Loaded FACTS corpus res://data/facts_corpus.md (8131 bytes)
+12-25 13:18:37.590 17147 17200 I godot   : [COMPUTER] LOCAL_MODE reason=forced_offline
+12-25 13:18:38.254 17147 17200 I godot   : [CREW] HLS_COMPANION role=pilot pose=float pos=(0.75,0.12,-1.75)
+12-25 13:18:38.256 17147 17200 I godot   : [UNIT] WAKE unit=OPT-SHK-01 station=SHACKLETON_RIM posting=permanent
+12-25 13:18:38.256 17147 17200 I godot   : [W1] Shackleton 2030 ready | rails=20 displays=3 xr=yes
+12-25 13:18:38.267 17147 17200 I godot   : [W1] OpenXR session begun
+12-25 13:18:38.713 17147 17200 I godot   : [FLOAT] Recentered spawn (hmd_local=(-0.56,-2.50,-0.43) hmd_yaw=49.6 deg) -> head=(0.00,1.80,1.85)
+12-25 13:18:38.720 17147 17200 I godot   : [UNIT] BOOT_STEP idx=1 line="OPT-SHK-01 BOOT · POWER BUS 28.4 V NOMINAL"
+12-25 13:18:38.723 17147 17200 I godot   : [COMPUTER] FIRE id=local_mode_notice trigger=offline_notice display=disp_mid_port dist=2.67m (disp_mid_port=2.67m, disp_win_stbd=4.99m, disp_aft_hatch=2.70m) caption="LOCAL MODE ACTIVE · SERVING TELEMETRY & SCRIPTED CALLOUTS" line="Local mode active. Serving onboard telemetry and scripted callouts."
+12-25 13:18:39.986 17147 17200 I godot   : [COMPUTER] VOICE wav=res://audio/wave2/hls_local_mode.wav
+12-25 13:18:40.288 17147 17200 I godot   : [UNIT] BOOT_STEP idx=2 line="COOLANT LOOP 100% · THERMAL RADIATORS NOMINAL"
+12-25 13:18:40.544 17147 17200 I godot   : [W1] t=1.0 fps=11.0 eng_fps=7 ft=90.9ms draws=453 prims=68952 pos=(0.00,1.80,1.85) vel=0.00 drift=false idle=0.9s xr=stereo
+12-25 13:18:41.032 17147 17200 I godot   : [UNIT] BOOT_STEP idx=3 line="ACTUATORS CALIBRATED · 1/6-G + ZERO-G SERVO LIMITS LOADED"
+12-25 13:18:41.547 17147 17200 I godot   : [W1] t=2.0 fps=23.0 eng_fps=23 ft=43.5ms draws=453 prims=68952 pos=(0.00,1.80,1.85) vel=0.00 drift=false idle=1.9s xr=stereo
+12-25 13:18:41.561 17147 17200 I godot   : [FLOAT] AMBIENT_DRIFT kick=1 speed=0.22 dir=(0.000,-0.495,-0.869)
+12-25 13:18:41.784 17147 17200 I godot   : [UNIT] BOOT_STEP idx=4 line="OPTICS ONLINE · STATION: SHACKLETON RIM · PERMANENT POSTING (ONE-WAY)"
+12-25 13:18:42.526 17147 17200 I godot   : [UNIT] SYSTEMS_NOMINAL unit=OPT-SHK-01
+12-25 13:18:42.526 17147 17200 I godot   : [W1] t=3.0 fps=39.5 eng_fps=37 ft=25.3ms draws=414 prims=67620 pos=(0.00,1.69,1.66) vel=0.22 drift=true idle=2.9s xr=stereo
+12-25 13:18:43.546 17147 17200 I godot   : [W1] t=4.0 fps=51.2 eng_fps=52 ft=19.5ms draws=381 prims=66444 pos=(0.00,1.58,1.46) vel=0.22 drift=true idle=3.9s xr=stereo
+12-25 13:18:44.566 17147 17200 I godot   : [W1] t=5.0 fps=29.5 eng_fps=31 ft=33.9ms draws=495 prims=68658 pos=(0.00,1.47,1.27) vel=0.22 drift=true idle=4.9s xr=stereo
+12-25 13:18:44.866 17147 17200 I godot   : [COMPUTER] FIRE id=w1_spawn trigger=on_first_spawn display=disp_mid_port dist=2.15m (disp_mid_port=2.15m, disp_win_stbd=4.43m, disp_aft_hatch=3.01m) caption="OPT-SHK-01 ONLINE · PERMANENT RIM POSTING · GRAB A RAIL AND PUSH OFF." line="Unit OPT-SHK-01 online aboard HLS Shackleton. Permanent rim posting. Grab a rail and push off."
+12-25 13:18:45.182 17147 17200 I godot   : [COMPUTER] VOICE wav=res://audio/placeholders/w1_spawn.wav
+12-25 13:18:45.559 17147 17200 I godot   : [W1] t=6.0 fps=37.9 eng_fps=36 ft=26.4ms draws=295 prims=62118 pos=(0.00,1.36,1.08) vel=0.22 drift=true idle=5.9s xr=stereo
+12-25 13:18:46.569 17147 17200 I godot   : [W1] t=7.1 fps=47.2 eng_fps=48 ft=21.2ms draws=273 prims=60918 pos=(0.00,1.25,0.88) vel=0.22 drift=true idle=6.9s xr=stereo
+12-25 13:18:47.602 17147 17200 I godot   : [W1] t=8.1 fps=47.2 eng_fps=47 ft=21.2ms draws=411 prims=62634 pos=(0.00,1.14,0.69) vel=0.22 drift=true idle=7.9s xr=stereo
+12-25 13:18:48.616 17147 17200 I godot   : [W1] t=9.1 fps=50.2 eng_fps=49 ft=19.9ms draws=236 prims=58674 pos=(0.00,1.03,0.50) vel=0.22 drift=true idle=8.9s xr=stereo
+12-25 13:18:49.621 17147 17200 I godot   : [W1] t=10.1 fps=47.3 eng_fps=47 ft=21.2ms draws=211 prims=58290 pos=(0.00,0.92,0.30) vel=0.22 drift=true idle=10.0s xr=stereo
+12-25 13:18:50.634 17147 17200 I godot   : [W1] t=11.1 fps=47.7 eng_fps=51 ft=20.9ms draws=192 prims=57812 pos=(0.00,0.81,0.11) vel=0.22 drift=true idle=11.0s xr=stereo
+12-25 13:18:51.689 17147 17200 I godot   : [W1] t=12.1 fps=47.9 eng_fps=51 ft=20.9ms draws=185 prims=57516 pos=(0.00,0.70,-0.08) vel=0.22 drift=true idle=12.0s xr=stereo
+12-25 13:18:52.646 17147 17200 I godot   : [W1] t=13.1 fps=49.4 eng_fps=42 ft=20.3ms draws=176 prims=57158 pos=(0.00,0.59,-0.28) vel=0.22 drift=true idle=13.0s xr=stereo
+12-25 13:18:53.623 17147 17200 I godot   : [FLOAT] MIRROR_BOUNCE hit=floor n=(0.000,1.000,0.000) v_in=(0.000,-0.109,-0.191) v_out=(0.000,0.076,-0.134) retain=0.70 head=(0.00,0.48,-0.47)
+12-25 13:18:53.659 17147 17200 I godot   : [W1] t=14.1 fps=53.2 eng_fps=56 ft=18.8ms draws=159 prims=56022 pos=(0.00,0.49,-0.47) vel=0.15 drift=true idle=14.0s xr=stereo
+12-25 13:18:54.658 17147 17200 I godot   : [W1] t=15.2 fps=46.8 eng_fps=47 ft=21.4ms draws=157 prims=55998 pos=(0.00,0.56,-0.60) vel=0.15 drift=true idle=15.0s xr=stereo

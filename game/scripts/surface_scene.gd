@@ -189,7 +189,7 @@ func build(verify_cfg: Dictionary = {}) -> void:
 		_script_events = ss
 
 	respawn_at_airlock("spawn", false)
-	_say("airlock_exit", "Airlock cycled. Walk onto the elevator platform to ride down to Shackleton rim.")
+	_say("airlock_exit", "Airlock cycled. Unit OPT-SHK-01 stationed at Shackleton Rim (permanent posting). Walk onto the elevator platform.")
 	_refresh_hud(true)
 
 
@@ -663,7 +663,7 @@ func _build_player_rig() -> void:
 	add_child(_head_rig)
 
 	_headlamp = SpotLight3D.new()
-	_headlamp.name = "SuitHeadlamp"
+	_headlamp.name = "UnitHeadlamp"
 	_headlamp.light_color = Color(0.95, 0.97, 1.0)
 	_headlamp.light_energy = 4.5
 	_headlamp.spot_range = 52.0
@@ -698,11 +698,11 @@ void fragment() {
 	_frost_quad.visible = false
 	_head_rig.add_child(_frost_quad)
 
-	# SpaceX Suit HUD panel (always readable in lower-left peripheral)
+	# SpaceX Unit HUD panel (always readable in lower-left peripheral)
 	panel = BeatPanel.new()
-	panel.name = "SuitHudPanel"
+	panel.name = "UnitHudPanel"
 	_head_rig.add_child(panel)
-	panel.build(740, 400, Vector2(0.56, 0.30), "spacex", "suit_hud_panel")
+	panel.build(740, 400, Vector2(0.56, 0.30), "spacex", "unit_hud_panel")
 	panel.position = Vector3(-0.34, -0.17, -0.78)
 	panel.rotation_degrees = Vector3(-3.0, 18.0, 0.0)
 	panel.button_pressed.connect(_on_hud_button)
@@ -898,7 +898,7 @@ func respawn_at_airlock(reason: String = "manual", announce: bool = true) -> voi
 		reason, player_pos.x, player_pos.y, player_pos.z
 	])
 	if announce:
-		_say("respawn_airlock", "Returned to HLS airlock deck. Suit O2 and power restored.")
+		_say("respawn_airlock", "Returned to HLS airlock deck. Coolant loop and power cell restored.")
 	_refresh_hud(true)
 
 
@@ -935,7 +935,7 @@ func _step_off_elevator() -> void:
 	if not _surface_started:
 		_surface_started = true
 		print("[EVA] SURFACE_START pos=(%.1f,%.1f,%.1f)" % [player_pos.x, player_pos.y, player_pos.z])
-	_say("surface_start", "Boots on Shackleton rim. Follow the stops, or board the LTV rover.")
+	_say("surface_start", "Treads on Shackleton rim. Inspect the hull stops, or board the LTV rover.")
 	_refresh_hud(true)
 
 
@@ -962,7 +962,7 @@ func board_rover() -> void:
 			ROVER_CREW_FIT_OFFSET.x, ROVER_CREW_FIT_OFFSET.y, ROVER_CREW_FIT_OFFSET.z
 		])
 	_sync_companion_in_rover()
-	_say("rover_board", "Seated in LTV driver station. WASD drives, L toggles headlights.")
+	_say("rover_board", "Unit coupled to LTV driver station. WASD/stick drives, L toggles headlights.")
 	_refresh_hud(true)
 
 
@@ -980,7 +980,7 @@ func exit_rover() -> void:
 		_rover.remove_child(_companion)
 		add_child(_companion)
 		_companion.call("set_pose", "stand")
-	_say("rover_exit", "Stepped down from the LTV.")
+	_say("rover_exit", "Unit decoupled from the LTV.")
 	_refresh_hud(true)
 
 
@@ -1138,6 +1138,11 @@ func _process_script_events() -> void:
 				mode = Mode.WALKING
 				_on_airlock_deck = false
 				player_pos = Vector3(0.0, sample_terrain_y(0.0, 0.0) - 10.0, 0.0)
+			if ev.has("set_o2_pct"):
+				o2_pct = float(ev["set_o2_pct"])
+				if mode == Mode.WALKING and _on_airlock_deck:
+					_on_airlock_deck = false
+					player_pos = Vector3(0.0, sample_terrain_y(0.0, 22.0), 22.0)
 			if ev.has("probe_tag"):
 				print("[EVA] PROBE tag=%s t=%.2f mode=%d pos=(%.1f,%.1f,%.1f) elev_y=%.1f o2=%.1f" % [
 					str(ev["probe_tag"]), _total_t, mode, player_pos.x, player_pos.y, player_pos.z, elev_y, o2_pct
@@ -1308,7 +1313,7 @@ func _tick_walking(dt: float) -> void:
 	if dist_lz > SOFT_BOUND_RADIUS:
 		if not _bound_warned:
 			_bound_warned = true
-			_say("soft_bound", "Approaching comms range limit. Recommend turning back toward the HLS.")
+			_say("soft_bound", "Approaching local nav range limit. Turning back toward the HLS.")
 		var n := Vector2(player_pos.x, player_pos.z).normalized() * SOFT_BOUND_RADIUS
 		player_pos.x = n.x; player_pos.z = n.y
 	elif dist_lz < SOFT_BOUND_RADIUS - 20.0:
@@ -1423,10 +1428,10 @@ func _tick_suit_and_shadow(dt: float) -> void:
 
 	if o2_pct < 25.0 and not _low_o2_warned:
 		_low_o2_warned = true
-		_say("o2_low", "Suit oxygen below 25 percent. Plan return to the HLS.")
+		_say("o2_low", "Coolant reserve low — return to the ship.")
 	if o2_pct <= 0.1 and not _empty_o2_warned:
 		_empty_o2_warned = true
-		_say("o2_empty", "Reserve oxygen critical. Return to the HLS airlock immediately.")
+		_say("o2_empty", "Coolant loop depleted. Thermal limit reached — return to the HLS airlock immediately.")
 
 	if _frost_quad and _frost_mat:
 		var frost := clampf((5.0 - o2_pct) / 5.0, 0.0, 1.0)
@@ -1445,7 +1450,7 @@ func _tick_suit_and_shadow(dt: float) -> void:
 			if _headlamp:
 				_headlamp.visible = true
 		print("[EVA] SHADOW_ENTER pos=(%.1f,%.1f,%.1f)" % [player_pos.x, player_pos.y, player_pos.z])
-		_say("shadow_enter", "Crossing into permanent shadow. Suit headlamp active — volatiles sample ahead.")
+		_say("shadow_enter", "Crossing into permanent shadow. Unit headlamp active — volatiles sample ahead.")
 	elif not now_shadow and in_shadow:
 		in_shadow = false
 		print("[EVA] SHADOW_EXIT pos=(%.1f,%.1f,%.1f)" % [player_pos.x, player_pos.y, player_pos.z])
@@ -1469,7 +1474,7 @@ func _tick_orion_overhead(dt: float) -> void:
 		_orion_pass.position = Vector3(lerpf(-600.0, 900.0, u), 950.0, lerpf(-450.0, 200.0, u))
 		if in_shadow and not _orion_radio_fired:
 			_orion_radio_fired = true
-			_say("orion_overhead", "Orion overhead in LLO — crew copies your beacon from the dark floor.")
+			_say("orion_overhead", "Orion overhead in LLO — automated relay copies beacon from the dark floor.")
 
 
 func _update_head_rig() -> void:
@@ -1536,16 +1541,16 @@ func _refresh_hud(_force: bool) -> void:
 
 		panel.set_content({
 			"dialect": "spacex",
-			"title": "SUIT OPS · %s" % mode_lbl,
+			"title": "OPT-SHK-01 · %s" % mode_lbl,
 			"subtitle": "SHACKLETON RIM · %s · STOPS %d/%d" % [LOCK_DATE, _completed_stops.size(), _stops.size()],
-			"badge": "SHADOW" if in_shadow else ("LOW O2" if o2_pct < 25.0 else "NOMINAL"),
+			"badge": "SHADOW" if in_shadow else ("LOW COOLANT" if o2_pct < 25.0 else "NOMINAL"),
 			"metrics": [
 				{"label": "ELEV / ALT", "value": "%.1f M" % (elev_y if mode == Mode.ELEVATOR else player_pos.y)},
-				{"label": "O2", "value": "%.0f%%" % o2_pct},
+				{"label": "COOLANT", "value": "%.0f%%" % o2_pct},
 				{"label": "POWER", "value": "%.0f%%" % power_pct},
 			],
 			"bars": [
-				{"label": "SUIT O2", "pct": o2_pct, "text": "%.0f%%" % o2_pct, "color_tag": "warn" if o2_pct < 25.0 else "accent"},
+				{"label": "COOLANT LOOP", "pct": o2_pct, "text": "%.0f%%" % o2_pct, "color_tag": "warn" if o2_pct < 25.0 else "accent"},
 				{"label": "DUST", "pct": dust_pct, "text": "%.0f%%" % dust_pct, "color_tag": "accent"},
 			],
 			"status_line": "WASD MOVE/DRIVE · F INTERACT · L HEADLAMP · RMB LOOK · R RESET · M MENU",

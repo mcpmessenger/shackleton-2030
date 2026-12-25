@@ -79,7 +79,7 @@ func _refresh_panel() -> void:
 	var btns := [
 		{"id": "full", "label": "0  ·  FLY THE MISSION  (BEAT 4 → 5 → CABIN)", "sub": "Orion launch ride, docking, TLI coast & transfer to HLS cabin", "rect": Rect2(26, 84, 908, 72), "accent": true},
 		{"id": "mission_control", "label": "1  ·  MISSION CONTROL", "sub": "Tracking board, launch coverage feeds & flight director telemetry", "rect": Rect2(26, 174, 446, 88), "accent": true},
-		{"id": "cabin", "label": "6  ·  HLS CABIN  (FREE FLOAT)", "sub": "Zero-g float, touchscreen displays, live §A6B voice/text Q&A", "rect": Rect2(488, 174, 446, 88)},
+		{"id": "cabin", "label": "6  ·  HLS CABIN  (UNIT WAKE)", "sub": "OPT-SHK-01 boot sequence, zero-g float & Ship Computer §A6B", "rect": Rect2(488, 174, 446, 88)},
 		{"id": "beat4", "label": "4  ·  BEAT 4 — ORION RIDE  (PLAYER LAUNCH)", "sub": "SLS launch → SRB sep → HLS reveal in window → docking", "rect": Rect2(26, 280, 446, 88)},
 		{"id": "beat5", "label": "5  ·  BEAT 5 — TLI, COAST & TRANSFER", "sub": "Docked burn, Earth shrinks / Moon grows, tunnel → HLS cabin", "rect": Rect2(488, 280, 446, 88)},
 		{"id": "descent", "label": "7  ·  POWERED DESCENT  (1,000 M → SHACKLETON RIM)", "sub": "Raptor profile → 100 m methox ring handover → dust sheet → landing", "rect": Rect2(26, 386, 446, 80), "accent": true},

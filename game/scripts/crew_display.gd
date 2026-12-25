@@ -325,7 +325,7 @@ class _CrewDisplayCanvas extends Control:
 
 		# Right callouts (x = 548..652, strictly inside column divider at 660)
 		draw_line(Vector2(cx + hw, 185.0), Vector2(542.0, 183.0), LINE_DIM, 1.0)
-		_text(Vector2(548.0, 187.0), "CREW CABIN", 11, ACCENT)
+		_text(Vector2(548.0, 187.0), "UNIT BAY", 11, ACCENT)
 
 		draw_line(Vector2(cx + hw, 241.0), Vector2(542.0, 242.0), LINE_DIM, 1.0)
 		_text(Vector2(548.0, 246.0), "CH4 TANK", 11, TEXT_DIM)
@@ -357,7 +357,7 @@ class _CrewDisplayCanvas extends Control:
 		_bar(Rect2(26, 348, 256, 11), float(b2), "BATT 2", b2 + "%", 16)
 
 		draw_line(Vector2(26, 369), Vector2(282, 369), LINE_DIM, 1.0)
-		_text(Vector2(26, 390), "CABIN %s KPA · O2 %s%% · %s°C" % [
+		_text(Vector2(26, 390), "BAY %s KPA · COOLANT %s%% · %s°C" % [
 			str(telemetry.get("cabin_pressure_kpa", "101.2")),
 			str(telemetry.get("cabin_o2_pct", "21.4")),
 			str(telemetry.get("cabin_temp_c", "21.4")),
@@ -391,7 +391,7 @@ class _CrewDisplayCanvas extends Control:
 		_text(Vector2(750, 316), "%s°" % str(telemetry.get("inclination_deg", "89.9")), 17, TEXT_MAIN, HORIZONTAL_ALIGNMENT_RIGHT, 186.0)
 
 		draw_line(Vector2(680, 333), Vector2(936, 333), LINE_DIM, 1.0)
-		_text(Vector2(680, 354), "CREW MOBILITY", 15, ACCENT)
+		_text(Vector2(680, 354), "UNIT MOBILITY", 15, ACCENT)
 		_text(Vector2(680, 377), "STATE", 15, TEXT_DIM)
 		_text(Vector2(750, 377), str(rig_status.get("mode", "STATIONARY")), 16, TEXT_MAIN, HORIZONTAL_ALIGNMENT_RIGHT, 186.0)
 		_text(Vector2(680, 399), "DRIFT", 15, TEXT_DIM)
@@ -436,8 +436,8 @@ class _CrewDisplayCanvas extends Control:
 		_text(Vector2(30, 134), "CABIN ECLSS & POWER", 15, ACCENT)
 		_text(Vector2(30, 170), "CABIN PRESSURE", 14, TEXT_DIM)
 		_text(Vector2(240, 170), "%s KPA" % str(telemetry.get("cabin_pressure_kpa", "101.2")), 18, TEXT_MAIN, HORIZONTAL_ALIGNMENT_RIGHT, 210.0)
-		_text(Vector2(30, 200), "O2 / CO2 MIX", 14, TEXT_DIM)
-		_text(Vector2(240, 200), "%s%%  /  %s%%" % [str(telemetry.get("cabin_o2_pct", "21.4")), str(telemetry.get("cabin_co2_pct", "0.32"))], 17, TEXT_MAIN, HORIZONTAL_ALIGNMENT_RIGHT, 210.0)
+		_text(Vector2(30, 200), "BAY PRESS / COOLANT", 14, TEXT_DIM)
+		_text(Vector2(240, 200), "%s KPA / %s%%" % [str(telemetry.get("cabin_pressure_kpa", "101.2")), str(telemetry.get("cabin_o2_pct", "21.4"))], 17, TEXT_MAIN, HORIZONTAL_ALIGNMENT_RIGHT, 210.0)
 		_text(Vector2(30, 230), "CABIN TEMP", 14, TEXT_DIM)
 		_text(Vector2(240, 230), "%s °C" % str(telemetry.get("cabin_temp_c", "21.4")), 18, TEXT_MAIN, HORIZONTAL_ALIGNMENT_RIGHT, 210.0)
 		_text(Vector2(30, 260), "BUS VOLTAGE / LOAD", 14, TEXT_DIM)
@@ -453,7 +453,7 @@ class _CrewDisplayCanvas extends Control:
 
 		_text(Vector2(510, 134), "CABIN CONTROLS (LOCAL DISPLAY)", 14, ACCENT)
 		_draw_button(Rect2(510, 152, 416, 52), "CABIN LIGHTS", LIGHT_MODES[cabin_lights_idx], "btn_lights", cabin_lights_idx != 0)
-		_draw_button(Rect2(510, 224, 416, 52), "O2 SCRUBBER", "PRIMARY" if o2_scrubber_primary else "BACKUP", "btn_scrubber", not o2_scrubber_primary)
+		_draw_button(Rect2(510, 224, 416, 52), "THERMAL LOOP", "PRIMARY" if o2_scrubber_primary else "BACKUP", "btn_scrubber", not o2_scrubber_primary)
 		_draw_button(Rect2(510, 296, 416, 52), "RUN HATCH SEAL CHECK", "", "btn_hatch_check", hatch_check_note != "NOT RUN")
 
 		draw_rect(Rect2(510, 368, 416, 58), Color(0.036, 0.05, 0.078), true)
@@ -476,7 +476,7 @@ class _CrewDisplayCanvas extends Control:
 		_text(Vector2(220, 290), "%s KM  ·  %s M/S" % [str(telemetry.get("altitude_km", "100.0")), str(telemetry.get("orbital_vel_ms", "1633"))], 16, TEXT_MAIN, HORIZONTAL_ALIGNMENT_RIGHT, 230.0)
 		_text(Vector2(30, 320), "INCLINATION", 14, TEXT_DIM)
 		_text(Vector2(220, 320), "%s°" % str(telemetry.get("inclination_deg", "89.9")), 16, TEXT_MAIN, HORIZONTAL_ALIGNMENT_RIGHT, 230.0)
-		_text(Vector2(30, 350), "CREW MOBILITY", 14, TEXT_DIM)
+		_text(Vector2(30, 350), "UNIT MOBILITY", 14, TEXT_DIM)
 		_text(Vector2(220, 350), "%s · %.2f M/S" % [str(rig_status.get("mode", "STATIONARY")), float(rig_status.get("speed", 0.0))], 15, TEXT_MAIN, HORIZONTAL_ALIGNMENT_RIGHT, 230.0)
 		_text(Vector2(30, 380), "PERF / RAIL", 14, TEXT_DIM)
 		_text(Vector2(200, 380), "%d FPS · %s" % [int(rig_status.get("fps", 0)), str(rig_status.get("rail", "NO RAIL"))], 13, TEXT_MAIN, HORIZONTAL_ALIGNMENT_RIGHT, 250.0)
@@ -510,7 +510,7 @@ class _CrewDisplayCanvas extends Control:
 		draw_line(Vector2(20, 60), Vector2(VP_W - 20, 60), LINE_DIM, 1.0)
 		draw_rect(Rect2(20, 18, 4, 28), ACCENT, true)
 		_text(Vector2(36, 38), "SHACKLETON 2030", 25, TEXT_MAIN)
-		_text(Vector2(36, 55), "HLS CREW DISPLAY  ·  %s" % role_title, 13, TEXT_DIM)
+		_text(Vector2(36, 55), "HLS UNIT DISPLAY  ·  %s" % role_title, 13, TEXT_DIM)
 
 		var met := str(telemetry.get("met", "T+02:14:38"))
 		_text(Vector2(350, 38), met, 23, TEXT_MAIN, HORIZONTAL_ALIGNMENT_CENTER, 220.0)

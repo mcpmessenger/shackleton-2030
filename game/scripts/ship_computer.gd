@@ -16,8 +16,8 @@ const LOCAL_MODE_WAV := "res://audio/wave2/hls_local_mode.wav"
 const MODEL_ID := "openai/gpt-4.1-mini"
 const LIVE_TIMEOUT_SEC := 2.35
 
-const SYSTEM_PROMPT_TEMPLATE := """You are the Ship's Computer aboard the Starship HLS (Shackleton 2030).
-VOICE: Calm, concise, procedural SpaceX flight-ops style. Maximum 1-2 short spoken sentences. No markdown.
+const SYSTEM_PROMPT_TEMPLATE := """You are the onboard Ship Computer aboard Starship HLS (Shackleton 2030), interfacing directly with autonomous unit OPT-SHK-01 permanently stationed at Shackleton Rim.
+VOICE: Calm, concise, terse machine flight-ops register. Maximum 1-2 short spoken sentences. No markdown. No human-operator or Earth-control-link framing.
 GROUNDING RULE (ABSOLUTE): Answer ONLY using the LIVE TELEMETRY and FACTS CORPUS provided below.
 - Quote exact numeric values from LIVE TELEMETRY when asked about current state.
 - Answer vehicle specs strictly from FACTS CORPUS.

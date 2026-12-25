@@ -1,0 +1,42 @@
+--------- beginning of main
+12-25 13:19:01.567 17406 17406 E godot   : WARNING: Property not found: 'xr/openxr/extensions/hand_tracking'.
+12-25 13:19:01.567 17406 17406 E godot   :    at: get_setting_with_override (core/config/project_settings.cpp:439)
+12-25 13:19:02.258 17406 17458 I godot   : Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+12-25 13:19:02.908 17406 17458 I godot   : OpenXR: Created instance for OpenXR 1.1.63
+12-25 13:19:02.908 17406 17458 I godot   : OpenXR: Running on OpenXR runtime:  Pico XRRuntime()   31617.0.65537
+12-25 13:19:03.105 17406 17458 I godot   : OpenGL API OpenGL ES 3.2.0 V@0772.0 (ANGLE 2.1.24130 git hash: 3254f9e8f440) - Compatibility - Using Device: Google Inc. (Qualcomm) - ANGLE Adreno (TM) 740 (Qualcomm, Vulkan 1.3.0 (AMD Radeon(TM) Graphics (0x00001638)), Qualcomm-2.0.279)
+12-25 13:19:03.183 17406 17458 I godot   : 
+12-25 13:19:06.753 17406 17458 I godot   : [W2] Loaded verify config start_mode=surface offline=true probes=0
+12-25 13:19:06.777 17406 17458 I godot   : [W1] OpenXR initialised; viewport.use_xr = true (stereo)
+12-25 13:19:06.778 17406 17458 I godot   : [W2] ENTER_MODE mode=surface full_run=false
+12-25 13:19:07.855 17406 17458 I godot   : [ROVER] INTEGRATED tris=23502 fit_offset=(0.00,-0.67,-0.24)
+12-25 13:19:07.902 17406 17458 I godot   : [EVA] RESPAWN anchor=airlock reason=spawn pos=(0.00,35.00,3.85)
+12-25 13:19:07.905 17406 17458 I godot   : [EVA] CALLOUT key=airlock_exit text="Airlock cycled. Unit OPT-SHK-01 stationed at Shackleton Rim (permanent posting). Walk onto the elevator platform."
+12-25 13:19:07.921 17406 17458 I godot   : [W1] OpenXR session begun
+12-25 13:19:09.529 17406 17458 I godot   : [W2] beat=surface t=1.0 fps=21.9 eng_fps=14 ft=45.6ms draws=25 prims=54822 xr=stereo
+12-25 13:19:10.469 17406 17458 I godot   : [EVA] PROBE tag=coolant_low t=1.50 mode=1 pos=(0.0,1.1,22.0) elev_y=35.0 o2=22.0
+12-25 13:19:10.469 17406 17458 I godot   : [EVA] SURFACE_START pos=(0.0,1.1,22.0)
+12-25 13:19:10.470 17406 17458 I godot   : [EVA] CALLOUT key=o2_low text="Coolant reserve low — return to the ship."
+12-25 13:19:10.562 17406 17458 I godot   : [W2] beat=surface t=2.0 fps=43.3 eng_fps=41 ft=23.1ms draws=5 prims=22142 xr=stereo
+12-25 13:19:10.986 17406 17458 I godot   : [EVA] INPUT stick=(0.00,0.00) key=(0.00,0.00) pos=(0.00,1.06,22.00) yaw=180.0
+12-25 13:19:11.585 17406 17458 I godot   : [W2] beat=surface t=3.0 fps=60.1 eng_fps=59 ft=16.6ms draws=5 prims=22142 xr=stereo
+12-25 13:19:12.587 17406 17458 I godot   : [W2] beat=surface t=4.0 fps=58.4 eng_fps=59 ft=17.1ms draws=5 prims=22142 xr=stereo
+12-25 13:19:12.971 17406 17458 I godot   : [EVA] PROBE tag=coolant_empty t=4.01 mode=1 pos=(0.0,1.1,22.0) elev_y=35.0 o2=0.0
+12-25 13:19:12.971 17406 17458 I godot   : [EVA] CALLOUT key=o2_empty text="Coolant loop depleted. Thermal limit reached — return to the HLS airlock immediately."
+12-25 13:19:13.030 17406 17458 I godot   : [EVA] INPUT stick=(0.00,0.00) key=(0.00,0.00) pos=(0.00,1.06,22.00) yaw=180.0
+12-25 13:19:13.601 17406 17458 I godot   : [W2] beat=surface t=5.1 fps=57.2 eng_fps=58 ft=17.5ms draws=6 prims=22144 xr=stereo
+12-25 13:19:14.611 17406 17458 I godot   : [W2] beat=surface t=6.1 fps=59.9 eng_fps=60 ft=16.7ms draws=70 prims=23128 xr=stereo
+12-25 13:19:15.039 17406 17458 I godot   : [EVA] INPUT stick=(0.00,0.00) key=(0.00,0.00) pos=(0.00,1.06,22.00) yaw=180.0
+12-25 13:19:15.611 17406 17458 I godot   : [W2] beat=surface t=7.1 fps=58.8 eng_fps=57 ft=17.0ms draws=70 prims=23128 xr=stereo
+12-25 13:19:16.610 17406 17458 I godot   : [W2] beat=surface t=8.1 fps=59.4 eng_fps=61 ft=16.8ms draws=6 prims=22144 xr=stereo
+12-25 13:19:17.029 17406 17458 I godot   : [EVA] INPUT stick=(0.00,0.00) key=(0.00,0.00) pos=(0.00,1.06,22.00) yaw=180.0
+12-25 13:19:17.594 17406 17458 I godot   : [W2] beat=surface t=9.1 fps=58.9 eng_fps=60 ft=17.0ms draws=6 prims=22144 xr=stereo
+12-25 13:19:18.594 17406 17458 I godot   : [W2] beat=surface t=10.1 fps=59.0 eng_fps=60 ft=17.0ms draws=6 prims=22144 xr=stereo
+12-25 13:19:19.013 17406 17458 I godot   : [EVA] INPUT stick=(0.00,0.00) key=(0.00,0.00) pos=(0.00,1.06,22.00) yaw=180.0
+12-25 13:19:19.610 17406 17458 I godot   : [W2] beat=surface t=11.1 fps=60.1 eng_fps=60 ft=16.6ms draws=6 prims=22144 xr=stereo
+12-25 13:19:20.626 17406 17458 I godot   : [W2] beat=surface t=12.1 fps=60.1 eng_fps=60 ft=16.6ms draws=6 prims=22144 xr=stereo
+12-25 13:19:21.025 17406 17458 I godot   : [EVA] INPUT stick=(0.00,0.00) key=(0.00,0.00) pos=(0.00,1.06,22.00) yaw=180.0
+12-25 13:19:21.626 17406 17458 I godot   : [W2] beat=surface t=13.1 fps=59.9 eng_fps=60 ft=16.7ms draws=6 prims=22144 xr=stereo
+12-25 13:19:22.643 17406 17458 I godot   : [W2] beat=surface t=14.1 fps=60.0 eng_fps=59 ft=16.7ms draws=6 prims=22144 xr=stereo
+12-25 13:19:23.061 17406 17458 I godot   : [EVA] INPUT stick=(0.00,0.00) key=(0.00,0.00) pos=(0.00,1.06,22.00) yaw=180.0
+12-25 13:19:23.641 17406 17458 I godot   : [W2] beat=surface t=15.1 fps=60.0 eng_fps=60 ft=16.7ms draws=6 prims=22144 xr=stereo
