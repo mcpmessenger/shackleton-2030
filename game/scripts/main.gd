@@ -16,6 +16,7 @@ var xr_active := false
 # Persistent OpenXR origin used by Mission Select & Beats 1-5 (hidden while in Wave 1 Cabin)
 var menu_origin: XROrigin3D
 var menu_cam: XRCamera3D
+var menu_left: XRController3D
 var menu_right: XRController3D
 var menu_laser: MeshInstance3D
 var menu_overlay: GlassMonitorOverlay
@@ -113,6 +114,12 @@ func _build_menu_rig() -> void:
 	menu_cam.near = 0.08
 	menu_cam.far = 3600.0
 	menu_origin.add_child(menu_cam)
+
+	menu_left = XRController3D.new()
+	menu_left.name = "menu_left_hand"
+	menu_left.tracker = &"left_hand"
+	menu_left.pose = &"aim"
+	menu_origin.add_child(menu_left)
 
 	menu_right = XRController3D.new()
 	menu_right.name = "menu_right_hand"
@@ -303,6 +310,7 @@ func _enter_mode(mode: String, is_full_run: bool, from_beat5: bool = false) -> v
 	elif mode == "surface":
 		var sf := SurfaceScene.new()
 		add_child(sf)
+		sf.set_xr_controllers(menu_left, menu_right)
 		sf.build(_verify_cfg)
 		sf.menu_requested.connect(func(): _enter_mode("mission_select", false))
 		active_scene = sf

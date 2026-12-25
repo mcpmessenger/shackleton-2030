@@ -1,0 +1,97 @@
+--------- beginning of main
+12-25 00:11:25.687  7855  7855 E godot   : WARNING: Property not found: 'xr/openxr/extensions/hand_tracking'.
+12-25 00:11:25.687  7855  7855 E godot   :    at: get_setting_with_override (core/config/project_settings.cpp:439)
+12-25 00:11:26.249  7855  7914 I godot   : Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+12-25 00:11:26.819  7855  7914 I godot   : OpenXR: Created instance for OpenXR 1.1.63
+12-25 00:11:26.819  7855  7914 I godot   : OpenXR: Running on OpenXR runtime:  Pico XRRuntime()   31929.0.65537
+12-25 00:11:26.995  7855  7914 I godot   : OpenGL API OpenGL ES 3.2.0 V@0772.0 (ANGLE 2.1.24130 git hash: 3254f9e8f440) - Compatibility - Using Device: Google Inc. (Qualcomm) - ANGLE Adreno (TM) 740 (Qualcomm, Vulkan 1.3.0 (AMD Radeon(TM) Graphics (0x00001638)), Qualcomm-2.0.279)
+12-25 00:11:27.034  7855  7914 I godot   : 
+12-25 00:11:31.206  7855  7914 I godot   : [W2] Loaded verify config start_mode=surface offline=true probes=0
+12-25 00:11:31.234  7855  7914 I godot   : [W1] OpenXR initialised; viewport.use_xr = true (stereo)
+12-25 00:11:31.235  7855  7914 I godot   : [W2] ENTER_MODE mode=surface full_run=false
+12-25 00:11:32.415  7855  7914 I godot   : [ROVER] INTEGRATED tris=23502 fit_offset=(0.00,-0.67,-0.24)
+12-25 00:11:32.476  7855  7914 I godot   : [EVA] RESPAWN anchor=airlock reason=spawn pos=(0.00,35.00,3.85)
+12-25 00:11:32.477  7855  7914 I godot   : [EVA] CALLOUT key=airlock_exit text="Airlock cycled. Walk onto the elevator platform to ride down to Shackleton rim."
+12-25 00:11:32.490  7855  7914 I godot   : [W1] OpenXR session begun
+12-25 00:11:34.060  7855  7914 I godot   : [W2] beat=surface t=1.1 fps=21.2 eng_fps=4 ft=47.1ms draws=25 prims=54822 xr=stereo
+12-25 00:11:35.062  7855  7914 I godot   : [W2] beat=surface t=2.1 fps=51.7 eng_fps=36 ft=19.3ms draws=25 prims=54822 xr=stereo
+12-25 00:11:35.363  7855  7914 I godot   : [EVA] INPUT stick=(0.00,0.00) key=(0.00,0.00) pos=(0.00,35.00,3.85) yaw=180.0
+12-25 00:11:35.896  7855  7914 I godot   : [EVA] ELEVATOR_BOARD end=top pos=(-0.00,35.00,4.45)
+12-25 00:11:36.080  7855  7914 I godot   : [W2] beat=surface t=3.1 fps=60.0 eng_fps=60 ft=16.7ms draws=14 prims=27100 xr=stereo
+12-25 00:11:37.090  7855  7914 I godot   : [W2] beat=surface t=4.1 fps=59.7 eng_fps=59 ft=16.8ms draws=67 prims=23402 xr=stereo
+12-25 00:11:37.373  7855  7914 I godot   : [EVA] INPUT stick=(0.00,1.00) key=(0.00,0.00) pos=(-0.00,35.00,6.18) yaw=180.0
+12-25 00:11:38.091  7855  7914 I godot   : [W2] beat=surface t=5.1 fps=58.9 eng_fps=60 ft=17.0ms draws=5 prims=22142 xr=stereo
+12-25 00:11:38.322  7855  7914 I godot   : [EVA] CALLOUT key=elev_down text="Elevator descending. Thirty-five meters to the Shackleton rim."
+12-25 00:11:39.106  7855  7914 I godot   : [W2] beat=surface t=6.1 fps=60.3 eng_fps=59 ft=16.6ms draws=16 prims=49902 xr=stereo
+12-25 00:11:40.103  7855  7914 I godot   : [W2] beat=surface t=7.1 fps=59.6 eng_fps=60 ft=16.8ms draws=16 prims=49902 xr=stereo
+12-25 00:11:41.105  7855  7914 I godot   : [W2] beat=surface t=8.1 fps=60.0 eng_fps=60 ft=16.7ms draws=16 prims=49902 xr=stereo
+12-25 00:11:42.106  7855  7914 I godot   : [W2] beat=surface t=9.1 fps=60.0 eng_fps=60 ft=16.7ms draws=18 prims=49926 xr=stereo
+12-25 00:11:43.106  7855  7914 I godot   : [W2] beat=surface t=10.1 fps=60.0 eng_fps=60 ft=16.7ms draws=18 prims=49926 xr=stereo
+12-25 00:11:44.107  7855  7914 I godot   : [W2] beat=surface t=11.1 fps=60.0 eng_fps=60 ft=16.7ms draws=79 prims=50840 xr=stereo
+12-25 00:11:45.106  7855  7914 I godot   : [W2] beat=surface t=12.1 fps=60.0 eng_fps=61 ft=16.7ms draws=18 prims=49926 xr=stereo
+12-25 00:11:46.106  7855  7914 I godot   : [W2] beat=surface t=13.1 fps=60.0 eng_fps=59 ft=16.7ms draws=18 prims=49926 xr=stereo
+12-25 00:11:47.105  7855  7914 I godot   : [W2] beat=surface t=14.1 fps=60.0 eng_fps=60 ft=16.7ms draws=18 prims=49926 xr=stereo
+12-25 00:11:48.105  7855  7914 I godot   : [W2] beat=surface t=15.1 fps=60.0 eng_fps=60 ft=16.7ms draws=18 prims=49926 xr=stereo
+12-25 00:11:49.105  7855  7914 I godot   : [W2] beat=surface t=16.1 fps=60.0 eng_fps=60 ft=16.7ms draws=18 prims=49926 xr=stereo
+12-25 00:11:50.106  7855  7914 I godot   : [W2] beat=surface t=17.1 fps=60.0 eng_fps=60 ft=16.7ms draws=18 prims=49926 xr=stereo
+12-25 00:11:51.106  7855  7914 I godot   : [W2] beat=surface t=18.1 fps=60.0 eng_fps=60 ft=16.7ms draws=18 prims=49926 xr=stereo
+12-25 00:11:52.106  7855  7914 I godot   : [W2] beat=surface t=19.1 fps=60.0 eng_fps=60 ft=16.7ms draws=18 prims=49926 xr=stereo
+12-25 00:11:53.106  7855  7914 I godot   : [W2] beat=surface t=20.1 fps=60.0 eng_fps=60 ft=16.7ms draws=18 prims=49926 xr=stereo
+12-25 00:11:54.103  7855  7914 I godot   : [W2] beat=surface t=21.1 fps=60.0 eng_fps=60 ft=16.7ms draws=18 prims=49926 xr=stereo
+12-25 00:11:55.107  7855  7914 I godot   : [W2] beat=surface t=22.1 fps=60.0 eng_fps=60 ft=16.7ms draws=18 prims=49926 xr=stereo
+12-25 00:11:56.106  7855  7914 I godot   : [W2] beat=surface t=23.1 fps=60.0 eng_fps=60 ft=16.7ms draws=18 prims=49926 xr=stereo
+12-25 00:11:57.106  7855  7914 I godot   : [W2] beat=surface t=24.1 fps=60.0 eng_fps=60 ft=16.7ms draws=79 prims=50840 xr=stereo
+12-25 00:11:58.106  7855  7914 I godot   : [W2] beat=surface t=25.1 fps=60.0 eng_fps=60 ft=16.7ms draws=18 prims=49926 xr=stereo
+12-25 00:11:59.103  7855  7914 I godot   : [W2] beat=surface t=26.1 fps=60.0 eng_fps=60 ft=16.7ms draws=18 prims=49926 xr=stereo
+12-25 00:12:00.107  7855  7914 I godot   : [W2] beat=surface t=27.1 fps=60.0 eng_fps=60 ft=16.7ms draws=18 prims=49926 xr=stereo
+12-25 00:12:01.135  7855  7914 I godot   : [W2] beat=surface t=28.1 fps=59.0 eng_fps=59 ft=17.0ms draws=17 prims=49590 xr=stereo
+12-25 00:12:02.122  7855  7914 I godot   : [W2] beat=surface t=29.2 fps=57.6 eng_fps=58 ft=17.4ms draws=17 prims=49590 xr=stereo
+12-25 00:12:03.123  7855  7914 I godot   : [W2] beat=surface t=30.2 fps=60.0 eng_fps=60 ft=16.7ms draws=78 prims=50504 xr=stereo
+12-25 00:12:04.123  7855  7914 I godot   : [W2] beat=surface t=31.2 fps=60.0 eng_fps=60 ft=16.7ms draws=15 prims=49566 xr=stereo
+12-25 00:12:05.122  7855  7914 I godot   : [W2] beat=surface t=32.2 fps=60.0 eng_fps=60 ft=16.7ms draws=15 prims=49566 xr=stereo
+12-25 00:12:06.123  7855  7914 I godot   : [W2] beat=surface t=33.2 fps=60.0 eng_fps=60 ft=16.7ms draws=15 prims=49566 xr=stereo
+12-25 00:12:07.123  7855  7914 I godot   : [W2] beat=surface t=34.2 fps=60.0 eng_fps=60 ft=16.7ms draws=15 prims=49566 xr=stereo
+12-25 00:12:08.122  7855  7914 I godot   : [W2] beat=surface t=35.2 fps=60.0 eng_fps=60 ft=16.7ms draws=15 prims=49566 xr=stereo
+12-25 00:12:09.123  7855  7914 I godot   : [W2] beat=surface t=36.2 fps=60.0 eng_fps=60 ft=16.7ms draws=15 prims=49566 xr=stereo
+12-25 00:12:10.122  7855  7914 I godot   : [W2] beat=surface t=37.2 fps=60.0 eng_fps=60 ft=16.7ms draws=15 prims=49566 xr=stereo
+12-25 00:12:11.123  7855  7914 I godot   : [W2] beat=surface t=38.2 fps=60.0 eng_fps=60 ft=16.7ms draws=15 prims=49566 xr=stereo
+12-25 00:12:12.123  7855  7914 I godot   : [W2] beat=surface t=39.2 fps=60.0 eng_fps=60 ft=16.7ms draws=15 prims=49566 xr=stereo
+12-25 00:12:13.122  7855  7914 I godot   : [W2] beat=surface t=40.2 fps=60.0 eng_fps=60 ft=16.7ms draws=15 prims=49566 xr=stereo
+12-25 00:12:14.123  7855  7914 I godot   : [W2] beat=surface t=41.2 fps=60.0 eng_fps=60 ft=16.7ms draws=15 prims=49566 xr=stereo
+12-25 00:12:15.123  7855  7914 I godot   : [W2] beat=surface t=42.2 fps=60.0 eng_fps=60 ft=16.7ms draws=15 prims=49566 xr=stereo
+12-25 00:12:16.123  7855  7914 I godot   : [W2] beat=surface t=43.2 fps=60.0 eng_fps=60 ft=16.7ms draws=76 prims=50476 xr=stereo
+12-25 00:12:17.139  7855  7914 I godot   : [W2] beat=surface t=44.2 fps=60.0 eng_fps=60 ft=16.7ms draws=15 prims=49566 xr=stereo
+12-25 00:12:18.138  7855  7914 I godot   : [W2] beat=surface t=45.2 fps=60.0 eng_fps=59 ft=16.7ms draws=15 prims=49566 xr=stereo
+12-25 00:12:19.140  7855  7914 I godot   : [W2] beat=surface t=46.2 fps=60.0 eng_fps=60 ft=16.7ms draws=15 prims=49566 xr=stereo
+12-25 00:12:20.139  7855  7914 I godot   : [W2] beat=surface t=47.2 fps=60.0 eng_fps=60 ft=16.7ms draws=15 prims=49566 xr=stereo
+12-25 00:12:21.139  7855  7914 I godot   : [W2] beat=surface t=48.2 fps=60.0 eng_fps=60 ft=16.7ms draws=15 prims=49566 xr=stereo
+12-25 00:12:22.140  7855  7914 I godot   : [W2] beat=surface t=49.2 fps=60.0 eng_fps=60 ft=16.7ms draws=15 prims=49566 xr=stereo
+12-25 00:12:23.139  7855  7914 I godot   : [W2] beat=surface t=50.2 fps=60.0 eng_fps=60 ft=16.7ms draws=15 prims=49566 xr=stereo
+12-25 00:12:24.140  7855  7914 I godot   : [W2] beat=surface t=51.2 fps=60.0 eng_fps=60 ft=16.7ms draws=15 prims=49566 xr=stereo
+12-25 00:12:25.140  7855  7914 I godot   : [W2] beat=surface t=52.2 fps=60.0 eng_fps=60 ft=16.7ms draws=15 prims=49566 xr=stereo
+12-25 00:12:26.139  7855  7914 I godot   : [W2] beat=surface t=53.2 fps=60.0 eng_fps=60 ft=16.7ms draws=15 prims=49566 xr=stereo
+12-25 00:12:27.139  7855  7914 I godot   : [W2] beat=surface t=54.2 fps=60.0 eng_fps=60 ft=16.7ms draws=15 prims=49566 xr=stereo
+12-25 00:12:27.829  7855  7914 I godot   : [EVA] ELEVATOR_DOWN dur=49.5s
+12-25 00:12:27.834  7855  7914 I godot   : [EVA] CALLOUT key=elev_bottom text="Elevator at surface. Walk forward off the platform onto Shackleton rim."
+12-25 00:12:27.838  7855  7914 I godot   : [EVA] INPUT stick=(0.00,0.00) key=(0.00,0.00) pos=(0.00,0.35,5.40) yaw=180.0
+12-25 00:12:28.155  7855  7914 I godot   : [W2] beat=surface t=55.2 fps=57.3 eng_fps=60 ft=17.5ms draws=11 prims=26750 xr=stereo
+12-25 00:12:29.155  7855  7914 I godot   : [W2] beat=surface t=56.2 fps=59.3 eng_fps=57 ft=16.9ms draws=5 prims=22142 xr=stereo
+12-25 00:12:29.474  7855  7914 I godot   : [EVA] ELEVATOR_EXIT end=bottom pos=(-0.00,0.30,6.36)
+12-25 00:12:29.474  7855  7914 I godot   : [EVA] SURFACE_START pos=(-0.0,0.3,6.4)
+12-25 00:12:29.825  7855  7914 I godot   : [EVA] INPUT stick=(0.00,1.00) key=(0.00,0.00) pos=(-0.00,0.32,6.78) yaw=180.0
+12-25 00:12:30.174  7855  7914 I godot   : [W2] beat=surface t=57.2 fps=60.0 eng_fps=60 ft=16.7ms draws=5 prims=22142 xr=stereo
+12-25 00:12:31.173  7855  7914 I godot   : [W2] beat=surface t=58.2 fps=59.5 eng_fps=60 ft=16.8ms draws=5 prims=22142 xr=stereo
+12-25 00:12:31.824  7855  7914 I godot   : [EVA] INPUT stick=(0.00,1.00) key=(0.00,0.00) pos=(-0.00,0.44,9.19) yaw=180.0
+12-25 00:12:32.173  7855  7914 I godot   : [W2] beat=surface t=59.2 fps=60.0 eng_fps=60 ft=16.7ms draws=5 prims=22142 xr=stereo
+12-25 00:12:33.174  7855  7914 I godot   : [W2] beat=surface t=60.2 fps=60.0 eng_fps=60 ft=16.7ms draws=5 prims=22142 xr=stereo
+12-25 00:12:33.841  7855  7914 I godot   : [EVA] INPUT stick=(0.00,1.00) key=(0.00,0.00) pos=(-0.00,0.56,11.61) yaw=180.0
+12-25 00:12:34.173  7855  7914 I godot   : [W2] beat=surface t=61.2 fps=60.0 eng_fps=60 ft=16.7ms draws=5 prims=22142 xr=stereo
+12-25 00:12:35.174  7855  7914 I godot   : [W2] beat=surface t=62.2 fps=60.0 eng_fps=60 ft=16.7ms draws=69 prims=23100 xr=stereo
+12-25 00:12:35.856  7855  7914 I godot   : [EVA] INPUT stick=(0.00,1.00) key=(0.00,0.00) pos=(-0.00,0.67,14.03) yaw=180.0
+12-25 00:12:36.174  7855  7914 I godot   : [W2] beat=surface t=63.2 fps=60.0 eng_fps=60 ft=16.7ms draws=5 prims=22142 xr=stereo
+12-25 00:12:37.173  7855  7914 I godot   : [W2] beat=surface t=64.2 fps=60.0 eng_fps=60 ft=16.7ms draws=5 prims=22142 xr=stereo
+12-25 00:12:37.881  7855  7914 I godot   : [EVA] INPUT stick=(0.00,0.00) key=(0.00,0.00) pos=(-0.00,0.69,14.43) yaw=71.3
+12-25 00:12:38.237  7855  7914 I godot   : [W2] beat=surface t=65.3 fps=47.4 eng_fps=60 ft=21.1ms draws=101 prims=62502 xr=stereo
+12-25 00:12:39.263  7855  7914 I godot   : [W2] beat=surface t=66.3 fps=52.2 eng_fps=38 ft=19.1ms draws=120 prims=68730 xr=stereo
+12-25 00:12:39.997  7855  7914 I godot   : [EVA] INPUT stick=(0.00,0.00) key=(0.00,0.00) pos=(-0.00,0.69,14.43) yaw=-8.5
+12-25 00:12:40.277  7855  7914 I godot   : [W2] beat=surface t=67.3 fps=60.1 eng_fps=60 ft=16.6ms draws=120 prims=68730 xr=stereo

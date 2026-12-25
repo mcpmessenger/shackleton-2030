@@ -50,6 +50,10 @@ const SHIP_REFILL_RADIUS := 16.0        # m around HLS
 const SOFT_BOUND_RADIUS := 330.0        # m playable rim soft perimeter
 const SHADOW_ENTER_X := 220.0           # m east toward crater floor -> permanent shadow
 const LOOK_SENS := 0.0028
+const XR_STICK_DEADZONE := 0.15
+const XR_TURN_RATE := 1.5707963         # ~90 deg/s smooth yaw on right stick
+const XR_PITCH_RATE := 1.1344640        # ~65 deg/s smooth pitch on right stick
+const INPUT_LOG_SEC := 2.0
 
 enum Mode { ELEVATOR, WALKING, DRIVING }
 
@@ -135,6 +139,13 @@ var _rover_drive_logged := false
 var _current_caption := ""
 var _hud_timer := 0.0
 var _total_t := 0.0
+var _input_log_timer := 0.0
+var _xr_left: XRController3D = null
+var _xr_right: XRController3D = null
+var _prev_xr_interact := false
+var _prev_xr_menu := false
+var _last_stick_raw := Vector2.ZERO
+var _last_key_raw := Vector2.ZERO
 
 # Input & verification script
 var _mouse_dragging := false
@@ -147,6 +158,11 @@ var _script_drive := Vector2.ZERO
 var _script_cam_override := false
 var _script_cam_pos := Vector3.ZERO
 var _script_cam_look := Vector3.ZERO
+
+
+func set_xr_controllers(left_ctrl: XRController3D, right_ctrl: XRController3D) -> void:
+	_xr_left = left_ctrl
+	_xr_right = right_ctrl
 
 
 func build(verify_cfg: Dictionary = {}) -> void:
@@ -1132,8 +1148,28 @@ func _process(delta: float) -> void:
 	var dt := minf(delta, 0.05)
 	_total_t += dt
 	_hud_timer += dt
+	_input_log_timer += dt
 
 	_process_script_events()
+
+	# OpenXR right controller look, interact (A/trigger), and airlock rescue (menu_button)
+	if _xr_right and _xr_right.get_is_active():
+		var r_stick := _xr_right.get_vector2(&"primary")
+		if absf(r_stick.x) > XR_STICK_DEADZONE:
+			look_yaw = wrapf(look_yaw - r_stick.x * XR_TURN_RATE * dt, -PI, PI)
+		if absf(r_stick.y) > XR_STICK_DEADZONE:
+			look_pitch = clampf(look_pitch + r_stick.y * XR_PITCH_RATE * dt, -1.15, 1.05)
+		var xr_interact := _xr_right.is_button_pressed(&"ax_button") or _xr_right.is_button_pressed(&"trigger_click") or _xr_right.get_float(&"trigger") > 0.45
+		if xr_interact and not _prev_xr_interact:
+			_interact_nearest()
+		_prev_xr_interact = xr_interact
+	else:
+		_prev_xr_interact = false
+
+	var xr_menu := (_xr_left != null and _xr_left.get_is_active() and _xr_left.is_button_pressed(&"menu_button")) or (_xr_right != null and _xr_right.get_is_active() and _xr_right.is_button_pressed(&"menu_button"))
+	if xr_menu and not _prev_xr_menu:
+		respawn_at_airlock("xr_menu")
+	_prev_xr_menu = xr_menu
 
 	# Gamepad look + Start button rescue -> always airlock
 	for joy in Input.get_connected_joypads():
@@ -1157,6 +1193,15 @@ func _process(delta: float) -> void:
 	_tick_suit_and_shadow(dt)
 	_tick_orion_overhead(dt)
 	_update_head_rig()
+
+	if (mode == Mode.WALKING or mode == Mode.DRIVING) and _input_log_timer >= INPUT_LOG_SEC:
+		_input_log_timer = 0.0
+		print("[EVA] INPUT stick=(%.2f,%.2f) key=(%.2f,%.2f) pos=(%.2f,%.2f,%.2f) yaw=%.1f" % [
+			_last_stick_raw.x, _last_stick_raw.y,
+			_last_key_raw.x, _last_key_raw.y,
+			player_pos.x, player_pos.y, player_pos.z,
+			rad_to_deg(look_yaw),
+		])
 
 	if _hud_timer >= 0.20:
 		_hud_timer = 0.0
@@ -1337,17 +1382,31 @@ func _tick_driving(dt: float) -> void:
 
 
 func _gather_move_input() -> Vector2:
-	var v := Vector2.ZERO
-	if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT): v.x -= 1.0
-	if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT): v.x += 1.0
-	if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP): v.y -= 1.0
-	if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN): v.y += 1.0
+	var key_v := Vector2.ZERO
+	if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT): key_v.x -= 1.0
+	if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT): key_v.x += 1.0
+	if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP): key_v.y -= 1.0
+	if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN): key_v.y += 1.0
 	for joy in Input.get_connected_joypads():
 		var lx := Input.get_joy_axis(joy, JOY_AXIS_LEFT_X)
 		var ly := Input.get_joy_axis(joy, JOY_AXIS_LEFT_Y)
 		if Vector2(lx, ly).length() > 0.16:
-			v += Vector2(lx, ly)
-	return v
+			key_v += Vector2(lx, ly)
+	if key_v.length() > 1.0:
+		key_v = key_v.normalized()
+
+	var stick_raw := Vector2.ZERO
+	var stick_v := Vector2.ZERO
+	if _xr_left and _xr_left.get_is_active():
+		stick_raw = _xr_left.get_vector2(&"primary")
+		if stick_raw.length() > XR_STICK_DEADZONE:
+			stick_v = Vector2(stick_raw.x, -stick_raw.y)
+			if stick_v.length() > 1.0:
+				stick_v = stick_v.normalized()
+
+	_last_stick_raw = stick_raw
+	_last_key_raw = key_v
+	return key_v if key_v.length() >= stick_v.length() else stick_v
 
 
 func _tick_suit_and_shadow(dt: float) -> void:
