@@ -125,6 +125,11 @@ var _inner_hatch_asm: Node3D = null
 var _inner_hatch_ctrl: Node3D = null
 var _outer_hatch_asm: Node3D = null
 var _outer_hatch_ctrl: Node3D = null
+var _locked_panel: BeatPanel = null
+var _locked_hatch_id := ""
+var _unlocked_hatches: Dictionary = {}
+var _airlock_inner_entered := false
+var _world_tap_frame := -1
 var _airlock_cycle_mat: StandardMaterial3D
 var _top_call_btn_mat: StandardMaterial3D
 var _bot_call_btn_mat: StandardMaterial3D
@@ -891,7 +896,7 @@ func _build_elevator() -> void:
 	_inner_hatch_ctrl.set("hold_seconds", 2.0)
 	_inner_hatch_ctrl.set("bidirectional", true)
 	_inner_hatch_ctrl.set("zone_center", Vector3(0.0, 0.8, 0.0))
-	_inner_hatch_ctrl.set("zone_size", Vector3(1.9, 1.9, 1.6))
+	_inner_hatch_ctrl.set("zone_size", Vector3(1.9, 1.9, 2.0))
 	_inner_hatch_ctrl.set("interact_action", "")
 	_inner_hatch_asm.add_child(_inner_hatch_ctrl)
 	_connect_hatch_signals("airlock_inner", _inner_hatch_ctrl)
@@ -1021,8 +1026,8 @@ func _build_elevator() -> void:
 	_floor_hatch_ctrl.set("glide_speed", 2.2)
 	_floor_hatch_ctrl.set("hold_seconds", 0.0)
 	_floor_hatch_ctrl.set("bidirectional", true)
-	_floor_hatch_ctrl.set("zone_center", Vector3(0.0, -1.3, 0.0))
-	_floor_hatch_ctrl.set("zone_size", Vector3(2.2, 4.0, 1.9))
+	_floor_hatch_ctrl.set("zone_center", Vector3(0.0, -1.3, -0.45))
+	_floor_hatch_ctrl.set("zone_size", Vector3(2.8, 4.0, 3.7))
 	_floor_hatch_ctrl.set("interact_action", "")
 	_floor_hatch_asm.add_child(_floor_hatch_ctrl)
 	_connect_hatch_signals("deck1_floor", _floor_hatch_ctrl)
@@ -1281,6 +1286,13 @@ void fragment() {
 	panel.position = Vector3(-0.34, -0.17, -0.78)
 	panel.rotation_degrees = Vector3(-3.0, 18.0, 0.0)
 	panel.button_pressed.connect(_on_hud_button)
+	_locked_panel = BeatPanel.new()
+	_locked_panel.name = "HatchLockedPanel"
+	_head_rig.add_child(_locked_panel)
+	_locked_panel.build(680, 320, Vector2(0.68, 0.32), "spacex", "hatch_locked_panel")
+	_locked_panel.position = Vector3(0.0, 0.02, -0.68)
+	_locked_panel.visible = false
+	_locked_panel.button_pressed.connect(_on_locked_panel_button)
 	extra_monitors = [_elev_panel, _cabin_deck_panel, _cabin_deck_computer_panel]
 
 
@@ -1527,6 +1539,9 @@ func respawn_at_airlock(reason: String = "manual", announce: bool = true) -> voi
 	_airlock_cycle_dir = ""
 	_hatch_carrying = false
 	_player_vel_y = 0.0
+	_unlocked_hatches.clear()
+	_airlock_inner_entered = false
+	_close_locked_panel()
 	for hctrl in [_floor_hatch_ctrl, _inner_hatch_ctrl, _outer_hatch_ctrl]:
 		if hctrl and hctrl.has_method("cancel"):
 			hctrl.call("cancel")
@@ -1701,25 +1716,40 @@ func _sync_companion_in_rover() -> void:
 func _register_interact_points() -> void:
 	_interact.clear_points()
 	_interact.register_point(
-		"deck1_hatch", "PASSAGE — AIRLOCK / CABIN DECK", Vector3(0.0, DECK1_Y - 1.5, 1.50), 2.8,
-		func() -> bool: return mode == Mode.WALKING and _on_airlock_deck and _floor_hatch_ctrl != null and bool(_floor_hatch_ctrl.call("can_activate")),
+		"deck1_hatch_down", "CLIMB DOWN — AIRLOCK DECK", Vector3(0.0, DECK1_Y, 0.85), 2.2,
+		func() -> bool: return mode == Mode.WALKING and _on_airlock_deck and _player_deck == 1 and _floor_hatch_ctrl != null and bool(_floor_hatch_ctrl.call("can_activate")),
 		func() -> void:
-			if _floor_hatch_ctrl:
-				_floor_hatch_ctrl.call("activate")
+			_try_activate_hatch("deck1_floor")
 	)
 	_interact.register_point(
-		"airlock_inner_hatch", "INNER HATCH — AIRLOCK", Vector3(0.0, ELEVATOR_TOP_Y, AIRLOCK_INNER_Z), 2.6,
-		func() -> bool: return mode == Mode.WALKING and _on_airlock_deck and _player_deck == 2 and _inner_hatch_ctrl != null and bool(_inner_hatch_ctrl.call("can_activate")),
+		"deck2_hatch_up", "CLIMB UP — CABIN DECK", Vector3(0.0, ELEVATOR_TOP_Y, 1.50), 2.2,
+		func() -> bool: return mode == Mode.WALKING and _on_airlock_deck and _player_deck == 2 and player_pos.z <= 2.35 and _floor_hatch_ctrl != null and bool(_floor_hatch_ctrl.call("can_activate")),
 		func() -> void:
-			if _inner_hatch_ctrl:
-				_inner_hatch_ctrl.call("activate")
+			_try_activate_hatch("deck1_floor")
 	)
 	_interact.register_point(
-		"airlock_outer_hatch", "OUTER HATCH — ELEVATOR DECK", Vector3(0.0, ELEVATOR_TOP_Y, AIRLOCK_OUTER_Z), 2.6,
-		func() -> bool: return mode == Mode.WALKING and _on_airlock_deck and _player_deck == 2 and _outer_hatch_ctrl != null and bool(_outer_hatch_ctrl.call("can_activate")),
+		"airlock_inner_in", "ENTER AIRLOCK", Vector3(0.0, ELEVATOR_TOP_Y, 2.20), 2.0,
+		func() -> bool: return mode == Mode.WALKING and _on_airlock_deck and _player_deck == 2 and player_pos.z < AIRLOCK_INNER_Z and _inner_hatch_ctrl != null and bool(_inner_hatch_ctrl.call("can_activate")),
 		func() -> void:
-			if _outer_hatch_ctrl:
-				_outer_hatch_ctrl.call("activate")
+			_try_activate_hatch("airlock_inner")
+	)
+	_interact.register_point(
+		"airlock_inner_out", "EXIT TO AIRLOCK DECK", Vector3(0.0, ELEVATOR_TOP_Y, 3.10), 2.0,
+		func() -> bool: return mode == Mode.WALKING and _on_airlock_deck and _player_deck == 2 and player_pos.z >= AIRLOCK_INNER_Z and _inner_hatch_ctrl != null and bool(_inner_hatch_ctrl.call("can_activate")),
+		func() -> void:
+			_try_activate_hatch("airlock_inner")
+	)
+	_interact.register_point(
+		"airlock_outer_out", "EXIT TO ELEVATOR DECK", Vector3(0.0, ELEVATOR_TOP_Y, 4.05), 2.0,
+		func() -> bool: return mode == Mode.WALKING and _on_airlock_deck and _player_deck == 2 and player_pos.z <= AIRLOCK_OUTER_Z and _outer_hatch_ctrl != null and bool(_outer_hatch_ctrl.call("can_activate")),
+		func() -> void:
+			_try_activate_hatch("airlock_outer")
+	)
+	_interact.register_point(
+		"airlock_outer_in", "ENTER AIRLOCK", Vector3(0.0, ELEVATOR_TOP_Y, 4.95), 2.0,
+		func() -> bool: return mode == Mode.WALKING and _on_airlock_deck and _player_deck == 2 and player_pos.z > AIRLOCK_OUTER_Z and _outer_hatch_ctrl != null and bool(_outer_hatch_ctrl.call("can_activate")),
+		func() -> void:
+			_try_activate_hatch("airlock_outer")
 	)
 	_interact.register_point(
 		"elev_down", "RIDE DOWN — SURFACE", Vector3(0.0, ELEVATOR_TOP_Y, ELEVATOR_Z), 2.6,
@@ -1782,7 +1812,7 @@ func handle_monitor_tap(mon: BeatPanel) -> bool:
 
 
 func _interact_nearest() -> void:
-	if mode == Mode.ELEVATOR:
+	if mode == Mode.ELEVATOR or _world_tap_frame == Engine.get_process_frames():
 		return
 	if _interact.trigger_active(player_pos, "key"):
 		return
@@ -1846,6 +1876,8 @@ func _input(event: InputEvent) -> void:
 			toggle_headlights()
 		elif kc == KEY_R:
 			respawn_at_airlock("key_r")
+		elif kc == KEY_ESCAPE and _locked_panel and _locked_panel.visible:
+			_close_locked_panel()
 
 
 func _process_script_events() -> void:
@@ -2472,9 +2504,13 @@ func _connect_hatch_signals(hatch_name: String, ctrl: Node3D) -> void:
 				_say("deck1_arrive", "Returned to Deck 1 — Cabin Deck.")
 		elif hatch_name == "airlock_inner":
 			if to_id == "airlock":
+				_airlock_inner_entered = true
 				_say("airlock_entered", "Airlock inner hatch sealed. Proceed to outer hatch.")
 			else:
 				_say("airlock_in_open", "Cabin bay entered. Inner hatch sealed.")
+			if _unlocked_hatches.get("airlock_inner", false) and _objectives:
+				_unlocked_hatches.erase("airlock_inner")
+				_reconcile_objectives_to(2)
 		elif hatch_name == "airlock_outer":
 			if to_id == "elevator_deck":
 				if _objectives and _objectives.notify_event("airlock_cycle_out_done"):
@@ -2482,8 +2518,188 @@ func _connect_hatch_signals(hatch_name: String, ctrl: Node3D) -> void:
 				_say("airlock_out_open", "Equalized to lunar vacuum. Outer hatch sealed. Proceed to elevator.")
 			else:
 				_say("airlock_reenter", "Returned to airlock. Outer hatch sealed.")
+			if _unlocked_hatches.get("airlock_outer", false) and _objectives:
+				_unlocked_hatches.erase("airlock_outer")
+				_reconcile_objectives_to(3)
+		if hatch_name == "deck1_floor" and _unlocked_hatches.get("deck1_floor", false) and _objectives:
+			_unlocked_hatches.erase("deck1_floor")
+			_reconcile_objectives_to(2)
 		_refresh_hud(true)
 	)
+
+
+func _reconcile_objectives_to(target_idx: int) -> void:
+	if not _objectives:
+		return
+	while not _objectives.thread_complete and _objectives.current_idx < target_idx and _objectives.current_idx < _objectives.steps.size():
+		var ev_id := str(_objectives.steps[_objectives.current_idx]["event"])
+		if not _objectives.notify_event(ev_id):
+			break
+	_update_guide_light()
+
+
+func _is_hatch_locked(hatch_id: String) -> bool:
+	if _unlocked_hatches.get(hatch_id, false):
+		return false
+	if not _objectives or _objectives.thread_complete:
+		return false
+	var step := _objectives.current_idx
+	if hatch_id == "deck1_floor":
+		return step < 1
+	elif hatch_id == "airlock_inner":
+		return step < 2
+	elif hatch_id == "airlock_outer":
+		if step < 2:
+			return true
+		if step == 2 and not _airlock_inner_entered and player_pos.z < AIRLOCK_INNER_Z:
+			return true
+		return false
+	return false
+
+
+func _hatch_ctrl_for(hatch_id: String) -> Node3D:
+	if hatch_id == "deck1_floor":
+		return _floor_hatch_ctrl
+	elif hatch_id == "airlock_inner":
+		return _inner_hatch_ctrl
+	elif hatch_id == "airlock_outer":
+		return _outer_hatch_ctrl
+	return null
+
+
+func _try_activate_hatch(hatch_id: String) -> void:
+	var ctrl := _hatch_ctrl_for(hatch_id)
+	if not ctrl:
+		return
+	for other in [_floor_hatch_ctrl, _inner_hatch_ctrl, _outer_hatch_ctrl]:
+		if other and other != ctrl and int(other.get("state")) in [2, 3, 4, 5]:
+			return
+	if _is_hatch_locked(hatch_id):
+		_open_locked_panel(hatch_id)
+		return
+	ctrl.call("activate")
+
+
+func _open_locked_panel(hatch_id: String) -> void:
+	if not _locked_panel:
+		return
+	_locked_hatch_id = hatch_id
+	var obj_txt := _objectives.get_hud_line(true) if _objectives else "OBJECTIVE — Unknown"
+	var h_lbl := "DECK 1 FLOOR HATCH"
+	if hatch_id == "airlock_inner":
+		h_lbl = "AIRLOCK INNER HATCH"
+	elif hatch_id == "airlock_outer":
+		h_lbl = "AIRLOCK OUTER HATCH"
+	_locked_panel.set_content({
+		"dialect": "spacex",
+		"title": "HATCH LOCKED",
+		"subtitle": h_lbl,
+		"badge": "INTERLOCK",
+		"status_line": obj_txt,
+		"caption": obj_txt,
+		"buttons": [
+			{"id": "unlock_open", "label": "UNLOCK & OPEN", "rect": Rect2(44, 148, 286, 58), "accent": true},
+			{"id": "close", "label": "CLOSE", "rect": Rect2(354, 148, 282, 58)},
+		],
+	})
+	_locked_panel.visible = true
+	if not extra_monitors.has(_locked_panel):
+		extra_monitors.append(_locked_panel)
+	print("[HATCH] LOCKED_PROMPT hatch=%s obj=\"%s\"" % [hatch_id, obj_txt])
+
+
+func _close_locked_panel() -> void:
+	_locked_hatch_id = ""
+	if _locked_panel:
+		_locked_panel.visible = false
+		extra_monitors.erase(_locked_panel)
+
+
+func _on_locked_panel_button(btn_id: String) -> void:
+	if btn_id == "close":
+		_close_locked_panel()
+	elif btn_id == "unlock_open":
+		var hid := _locked_hatch_id
+		_close_locked_panel()
+		if hid.is_empty():
+			return
+		var step_num := (_objectives.current_idx + 1) if _objectives else 0
+		_unlocked_hatches[hid] = true
+		print("[UNLOCK] hatch=%s step=%d" % [hid, step_num])
+		var ctrl := _hatch_ctrl_for(hid)
+		if ctrl:
+			ctrl.call("activate")
+
+
+func _ray_aabb_dist(ray_orig: Vector3, ray_dir: Vector3, xform: Transform3D, box: AABB, max_dist: float) -> float:
+	var inv := xform.affine_inverse()
+	var lo := inv * ray_orig
+	var ld := (inv.basis * ray_dir).normalized()
+	var hit: Variant = box.intersects_ray(lo, ld)
+	if hit == null:
+		return INF
+	var world_hit := xform * (hit as Vector3)
+	var d := ray_orig.distance_to(world_hit)
+	return d if d <= max_dist else INF
+
+
+func _ray_sphere_dist(ray_orig: Vector3, ray_dir: Vector3, center: Vector3, radius: float, max_dist: float) -> float:
+	var d_dir := ray_dir.normalized()
+	var oc := ray_orig - center
+	var b := oc.dot(d_dir)
+	var c := oc.dot(oc) - radius * radius
+	var disc := b * b - c
+	if disc < 0.0:
+		return INF
+	var t := -b - sqrt(disc)
+	if t < 0.05:
+		t = -b + sqrt(disc)
+	if t >= 0.05 and t <= max_dist:
+		return t
+	return INF
+
+
+func handle_world_tap(ray_orig: Vector3, ray_dir: Vector3) -> bool:
+	if mode != Mode.WALKING or _hatch_carrying:
+		return false
+	var max_dist := 6.0
+	var best_d := INF
+	var best_kind := ""
+
+	if _on_airlock_deck:
+		if _floor_hatch_asm and _floor_hatch_ctrl and bool(_floor_hatch_ctrl.call("can_activate")):
+			var df := _ray_aabb_dist(ray_orig, ray_dir, _floor_hatch_asm.global_transform, AABB(Vector3(-0.75, -0.25, -0.75), Vector3(2.30, 0.65, 1.50)), max_dist)
+			if df < best_d:
+				best_d = df; best_kind = "deck1_floor"
+		if _inner_hatch_asm and _inner_hatch_ctrl and bool(_inner_hatch_ctrl.call("can_activate")):
+			var di := _ray_aabb_dist(ray_orig, ray_dir, _inner_hatch_asm.global_transform, AABB(Vector3(-0.80, 0.0, -0.25), Vector3(2.40, 1.90, 0.50)), max_dist)
+			if di < best_d:
+				best_d = di; best_kind = "airlock_inner"
+		if _outer_hatch_asm and _outer_hatch_ctrl and bool(_outer_hatch_ctrl.call("can_activate")):
+			var do_ := _ray_aabb_dist(ray_orig, ray_dir, _outer_hatch_asm.global_transform, AABB(Vector3(-0.80, 0.0, -0.25), Vector3(2.40, 1.90, 0.50)), max_dist)
+			if do_ < best_d:
+				best_d = do_; best_kind = "airlock_outer"
+		if _player_deck == 2 and elev_y < ELEVATOR_TOP_Y - 0.8 and elev_dir <= 0 and player_pos.z >= 4.0:
+			var dt_btn := _ray_sphere_dist(ray_orig, ray_dir, Vector3(-1.14, ELEVATOR_TOP_Y + 1.14, 4.70), 0.38, max_dist)
+			if dt_btn < best_d:
+				best_d = dt_btn; best_kind = "call_top"
+	else:
+		if elev_y > ELEVATOR_BOTTOM_Y + 0.8 and elev_dir >= 0:
+			var db_btn := _ray_sphere_dist(ray_orig, ray_dir, _bot_call_world + Vector3(0.0, 1.10, 0.0), 0.48, max_dist)
+			if db_btn < best_d:
+				best_d = db_btn; best_kind = "call_bottom"
+
+	if best_kind.is_empty():
+		return false
+	_world_tap_frame = Engine.get_process_frames()
+	print("[HATCH] ASSEMBLY_CLICK target=%s dist=%.2f" % [best_kind, best_d])
+	if best_kind == "call_top":
+		call_elevator("top")
+	elif best_kind == "call_bottom":
+		call_elevator("bottom")
+	else:
+		_try_activate_hatch(best_kind)
+	return true
 
 
 func hatch_begin_carry() -> void:
@@ -2539,7 +2755,21 @@ func _refresh_hud(_force: bool) -> void:
 		elif _on_airlock_deck:
 			var ctx := _interact.resolve_active(player_pos)
 			if not ctx.is_empty():
-				btns.append({"id": "ctx_interact", "label": "F · " + str(ctx["label"]), "rect": Rect2(22, 232, 460, 54), "accent": true})
+				var cid := str(ctx.get("id", ""))
+				var lbl := str(ctx["label"])
+				if cid == "deck1_hatch_down" and _is_hatch_locked("deck1_floor"):
+					lbl = "LOCKED — AIRLOCK DECK"
+				elif cid == "deck2_hatch_up" and _is_hatch_locked("deck1_floor"):
+					lbl = "LOCKED — CABIN DECK"
+				elif cid == "airlock_inner_in" and _is_hatch_locked("airlock_inner"):
+					lbl = "LOCKED — AIRLOCK"
+				elif cid == "airlock_inner_out" and _is_hatch_locked("airlock_inner"):
+					lbl = "LOCKED — AIRLOCK DECK"
+				elif cid == "airlock_outer_out" and _is_hatch_locked("airlock_outer"):
+					lbl = "LOCKED — ELEVATOR DECK"
+				elif cid == "airlock_outer_in" and _is_hatch_locked("airlock_outer"):
+					lbl = "LOCKED — AIRLOCK"
+				btns.append({"id": "ctx_interact", "label": "F · " + lbl, "rect": Rect2(22, 232, 460, 54), "accent": true})
 				btns.append({"id": "menu", "label": "M · MENU", "rect": Rect2(494, 232, 224, 54)})
 			else:
 				btns.append({"id": "menu", "label": "M · MENU", "rect": Rect2(22, 232, 340, 54)})

@@ -571,6 +571,11 @@ func _input(event: InputEvent) -> void:
 	elif event is InputEventMouseMotion:
 		_ptr_pos = (event as InputEventMouseMotion).position
 		_has_ptr = true
+	elif event is InputEventScreenTouch:
+		var st := event as InputEventScreenTouch
+		_lmb_down = st.pressed
+		_ptr_pos = st.position
+		_has_ptr = true
 	elif event is InputEventKey and (event as InputEventKey).pressed and not (event as InputEventKey).echo:
 		var kc := (event as InputEventKey).keycode
 		if kc == KEY_ESCAPE and active_mode != "cabin" and menu_overlay and menu_overlay.is_open():
@@ -597,7 +602,8 @@ func _process_menu_interaction() -> void:
 	menu_laser.visible = r_active
 	var ray_orig := menu_cam.global_position
 	var ray_dir := -menu_cam.global_basis.z
-	if r_active:
+	var xr_trig := r_active and (menu_right.is_button_pressed(&"trigger_click") or menu_right.get_float(&"trigger") > 0.45)
+	if r_active and (xr_trig or not (_lmb_down and _has_ptr)):
 		ray_orig = menu_right.global_position
 		ray_dir = -menu_right.global_basis.z
 	elif _has_ptr:
@@ -655,9 +661,9 @@ func _process_menu_interaction() -> void:
 		if best_mon != null:
 			if pressed and not _prev_menu_click and menu_overlay:
 				var hud_panel: BeatPanel = active_scene.get("panel") if active_scene else null
-				if best_mon == hud_panel:
+				if best_mon == hud_panel or str(best_mon.get("display_id")) == "hatch_locked_panel":
 					var hud_res: Dictionary = best_mon.handle_tap(best_hit["uv"], true)
-					if not str(hud_res.get("ctrl", "")).is_empty():
+					if not str(hud_res.get("ctrl", "")).is_empty() or str(best_mon.get("display_id")) == "hatch_locked_panel":
 						_prev_menu_click = pressed
 						return
 				if active_scene and active_scene.has_method("handle_monitor_tap") and bool(active_scene.call("handle_monitor_tap", best_mon)):
@@ -676,6 +682,8 @@ func _process_menu_interaction() -> void:
 			elif not pressed and not _held_beat4_ctrl.is_empty():
 				cap.call("release_control", _held_beat4_ctrl)
 				_held_beat4_ctrl = ""
+		elif active_scene and active_scene.has_method("handle_world_tap") and pressed and not _prev_menu_click:
+			active_scene.call("handle_world_tap", ray_orig, ray_dir)
 	_prev_menu_click = pressed
 
 	# Opt-in automated capsule control probes via rig raycast_control -> press_control
