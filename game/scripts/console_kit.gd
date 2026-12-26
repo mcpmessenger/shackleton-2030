@@ -171,11 +171,20 @@ class ConsoleCanvas extends Control:
 				_t(Vector2(x, y + 4), "PLATFORM ALT: %.1f M (%s)" % [ey, dir_s], 16, Color(0.88, 0.96, 1.0))
 				_draw_bar(Rect2(x, y + 36, w, 24), "SHAFT HEIGHT (0.4 - 35.0 M)", clampf(ey / 35.0 * 100.0, 0.0, 100.0), false, false)
 				var by := y + h - 40.0
-				var bw := (w - 18.0) / 4.0
-				_reg_btn("call_top", "CALL TOP", Rect2(x, by, bw, 36))
-				_reg_btn("call_bottom", "CALL SURFACE", Rect2(x + bw + 6, by, bw, 36))
-				_reg_btn("elev_down", "RIDE DOWN", Rect2(x + (bw + 6) * 2, by, bw, 36), true)
-				_reg_btn("elev_up", "RIDE UP", Rect2(x + (bw + 6) * 3, by, bw, 36), true)
+				var at_end := bool(state.get("at_elev_bottom", false)) or bool(state.get("at_elev_top", false))
+				if at_end:
+					var bw := (w - 24.0) / 5.0
+					_reg_btn("step_off_elevator", "STEP OFF", Rect2(x, by, bw, 36), true)
+					_reg_btn("call_top", "CALL TOP", Rect2(x + bw + 6, by, bw, 36))
+					_reg_btn("call_bottom", "CALL SURF", Rect2(x + (bw + 6) * 2, by, bw, 36))
+					_reg_btn("elev_down", "RIDE DOWN", Rect2(x + (bw + 6) * 3, by, bw, 36), false)
+					_reg_btn("elev_up", "RIDE UP", Rect2(x + (bw + 6) * 4, by, bw, 36), false)
+				else:
+					var bw := (w - 18.0) / 4.0
+					_reg_btn("call_top", "CALL TOP", Rect2(x, by, bw, 36))
+					_reg_btn("call_bottom", "CALL SURFACE", Rect2(x + bw + 6, by, bw, 36))
+					_reg_btn("elev_down", "RIDE DOWN", Rect2(x + (bw + 6) * 2, by, bw, 36), true)
+					_reg_btn("elev_up", "RIDE UP", Rect2(x + (bw + 6) * 3, by, bw, 36), true)
 			"MAP":
 				var mr := Rect2(x, y, w, h - 4.0)
 				draw_rect(mr, Color(0.02, 0.035, 0.055, 1.0))
@@ -236,19 +245,21 @@ class ConsoleCanvas extends Control:
 					["open_inner_door", "INNER DOOR"],
 					["open_outer_door", "OUTER DOOR"],
 					["call_elevator", "CALL ELEV"],
+					["step_off_elevator", "STEP OFF"],
 					["elev_down", "RIDE DOWN"],
 					["elev_up", "RIDE UP"],
 					["board_rover", "BOARD ROVER"],
 					["toggle_scanner", "SCAN"],
 					["drop_marker", "MARKER"],
 					["extract_regolith", "EXTRACT"],
+					["stop_move", "STOP"],
 					["headlights", "LIGHTS"],
 					["status_callout", "STATUS"],
 				]
 				var cols := 4
 				var cw := (w - float(cols - 1) * 5.0) / float(cols)
-				var ch := 30.0
-				var sy := y + 48.0
+				var ch := 24.0
+				var sy := y + 46.0
 				for i in range(cmds.size()):
 					var r := i / cols
 					var c := i % cols

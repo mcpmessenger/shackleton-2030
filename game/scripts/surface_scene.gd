@@ -246,6 +246,10 @@ var _script_drive := Vector2.ZERO
 var _script_cam_override := false
 var _script_cam_pos := Vector3.ZERO
 var _script_cam_look := Vector3.ZERO
+var _click_move_active := false
+var _click_move_target := Vector3.ZERO
+var _click_move_beacon: Node3D = null
+var _elev_arrived_end := ""
 
 
 func set_xr_controllers(left_ctrl: XRController3D, right_ctrl: XRController3D) -> void:
@@ -302,6 +306,12 @@ func build(verify_cfg: Dictionary = {}) -> void:
 	_guide_light = ObjectiveSystem.build_guide_light()
 	add_child(_guide_light)
 	_update_guide_light()
+
+	_click_move_beacon = ObjectiveSystem.build_guide_light()
+	_click_move_beacon.name = "ClickMoveBeacon"
+	_click_move_beacon.scale = Vector3(0.55, 0.70, 0.55)
+	_click_move_beacon.visible = false
+	add_child(_click_move_beacon)
 	print("[UX] MAP_OPEN loc=cabin_deck")
 	_say("cabin_deck_wake", "Unit OPT-SHK-01 awake on Deck 1 — Cabin Deck. Follow the lit floor hatch down to the airlock deck.")
 	_refresh_hud(true)
@@ -1669,9 +1679,48 @@ func start_airlock_cycle(dir_name: String = "") -> void:
 	_refresh_hud(true)
 
 
+func _at_elev_bottom_arrival() -> bool:
+	return _elev_arrived_end == "bottom" and mode == Mode.WALKING and not _on_airlock_deck and elev_dir == 0 and elev_y <= ELEVATOR_BOTTOM_Y + 0.6 and _is_on_platform_footprint(player_pos)
+
+
+func _at_elev_top_arrival() -> bool:
+	return _elev_arrived_end == "top" and mode == Mode.WALKING and _on_airlock_deck and _player_deck == 2 and elev_dir == 0 and elev_y >= ELEVATOR_TOP_Y - 0.6 and _is_on_platform_footprint(player_pos)
+
+
+func _cancel_click_move(reason: String = "") -> void:
+	if _click_move_active:
+		_click_move_active = false
+		if not reason.is_empty():
+			print("[EVA] CLICKMOVE CANCEL reason=%s" % reason)
+	if _click_move_beacon:
+		_click_move_beacon.visible = false
+
+
+func _complete_bottom_exit() -> void:
+	_elev_arrived_end = ""
+	_was_on_platform = false
+	print("[EVA] ELEVATOR_EXIT end=bottom pos=(%.2f,%.2f,%.2f)" % [player_pos.x, player_pos.y, player_pos.z])
+	if not _surface_started:
+		_surface_started = true
+		print("[EVA] SURFACE_START pos=(%.1f,%.1f,%.1f)" % [player_pos.x, player_pos.y, player_pos.z])
+	if _objectives and _objectives.notify_event("elevator_bottom_exit"):
+		_update_guide_light()
+	_say("surface_start", "Treads on Shackleton rim. Inspect the hull stops, or board the LTV rover.")
+	_refresh_hud(true)
+
+
+func _complete_top_exit() -> void:
+	_elev_arrived_end = ""
+	_was_on_platform = false
+	print("[EVA] ELEVATOR_EXIT end=top pos=(%.2f,%.2f,%.2f)" % [player_pos.x, player_pos.y, player_pos.z])
+	_refresh_hud(true)
+
+
 func start_elevator(dir: int) -> void:
 	if dir == 0:
 		return
+	_elev_arrived_end = ""
+	_cancel_click_move("elevator_start")
 	if mode != Mode.ELEVATOR:
 		# Allow boarding from either end when standing on or right beside the platform
 		var at_top := (elev_y >= ELEVATOR_TOP_Y - 0.8 and (_is_on_platform_footprint(player_pos) or _is_on_airlock_deck_footprint(player_pos)))
@@ -1693,19 +1742,27 @@ func start_elevator(dir: int) -> void:
 func _step_off_elevator() -> void:
 	if elev_y > ELEVATOR_BOTTOM_Y + 0.6:
 		return
+	_cancel_click_move("step_off")
 	mode = Mode.WALKING
 	elev_dir = 0
 	_on_airlock_deck = false
 	_audio.set_elevator(false)
 	var ground_p := Vector3(0.0, sample_terrain_y(0.0, 7.6), 7.6)
 	player_pos = ground_p
-	if not _surface_started:
-		_surface_started = true
-		print("[EVA] SURFACE_START pos=(%.1f,%.1f,%.1f)" % [player_pos.x, player_pos.y, player_pos.z])
-	if _objectives and _objectives.notify_event("elevator_bottom_exit"):
-		_update_guide_light()
-	_say("surface_start", "Treads on Shackleton rim. Inspect the hull stops, or board the LTV rover.")
-	_refresh_hud(true)
+	_complete_bottom_exit()
+
+
+func _step_off_elevator_top() -> void:
+	if elev_y < ELEVATOR_TOP_Y - 0.6:
+		return
+	_cancel_click_move("step_off_top")
+	mode = Mode.WALKING
+	elev_dir = 0
+	_on_airlock_deck = true
+	_player_deck = 2
+	_audio.set_elevator(false)
+	player_pos = Vector3(0.0, ELEVATOR_TOP_Y, 4.45)
+	_complete_top_exit()
 
 
 func toggle_headlights() -> void:
@@ -1721,6 +1778,7 @@ func toggle_headlights() -> void:
 func board_rover() -> void:
 	if mode == Mode.DRIVING or not _rover:
 		return
+	_cancel_click_move("board_rover")
 	mode = Mode.DRIVING
 	rover_speed = 0.0
 	rover_steer = 0.0
@@ -1813,6 +1871,18 @@ func _register_actions() -> void:
 		func() -> void:
 			if _on_airlock_deck: call_elevator("top")
 			else: call_elevator("bottom")
+	)
+	_registry.register_action("step_off_elevator", "STEP OFF",
+		func() -> bool: return _at_elev_bottom_arrival() or _at_elev_top_arrival(),
+		func() -> String: return "NOT AT ELEVATOR END",
+		func() -> void:
+			if _at_elev_bottom_arrival(): _step_off_elevator()
+			elif _at_elev_top_arrival(): _step_off_elevator_top()
+	)
+	_registry.register_action("stop_move", "STOP",
+		func() -> bool: return _click_move_active,
+		func() -> String: return "STATIONARY",
+		func() -> void: _cancel_click_move("action")
 	)
 	_registry.register_action("elev_down", "RIDE DOWN — SURFACE",
 		func() -> bool: return mode == Mode.WALKING and _on_airlock_deck and _player_deck == 2 and elev_y >= ELEVATOR_TOP_Y - 0.8 and (player_pos.z >= 4.65 or (_outer_door_open and player_pos.z >= 4.40)),
@@ -1972,6 +2042,8 @@ func _build_console_state() -> Dictionary:
 		"airlock_pressure": p_state,
 		"elev_y": elev_y,
 		"elev_dir": elev_dir,
+		"at_elev_bottom": _at_elev_bottom_arrival(),
+		"at_elev_top": _at_elev_top_arrival(),
 		"player_pos": player_pos,
 		"rover_pos": rover_pos,
 		"hotspots": hs_pts,
@@ -2000,10 +2072,11 @@ func _get_active_consoles() -> Array:
 			if player_pos.z < 2.8:
 				if _cabin_deck_panel:
 					out.append(_cabin_deck_panel)
-			else:
+			elif player_pos.z <= AIRLOCK_OUTER_Z:
 				if _airlock_console_panel:
 					out.append(_airlock_console_panel)
-				if player_pos.z >= 4.2 and _elev_panel:
+			else:
+				if _elev_panel:
 					out.append(_elev_panel)
 	elif mode == Mode.ELEVATOR:
 		if _elev_panel:
@@ -2077,8 +2150,20 @@ func _register_interact_points() -> void:
 			_try_activate_hatch("airlock_outer")
 	)
 	_interact.register_point(
+		"step_off_bottom", "STEP OFF — SURFACE", Vector3(0.0, sample_terrain_y(0.0, ELEVATOR_Z), ELEVATOR_Z), 2.8,
+		func() -> bool: return _at_elev_bottom_arrival(),
+		func() -> void:
+			_step_off_elevator()
+	)
+	_interact.register_point(
+		"step_off_top", "STEP OFF — AIRLOCK DECK", Vector3(0.0, ELEVATOR_TOP_Y, ELEVATOR_Z), 2.8,
+		func() -> bool: return _at_elev_top_arrival(),
+		func() -> void:
+			_step_off_elevator_top()
+	)
+	_interact.register_point(
 		"elev_down", "RIDE DOWN — SURFACE", Vector3(0.0, ELEVATOR_TOP_Y, ELEVATOR_Z), 2.6,
-		func() -> bool: return mode == Mode.WALKING and _on_airlock_deck and _player_deck == 2 and elev_y >= ELEVATOR_TOP_Y - 0.8 and (player_pos.z >= 4.65 or (_outer_door_open and player_pos.z >= 4.40)),
+		func() -> bool: return mode == Mode.WALKING and _on_airlock_deck and _player_deck == 2 and elev_y >= ELEVATOR_TOP_Y - 0.8 and not _at_elev_top_arrival() and (player_pos.z >= 4.65 or (_outer_door_open and player_pos.z >= 4.40)),
 		func() -> void:
 			start_elevator(-1)
 	)
@@ -2090,7 +2175,7 @@ func _register_interact_points() -> void:
 	)
 	_interact.register_point(
 		"elev_up", "RIDE UP — AIRLOCK DECK", Vector3(0.0, sample_terrain_y(0.0, ELEVATOR_Z), ELEVATOR_Z), 2.6,
-		func() -> bool: return mode == Mode.WALKING and not _on_airlock_deck and elev_y <= ELEVATOR_BOTTOM_Y + 0.8,
+		func() -> bool: return mode == Mode.WALKING and not _on_airlock_deck and elev_y <= ELEVATOR_BOTTOM_Y + 0.8 and not _at_elev_bottom_arrival(),
 		func() -> void:
 			start_elevator(1)
 	)
@@ -2441,9 +2526,10 @@ func _tick_elevator(dt: float) -> void:
 				mode = Mode.WALKING
 				_on_airlock_deck = false
 				_was_on_platform = true
+				_elev_arrived_end = "bottom"
 				player_pos = Vector3(0.0, ELEVATOR_BOTTOM_Y, ELEVATOR_Z)
 				print("[EVA] ELEVATOR_DOWN dur=%.1fs" % elev_ride_timer)
-				_say("elev_bottom", "Elevator at surface. Walk forward off the platform onto Shackleton rim.")
+				_say("elev_bottom", "Elevator at surface. Step off onto Shackleton rim.")
 			else:
 				_elev_call_target = ""
 				print("[EVA] ELEVATOR_ARRIVED end=bottom")
@@ -2460,11 +2546,12 @@ func _tick_elevator(dt: float) -> void:
 				mode = Mode.WALKING
 				_on_airlock_deck = true
 				_was_on_platform = true
+				_elev_arrived_end = "top"
 				_outer_door_open = true
 				_inner_door_open = false
 				player_pos = Vector3(0.0, ELEVATOR_TOP_Y, ELEVATOR_Z)
 				print("[EVA] ELEVATOR_UP dur=%.1fs" % elev_ride_timer)
-				_say("elev_top", "Returned to airlock deck. Walk into the airlock and press A / F to repressurize.")
+				_say("elev_top", "Elevator at airlock deck. Step off to the deck.")
 			else:
 				_elev_call_target = ""
 				print("[EVA] ELEVATOR_ARRIVED end=top")
@@ -2620,9 +2707,11 @@ func _tick_walking(dt: float) -> void:
 		var now_plat := _is_on_platform_footprint(player_pos)
 		if now_plat and not _was_on_platform:
 			print("[EVA] ELEVATOR_BOARD end=top pos=(%.2f,%.2f,%.2f)" % [player_pos.x, player_pos.y, player_pos.z])
+			_was_on_platform = true
 		elif not now_plat and _was_on_platform:
-			print("[EVA] ELEVATOR_EXIT end=top pos=(%.2f,%.2f,%.2f)" % [player_pos.x, player_pos.y, player_pos.z])
-		_was_on_platform = now_plat
+			_complete_top_exit()
+		else:
+			_was_on_platform = now_plat
 		if _companion and not _script_cam_override:
 			var ctgt := Vector3(0.55, ELEVATOR_TOP_Y, clampf(player_pos.z - 0.25, 1.3, ELEVATOR_Z + 0.4))
 			_companion.position = _companion.position.lerp(ctgt, clampf(dt * 3.0, 0.0, 1.0))
@@ -2653,17 +2742,16 @@ func _tick_walking(dt: float) -> void:
 		player_pos.y = maxf(ground_y, elev_y)
 		if not _was_on_platform:
 			print("[EVA] ELEVATOR_BOARD end=bottom pos=(%.2f,%.2f,%.2f)" % [player_pos.x, player_pos.y, player_pos.z])
+		_was_on_platform = true
 	else:
 		player_pos.y = ground_y
 		if _was_on_platform:
-			print("[EVA] ELEVATOR_EXIT end=bottom pos=(%.2f,%.2f,%.2f)" % [player_pos.x, player_pos.y, player_pos.z])
-			if _objectives and _objectives.notify_event("elevator_bottom_exit"):
-				_update_guide_light()
-				_refresh_hud(true)
-		if not _surface_started:
-			_surface_started = true
-			print("[EVA] SURFACE_START pos=(%.1f,%.1f,%.1f)" % [player_pos.x, player_pos.y, player_pos.z])
-	_was_on_platform = on_plat
+			_complete_bottom_exit()
+		else:
+			_was_on_platform = false
+			if not _surface_started:
+				_surface_started = true
+				print("[EVA] SURFACE_START pos=(%.1f,%.1f,%.1f)" % [player_pos.x, player_pos.y, player_pos.z])
 
 	# Companion follows at 2.6 m trailing offset
 	if _companion:
@@ -2738,7 +2826,32 @@ func _gather_move_input() -> Vector2:
 
 	_last_stick_raw = stick_raw
 	_last_key_raw = key_v
-	return key_v if key_v.length() >= stick_v.length() else stick_v
+	var manual_v := key_v if key_v.length() >= stick_v.length() else stick_v
+	if manual_v.length() > 0.05:
+		_cancel_click_move("manual_input")
+		return manual_v
+	if _click_move_active and mode == Mode.WALKING and not _hatch_carrying and not _extracting:
+		var delta_xz := Vector2(_click_move_target.x - player_pos.x, _click_move_target.z - player_pos.z)
+		if delta_xz.length() <= 1.0:
+			_click_move_active = false
+			if _click_move_beacon:
+				_click_move_beacon.visible = false
+			print("[EVA] CLICKMOVE ARRIVE pos=(%.2f,%.2f)" % [player_pos.x, player_pos.z])
+			return Vector2.ZERO
+		var dir_xz := delta_xz.normalized()
+		var target_yaw := atan2(-dir_xz.x, -dir_xz.y)
+		if _look:
+			var yaw_diff := wrapf(target_yaw - look_yaw, -PI, PI)
+			_look.set_angles(look_yaw + clampf(yaw_diff, -0.12, 0.12), _look.pitch)
+			look_yaw = _look.yaw
+		var fwd_xz := Vector2(-sin(look_yaw), -cos(look_yaw))
+		var right_xz := Vector2(cos(look_yaw), -sin(look_yaw))
+		var synth := Vector2(dir_xz.dot(right_xz), -dir_xz.dot(fwd_xz))
+		if synth.length() > 1.0:
+			synth = synth.normalized()
+		_last_stick_raw = Vector2(synth.x, -synth.y)
+		return synth
+	return Vector2.ZERO
 
 
 func _tick_suit_and_shadow(dt: float) -> void:
@@ -3049,6 +3162,9 @@ func _try_activate_hatch(hatch_id: String) -> void:
 			_show_refusal_hint("PASSAGE IN PROGRESS")
 			return
 	if not _can_activate_hatch(hatch_id):
+		if hatch_id == "airlock_outer" and player_pos.z >= 3.6 and player_pos.z <= AIRLOCK_OUTER_Z and not _is_hatch_locked(hatch_id):
+			_carry.start_glide(Vector3(0.0, ELEVATOR_TOP_Y, 3.60), WALK_SPEED, "airlock_outer_align", Vector3(0.0, ELEVATOR_TOP_Y, AIRLOCK_OUTER_Z))
+			return
 		var asm := _floor_hatch_asm if hatch_id == "deck1_floor" else (_inner_hatch_asm if hatch_id == "airlock_inner" else _outer_hatch_asm)
 		if asm and asm.has_method("set_light_state"):
 			asm.call("set_light_state", "cycle")
@@ -3163,6 +3279,10 @@ func handle_world_tap(ray_orig: Vector3, ray_dir: Vector3) -> bool:
 		var dt_btn := _ray_sphere_dist(ray_orig, ray_dir, Vector3(-1.14, ELEVATOR_TOP_Y + 1.14, 4.70), 0.38, max_dist)
 		if dt_btn < best_d:
 			best_d = dt_btn; best_kind = "call_top"
+		if _at_elev_top_arrival() and _elevator_group:
+			var de_top := _ray_aabb_dist(ray_orig, ray_dir, _elevator_group.global_transform, AABB(Vector3(-1.5, -0.3, -1.5), Vector3(3.0, 2.6, 3.0)), 8.0)
+			if de_top < best_d:
+				best_d = de_top; best_kind = "step_off_top"
 	else:
 		var db_btn := _ray_sphere_dist(ray_orig, ray_dir, _bot_call_world + Vector3(0.0, 1.10, 0.0), 0.48, max_dist)
 		if db_btn < best_d:
@@ -3176,12 +3296,20 @@ func handle_world_tap(ray_orig: Vector3, ray_dir: Vector3) -> bool:
 			var dr := _ray_sphere_dist(ray_orig, ray_dir, rover_pos + Vector3(0.0, 0.95, 0.0), 1.85, max_dist)
 			if dr < best_d:
 				best_d = dr; best_kind = "board_rover"
+		if _at_elev_bottom_arrival() and _elevator_group:
+			var de_bot := _ray_aabb_dist(ray_orig, ray_dir, _elevator_group.global_transform, AABB(Vector3(-1.5, -0.3, -1.5), Vector3(3.0, 2.6, 3.0)), 8.0)
+			if de_bot < best_d:
+				best_d = de_bot; best_kind = "step_off_bottom"
 
 	if best_kind.is_empty():
-		return false
+		return _try_ground_click_move(ray_orig, ray_dir)
 	_world_tap_frame = Engine.get_process_frames()
 	print("[HATCH] ASSEMBLY_CLICK target=%s dist=%.2f" % [best_kind, best_d])
-	if best_kind == "call_top":
+	if best_kind == "step_off_bottom":
+		_step_off_elevator()
+	elif best_kind == "step_off_top":
+		_step_off_elevator_top()
+	elif best_kind == "call_top":
 		if elev_y >= ELEVATOR_TOP_Y - 0.8 or elev_dir > 0:
 			print("[ELEV] REFUSED ctrl=call_top reason=busy")
 			_show_refusal_hint("ELEVATOR AT DECK OR IN MOTION")
@@ -3210,7 +3338,70 @@ func handle_world_tap(ray_orig: Vector3, ray_dir: Vector3) -> bool:
 	return true
 
 
+func _try_ground_click_move(ray_orig: Vector3, ray_dir: Vector3) -> bool:
+	if mode != Mode.WALKING or _hatch_carrying or _extracting:
+		return false
+	var d_len := ray_dir.length()
+	if d_len < 0.0001:
+		return false
+	var dir := ray_dir / d_len
+	if dir.y >= -0.015:
+		return false
+	var hit := Vector3.ZERO
+	var found := false
+	if _on_airlock_deck:
+		var py := DECK1_Y if _player_deck == 1 else ELEVATOR_TOP_Y
+		var t := (py - ray_orig.y) / dir.y
+		if t >= 0.4 and t <= 16.0:
+			var p := ray_orig + dir * t
+			if absf(p.x) <= 2.2 and p.z >= -2.5 and p.z <= 5.8:
+				hit = Vector3(p.x, py, p.z)
+				found = true
+	else:
+		var prev_t := 0.8
+		var prev_p := ray_orig + dir * prev_t
+		var prev_diff := prev_p.y - sample_terrain_y(prev_p.x, prev_p.z)
+		for step_i in range(1, 56):
+			var t := 0.8 + float(step_i) * 0.8
+			var p := ray_orig + dir * t
+			var diff := p.y - sample_terrain_y(p.x, p.z)
+			if diff <= 0.05 and prev_diff > 0.0:
+				var lo := prev_t
+				var hi := t
+				for _b in range(5):
+					var mid := (lo + hi) * 0.5
+					var mp := ray_orig + dir * mid
+					if mp.y - sample_terrain_y(mp.x, mp.z) <= 0.0:
+						hi = mid
+					else:
+						lo = mid
+				hit = ray_orig + dir * ((lo + hi) * 0.5)
+				hit.y = sample_terrain_y(hit.x, hit.z)
+				found = true
+				break
+			prev_t = t
+			prev_diff = diff
+	if not found:
+		return false
+	if _is_on_platform_footprint(player_pos) and _is_on_platform_footprint(hit):
+		return false
+	var dist_self := Vector2(hit.x - player_pos.x, hit.z - player_pos.z).length()
+	if _click_move_active and dist_self <= 1.8:
+		_cancel_click_move("tap_cancel")
+		return true
+	if dist_self <= 1.0:
+		return false
+	_click_move_target = hit
+	_click_move_active = true
+	if _click_move_beacon:
+		_click_move_beacon.position = hit + Vector3(0.0, 0.05, 0.0)
+		_click_move_beacon.visible = true
+	print("[EVA] CLICKMOVE target=(%.2f,%.2f)" % [hit.x, hit.z])
+	return true
+
+
 func hatch_begin_carry() -> void:
+	_cancel_click_move("hatch_carry")
 	_hatch_carrying = true
 	_player_vel_y = 0.0
 	_carry.cancel()

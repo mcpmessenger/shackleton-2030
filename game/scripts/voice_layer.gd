@@ -10,6 +10,8 @@ const GRAMMAR := [
 	{"id": "call_elevator", "phrase": "call elevator", "keys": ["call", "elevator"]},
 	{"id": "elev_down", "phrase": "ride down", "keys": ["ride", "down"]},
 	{"id": "elev_up", "phrase": "ride up", "keys": ["ride", "up"]},
+	{"id": "step_off_elevator", "phrase": "step off", "keys": ["step", "off"]},
+	{"id": "stop_move", "phrase": "stop", "keys": ["stop"]},
 	{"id": "board_rover", "phrase": "board rover", "keys": ["board", "rover"]},
 	{"id": "exit_rover", "phrase": "step down", "keys": ["step", "down"]},
 	{"id": "toggle_scanner", "phrase": "scan", "keys": ["scan"]},

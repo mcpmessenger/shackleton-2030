@@ -433,7 +433,7 @@ func _enter_cabin(from_beat5: bool) -> void:
 		_cabin_console.name = "FloatCabinConsole"
 		cabin_root.add_child(_cabin_console)
 		_cabin_console.build(640, 320, Vector2(0.84, 0.42), "float_cabin_console", "FLOAT CABIN · SHACKLETON 2030", "COMMS", _cabin_registry, false)
-		_cabin_console.position = Vector3(-0.62, 1.48, 0.55)
+		_cabin_console.position = Vector3(-0.68, 1.52, -0.95)
 		_cabin_console.look_at(Vector3(0.0, 1.65, 1.85), Vector3.UP)
 		_cabin_console.rotate_object_local(Vector3.UP, PI)
 		_cabin_console.action_requested.connect(func(aid: String) -> void:
@@ -734,6 +734,16 @@ func _process_menu_interaction() -> void:
 				_held_beat4_ctrl = ""
 		elif active_scene and active_scene.has_method("handle_world_tap") and click_just_fired:
 			active_scene.call("handle_world_tap", ray_orig, ray_dir)
+		elif active_mode == "cabin" and click_just_fired:
+			var hatch_c := Vector3(0.0, 0.35, 1.10)
+			var oc := ray_orig - hatch_c
+			var b := oc.dot(ray_dir)
+			var c := oc.dot(oc) - 0.95 * 0.95
+			var disc := b * b - c
+			if disc >= 0.0:
+				var t := -b - sqrt(disc)
+				if t >= 0.2 and t <= 6.0:
+					_begin_descent("hatch")
 	_prev_menu_click = non_mouse_pressed
 	_prev_lmb_down = _lmb_down
 

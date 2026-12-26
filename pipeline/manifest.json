@@ -2090,6 +2090,12 @@
           "result": "passed",
           "evidence": "Combined Foundation + Chairs (0.9.0, versionCode=32) verified on emulator-5554: every terminal (ShipComputerUI, CabinDeckComputerPanel, CabinBayDeckMonitor) offers current phase action + TEST: COMPLETE/ADVANCE PHASE ([TEST] PHASE_COMPLETE/PHASE_ADVANCE); float cabin CrewSeatPort/Stbd swapped to starship_chair.tscn (SitAnchor + 0.09 m pelvis offset; CabinBuilder 22,356 tris); rover seats confirmed baked in Body mesh ExtResource('2_i2c52') (deferred per directive); cabin FPS 42.9-58.2, surface 53.0-60.7 FPS; 0 errors.",
           "ts": "2026-12-26T01:42:00Z"
+        },
+        {
+          "gate": "TAPPABLE-0.11.1",
+          "result": "passed",
+          "evidence": "Fully Tappable (0.11.1, versionCode=37) verified on emulator-5554 via real OS mouse input (zero stick/key events, zero phase-step): Part A STEP OFF — SURFACE / AIRLOCK DECK primary at elevator arrival (_elev_arrived_end), RIDE UP/DOWN demoted, walk-off parity; Part B Click-to-Move (CLICKMOVE target -> synthesized stick -> CLICKMOVE ARRIVE, beacon, retarget/cancel, rover precedence); Part C tap-completeness sweep (Float Cabin floor hatch tap + airlock_outer alignment glide); 52.0-60.0 FPS.",
+          "ts": "2026-12-26T07:25:00Z"
         }
       ]
     },
@@ -2270,6 +2276,12 @@
           "result": "passed",
           "evidence": "Combined Foundation + Chairs (0.9.0, versionCode=32) verified on emulator-5554: every terminal (ShipComputerUI, CabinDeckComputerPanel, CabinBayDeckMonitor) offers current phase action + TEST: COMPLETE/ADVANCE PHASE ([TEST] PHASE_COMPLETE/PHASE_ADVANCE); float cabin CrewSeatPort/Stbd swapped to starship_chair.tscn (SitAnchor + 0.09 m pelvis offset; CabinBuilder 22,356 tris); rover seats confirmed baked in Body mesh ExtResource('2_i2c52') (deferred per directive); cabin FPS 42.9-58.2, surface 53.0-60.7 FPS; 0 errors.",
           "ts": "2026-12-26T01:42:00Z"
+        },
+        {
+          "gate": "TAPPABLE-0.11.1",
+          "result": "passed",
+          "evidence": "Fully Tappable (0.11.1, versionCode=37) verified on emulator-5554 via real OS mouse input (zero stick/key events, zero phase-step): Part A STEP OFF — SURFACE / AIRLOCK DECK primary at elevator arrival (_elev_arrived_end), RIDE UP/DOWN demoted, walk-off parity; Part B Click-to-Move (CLICKMOVE target -> synthesized stick -> CLICKMOVE ARRIVE, beacon, retarget/cancel, rover precedence); Part C tap-completeness sweep (Float Cabin floor hatch tap + airlock_outer alignment glide); 52.0-60.0 FPS.",
+          "ts": "2026-12-26T07:25:00Z"
         }
       ]
     },
