@@ -108,6 +108,10 @@ var _shaft_cooldown := 0.0
 var _objectives: ObjectiveSystem = null
 var _guide_light: Node3D = null
 var _deck1_tab := "map"
+var _look := SharedLook.new()
+var _interact := SharedInteract.new()
+var _carry := SharedCarry.new()
+var _glide_monitor: BeatPanel = null
 var _inner_door_node: MeshInstance3D
 var _outer_door_node: MeshInstance3D
 var _airlock_cycle_mat: StandardMaterial3D
@@ -254,11 +258,13 @@ func build(verify_cfg: Dictionary = {}) -> void:
 	_player_deck = 1
 	_shaft_cooldown = 0.0
 	player_pos = CABIN_DECK_SPAWN
-	look_yaw = PI
-	look_pitch = -0.18
+	_look.set_angles(PI, -0.18)
+	look_yaw = _look.yaw
+	look_pitch = _look.pitch
 	if _companion:
 		_companion.position = Vector3(0.68, DECK1_Y, 0.45)
 	_update_head_rig()
+	_register_interact_points()
 	if _objectives == null:
 		_objectives = ObjectiveSystem.new()
 		_objectives.start_thread(1)
@@ -1216,7 +1222,7 @@ void fragment() {
 	panel.position = Vector3(-0.34, -0.17, -0.78)
 	panel.rotation_degrees = Vector3(-3.0, 18.0, 0.0)
 	panel.button_pressed.connect(_on_hud_button)
-	extra_monitors = [_elev_panel]
+	extra_monitors = [_elev_panel, _cabin_deck_panel, _cabin_deck_computer_panel]
 
 
 func _build_eva_stops_and_routes() -> void:
@@ -1351,8 +1357,8 @@ func _on_hud_button(btn_id: String) -> void:
 		start_elevator(1)
 	elif btn_id == "step_off":
 		_step_off_elevator()
-	elif btn_id == "interact":
-		_interact_nearest()
+	elif btn_id == "interact" or btn_id == "ctx_interact":
+		_interact.trigger_active(player_pos, "chip")
 	elif btn_id == "headlights":
 		toggle_headlights()
 	elif btn_id == "toggle_scanner":
@@ -1397,8 +1403,9 @@ func respawn_at_airlock(reason: String = "manual", announce: bool = true) -> voi
 	_airlock_cycle_timer = 0.0
 	_airlock_cycle_dir = ""
 	player_pos = CABIN_BAY_POS
-	look_yaw = PI  # Facing +Z through inner hatch into airlock and elevator platform
-	look_pitch = -0.05
+	_look.set_angles(PI, -0.05)
+	look_yaw = _look.yaw
+	look_pitch = _look.pitch
 	o2_pct = 100.0
 	power_pct = 100.0
 	in_shadow = false
@@ -1561,72 +1568,99 @@ func _sync_companion_in_rover() -> void:
 	_companion.rotation = Vector3.ZERO
 
 
+func _register_interact_points() -> void:
+	_interact.clear_points()
+	_interact.register_point(
+		"deck1_hatch", "CLIMB DOWN — AIRLOCK DECK", Vector3(0.0, DECK1_Y, 1.50), 2.6,
+		func() -> bool: return mode == Mode.WALKING and _on_airlock_deck and _player_deck == 1,
+		func() -> void:
+			player_pos = Vector3(0.0, DECK1_Y - 0.25, 1.50)
+	)
+	_interact.register_point(
+		"deck2_shaft", "CLIMB UP — CABIN DECK", Vector3(0.0, ELEVATOR_TOP_Y, 1.50), 2.6,
+		func() -> bool: return mode == Mode.WALKING and _on_airlock_deck and _player_deck == 2 and not _airlock_cycling and player_pos.z <= 2.35,
+		func() -> void:
+			player_pos = Vector3(0.0, ELEVATOR_TOP_Y + 0.25, 1.50)
+	)
+	_interact.register_point(
+		"airlock_cycle", "CYCLE AIRLOCK", Vector3(0.0, ELEVATOR_TOP_Y, 3.60), 2.6,
+		func() -> bool: return mode == Mode.WALKING and _on_airlock_deck and _player_deck == 2 and not _airlock_cycling and player_pos.z >= 2.20 and player_pos.z <= 4.75 and ((_inner_door_open and not _outer_door_open) or (_outer_door_open and not _inner_door_open)),
+		func() -> void:
+			start_airlock_cycle()
+	)
+	_interact.register_point(
+		"elev_down", "RIDE DOWN — SURFACE", Vector3(0.0, ELEVATOR_TOP_Y, ELEVATOR_Z), 2.6,
+		func() -> bool: return mode == Mode.WALKING and _on_airlock_deck and _player_deck == 2 and _outer_door_open and elev_y >= ELEVATOR_TOP_Y - 0.8 and player_pos.z >= 4.40,
+		func() -> void:
+			start_elevator(-1)
+	)
+	_interact.register_point(
+		"call_top", "CALL ELEVATOR — TOP", Vector3(-1.10, ELEVATOR_TOP_Y, 4.70), 2.6,
+		func() -> bool: return mode == Mode.WALKING and _on_airlock_deck and _player_deck == 2 and elev_y < ELEVATOR_TOP_Y - 0.8 and elev_dir <= 0 and player_pos.z >= 4.30,
+		func() -> void:
+			call_elevator("top")
+	)
+	_interact.register_point(
+		"elev_up", "RIDE UP — AIRLOCK DECK", Vector3(0.0, sample_terrain_y(0.0, ELEVATOR_Z), ELEVATOR_Z), 2.6,
+		func() -> bool: return mode == Mode.WALKING and not _on_airlock_deck and elev_y <= ELEVATOR_BOTTOM_Y + 0.8,
+		func() -> void:
+			start_elevator(1)
+	)
+	_interact.register_point(
+		"call_bottom", "CALL ELEVATOR — SURFACE", _bot_call_world, 2.8,
+		func() -> bool: return mode == Mode.WALKING and not _on_airlock_deck and elev_y > ELEVATOR_BOTTOM_Y + 0.8 and elev_dir >= 0,
+		func() -> void:
+			call_elevator("bottom")
+	)
+	if _rover:
+		_interact.register_point(
+			"board_rover", "BOARD LTV ROVER", Vector3(-22.0, sample_terrain_y(-22.0, -28.0), -28.0), 4.2,
+			func() -> bool: return mode == Mode.WALKING and not _on_airlock_deck and _rover != null and player_pos.distance_to(rover_pos) <= 4.2,
+			func() -> void:
+				board_rover()
+		)
+	for s in _stops:
+		var sid := str(s["id"])
+		var s_dict: Dictionary = s
+		_interact.register_point(
+			"stop_" + sid, str(s["title"]), s["pos"] as Vector3, 8.5,
+			func() -> bool: return not _completed_stops.has(sid) and not _on_airlock_deck,
+			func() -> void:
+				_complete_stop(s_dict)
+		)
+	_interact.register_display_anchor("cabin_deck_computer", Vector3(0.45, DECK1_Y, 0.25), Vector3(1.42, DECK1_Y + 1.38, 0.25), "deck1")
+	_interact.register_display_anchor("cabin_deck_panel", Vector3(-0.32, ELEVATOR_TOP_Y, 2.22), Vector3(-1.20, ELEVATOR_TOP_Y + 1.38, 2.22), "deck2")
+
+
+func handle_monitor_tap(mon: BeatPanel) -> bool:
+	if not mon:
+		return false
+	var did := mon.display_id
+	var anc := _interact.get_display_anchor(did)
+	if anc.is_empty():
+		return false
+	var area := str(anc["area_id"])
+	var same_area := (area == "deck1" and _on_airlock_deck and _player_deck == 1) or (area == "deck2" and _on_airlock_deck and _player_deck == 2)
+	if same_area and player_pos.distance_to(anc["stand_pos"] as Vector3) > 0.95:
+		_glide_monitor = mon
+		_carry.start_glide(anc["stand_pos"] as Vector3, WALK_SPEED, did, anc["look_target"] as Vector3)
+		return true
+	return false
+
+
 func _interact_nearest() -> void:
 	if mode == Mode.ELEVATOR:
 		return
-
-	# Upper-deck airlock & elevator call/boarding
-	if mode == Mode.WALKING and _on_airlock_deck:
-		if _airlock_cycling:
-			return
-		# Inside airlock room: seal behind and run 2.0 s cycle
-		if player_pos.z >= AIRLOCK_INNER_Z and player_pos.z <= AIRLOCK_OUTER_Z:
-			if _inner_door_open and not _outer_door_open:
-				start_airlock_cycle("out")
-				return
-			elif _outer_door_open and not _inner_door_open:
-				start_airlock_cycle("in")
-				return
-		# In cabin bay with inner door closed (and airlock equalized to cabin): open inner door
+	if _interact.trigger_active(player_pos, "key"):
+		return
+	# Fallback door open if equalized on outer/inner threshold
+	if mode == Mode.WALKING and _on_airlock_deck and _player_deck == 2 and not _airlock_cycling:
 		if player_pos.z < AIRLOCK_INNER_Z and not _inner_door_open and not _outer_door_open:
 			_inner_door_open = true
 			print("[AIRLOCK] INNER_DOOR_OPEN")
-			return
-		# On outer deck apron / platform
-		if player_pos.z > AIRLOCK_OUTER_Z:
-			if elev_y < ELEVATOR_TOP_Y - 0.8:
-				call_elevator("top")
-				return
-			if _is_on_platform_footprint(player_pos):
-				start_elevator(-1)
-				return
-			if not _outer_door_open and not _inner_door_open:
-				_outer_door_open = true
-				print("[AIRLOCK] OUTER_DOOR_OPEN")
-				return
-		# Fallback if standing on airlock deck near outer doorway and elevator is at top
-		if _outer_door_open and elev_y >= ELEVATOR_TOP_Y - 0.8 and _is_on_platform_footprint(player_pos):
-			start_elevator(-1)
-			return
-
-	# Surface bottom elevator call pedestal or boarding
-	if mode == Mode.WALKING and not _on_airlock_deck:
-		var near_bot_elev := player_pos.distance_to(Vector3(0.0, sample_terrain_y(0.0, ELEVATOR_Z), ELEVATOR_Z)) <= 4.6
-		var near_bot_ped := player_pos.distance_to(_bot_call_world) <= 3.6
-		if near_bot_elev or near_bot_ped:
-			if elev_y > ELEVATOR_BOTTOM_Y + 0.8:
-				call_elevator("bottom")
-				return
-			if _is_on_platform_footprint(player_pos) or near_bot_elev:
-				start_elevator(1)
-				return
-
-	# Check boarding rover if walking nearby
-	if mode == Mode.WALKING and _rover and not _on_airlock_deck:
-		var deck_w := _rover.to_global((_rover.get_node("DeckBoard") as Node3D).position)
-		if player_pos.distance_to(deck_w) <= 4.0 or player_pos.distance_to(rover_pos) <= 4.2:
-			board_rover()
-			return
-
-	# Check EVA stops
-	var cur_p := rover_pos if mode == Mode.DRIVING else player_pos
-	for s in _stops:
-		var sid := str(s["id"])
-		if _completed_stops.has(sid):
-			continue
-		if cur_p.distance_to(s["pos"] as Vector3) <= 8.5:
-			_complete_stop(s)
-			return
+		elif player_pos.z > AIRLOCK_OUTER_Z and not _outer_door_open and not _inner_door_open:
+			_outer_door_open = true
+			print("[AIRLOCK] OUTER_DOOR_OPEN")
 
 
 func _complete_stop(s: Dictionary) -> void:
@@ -1663,18 +1697,11 @@ func _complete_stop(s: Dictionary) -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if event is InputEventMouseButton:
-		var mb := event as InputEventMouseButton
-		if mb.button_index == MOUSE_BUTTON_RIGHT or mb.button_index == MOUSE_BUTTON_MIDDLE:
-			_mouse_dragging = mb.pressed
-			_last_mouse_pos = mb.position
-	elif event is InputEventMouseMotion and _mouse_dragging:
-		var mm := event as InputEventMouseMotion
-		var d := mm.position - _last_mouse_pos
-		_last_mouse_pos = mm.position
-		look_yaw = wrapf(look_yaw - d.x * LOOK_SENS, -PI, PI)
-		look_pitch = clampf(look_pitch - d.y * LOOK_SENS, -1.15, 1.05)
-	elif event is InputEventKey and (event as InputEventKey).pressed and not (event as InputEventKey).echo:
+	if _look.handle_mouse_event(event):
+		look_yaw = _look.yaw
+		look_pitch = _look.pitch
+		return
+	if event is InputEventKey and (event as InputEventKey).pressed and not (event as InputEventKey).echo:
 		var kc := (event as InputEventKey).keycode
 		if kc == KEY_F:
 			_interact_nearest()
@@ -1734,9 +1761,11 @@ func _process_script_events() -> void:
 			if bool(ev.get("drop_marker", false)):
 				drop_survey_marker()
 			if ev.has("look_yaw"):
-				look_yaw = deg_to_rad(float(ev["look_yaw"]))
+				_look.set_angles(deg_to_rad(float(ev["look_yaw"])), _look.pitch)
+				look_yaw = _look.yaw
 			if ev.has("look_pitch"):
-				look_pitch = deg_to_rad(float(ev["look_pitch"]))
+				_look.set_angles(_look.yaw, deg_to_rad(float(ev["look_pitch"])))
+				look_pitch = _look.pitch
 			if bool(ev.get("crew_fit_test", false)):
 				_fit_driver_dummy.visible = true
 				_sync_companion_in_rover()
@@ -1777,13 +1806,12 @@ func _process(delta: float) -> void:
 
 	_process_script_events()
 
-	# OpenXR right controller look, interact (A/trigger), and airlock rescue (menu_button)
+	# Contract 1: One shared look resolver in every mode (float, descent, Deck 1, Deck 2, airlock, elevator, EVA walk, rover)
+	_look.tick_controllers(dt, _xr_right)
+	look_yaw = _look.yaw
+	look_pitch = _look.pitch
+
 	if _xr_right and _xr_right.get_is_active():
-		var r_stick := _xr_right.get_vector2(&"primary")
-		if absf(r_stick.x) > XR_STICK_DEADZONE:
-			look_yaw = wrapf(look_yaw - r_stick.x * XR_TURN_RATE * dt, -PI, PI)
-		if absf(r_stick.y) > XR_STICK_DEADZONE:
-			look_pitch = clampf(look_pitch + r_stick.y * XR_PITCH_RATE * dt, -1.15, 1.05)
 		var xr_interact := _xr_right.is_button_pressed(&"ax_button") or _xr_right.is_button_pressed(&"trigger_click") or _xr_right.get_float(&"trigger") > 0.45
 		if xr_interact and not _prev_xr_interact:
 			_interact_nearest()
@@ -1807,14 +1835,7 @@ func _process(delta: float) -> void:
 		drop_survey_marker()
 	_prev_xr_mark = xr_mark
 
-	# Gamepad look + Start button rescue -> always airlock
 	for joy in Input.get_connected_joypads():
-		var rx := Input.get_joy_axis(joy, JOY_AXIS_RIGHT_X)
-		var ry := Input.get_joy_axis(joy, JOY_AXIS_RIGHT_Y)
-		if absf(rx) > 0.16:
-			look_yaw = wrapf(look_yaw - rx * 1.4 * dt, -PI, PI)
-		if absf(ry) > 0.16:
-			look_pitch = clampf(look_pitch - ry * 1.1 * dt, -1.15, 1.05)
 		if Input.is_joy_button_pressed(joy, JOY_BUTTON_START):
 			respawn_at_airlock("gamepad_start")
 
@@ -1962,6 +1983,18 @@ func _tick_walking(dt: float) -> void:
 	var move_in := _gather_move_input() + _script_walk
 	if move_in.length() > 1.0:
 		move_in = move_in.normalized()
+
+	if _carry.active:
+		var g_res := _carry.tick(dt, player_pos, move_in)
+		player_pos = g_res["pos"] as Vector3
+		if bool(g_res.get("done", false)):
+			if _glide_monitor:
+				_glide_monitor = null
+			_refresh_hud(true)
+		elif not bool(g_res.get("active", false)):
+			_glide_monitor = null
+		else:
+			return
 
 	var fwd := Vector3(-sin(look_yaw), 0.0, -cos(look_yaw))
 	var right := Vector3(cos(look_yaw), 0.0, -sin(look_yaw))
@@ -2250,8 +2283,8 @@ func _update_head_rig() -> void:
 	var bob := sin(walk_bob_phase) * 0.055 if mode == Mode.WALKING else 0.0
 	var eye_h := 0.75 if mode == Mode.DRIVING else 1.65
 	var eye_pos := player_pos + Vector3(0.0, eye_h + bob, 0.0)
-	var yaw_tot := (rover_yaw + look_yaw) if mode == Mode.DRIVING else look_yaw
-	var b := Basis(Vector3.UP, yaw_tot) * Basis(Vector3.RIGHT, look_pitch)
+	var yaw_tot := rover_yaw if mode == Mode.DRIVING else 0.0
+	var b := _look.get_basis(yaw_tot)
 	_head_rig.global_transform = Transform3D(b, eye_pos)
 	camera_anchor = eye_pos
 	camera_look_at = eye_pos + (-b.z * 30.0)
@@ -2309,17 +2342,27 @@ func _refresh_hud(_force: bool) -> void:
 				{"id": "exit_rover", "label": "STEP DOWN", "rect": Rect2(552, 232, 166, 54)},
 			]
 		elif _on_airlock_deck:
-			btns = [
-				{"id": "elev_down", "label": "F · RIDE DOWN (35 M)", "rect": Rect2(22, 232, 340, 54), "accent": true},
-				{"id": "menu", "label": "M · MENU", "rect": Rect2(378, 232, 340, 54)},
-			]
+			var ctx := _interact.resolve_active(player_pos)
+			if not ctx.is_empty():
+				btns.append({"id": "ctx_interact", "label": "F · " + str(ctx["label"]), "rect": Rect2(22, 232, 460, 54), "accent": true})
+				btns.append({"id": "menu", "label": "M · MENU", "rect": Rect2(494, 232, 224, 54)})
+			else:
+				btns.append({"id": "menu", "label": "M · MENU", "rect": Rect2(22, 232, 340, 54)})
 		else:
-			btns = [
-				{"id": "interact", "label": "F · INTERACT", "rect": Rect2(22, 232, 172, 54), "accent": true},
-				{"id": "toggle_scanner", "label": "C · SCAN (%s)" % ("ON" if scanner_active else "OFF"), "rect": Rect2(202, 232, 172, 54), "accent": scanner_active},
-				{"id": "drop_marker", "label": "B · MARK (%d)" % _survey_markers.size(), "rect": Rect2(382, 232, 166, 54)},
-				{"id": "headlights", "label": "L · LAMP", "rect": Rect2(556, 232, 162, 54)},
-			]
+			var ctx_sf := _interact.resolve_active(player_pos)
+			if not ctx_sf.is_empty():
+				btns = [
+					{"id": "ctx_interact", "label": "F · " + str(ctx_sf["label"]), "rect": Rect2(22, 232, 240, 54), "accent": true},
+					{"id": "toggle_scanner", "label": "C · SCAN (%s)" % ("ON" if scanner_active else "OFF"), "rect": Rect2(270, 232, 160, 54), "accent": scanner_active},
+					{"id": "drop_marker", "label": "B · MARK (%d)" % _survey_markers.size(), "rect": Rect2(438, 232, 148, 54)},
+					{"id": "headlights", "label": "L · LAMP", "rect": Rect2(594, 232, 124, 54)},
+				]
+			else:
+				btns = [
+					{"id": "toggle_scanner", "label": "C · SCAN (%s)" % ("ON" if scanner_active else "OFF"), "rect": Rect2(22, 232, 224, 54), "accent": scanner_active},
+					{"id": "drop_marker", "label": "B · MARK (%d)" % _survey_markers.size(), "rect": Rect2(258, 232, 224, 54)},
+					{"id": "headlights", "label": "L · LAMP", "rect": Rect2(494, 232, 224, 54)},
+				]
 
 		var trend_glyph := "▲" if _scan_trend == "RISING" else ("▼" if _scan_trend == "FALLING" else "—")
 		var metrics_arr: Array = [
@@ -2390,8 +2433,8 @@ func _refresh_hud(_force: bool) -> void:
 			"subtitle": "DECK %.1f M / 35.0 M" % elev_y,
 			"badge": "MOVING" if elev_dir != 0 else "READY",
 			"buttons": [
-				{"id": "elev_down", "label": "DOWN", "rect": Rect2(18, 92, 210, 68), "accent": elev_y > ELEVATOR_BOTTOM_Y + 0.6},
-				{"id": "elev_up", "label": "UP", "rect": Rect2(252, 92, 210, 68), "accent": elev_y < ELEVATOR_TOP_Y - 0.6},
+				{"id": "elev_down", "label": "RIDE DOWN — SURFACE", "rect": Rect2(18, 92, 210, 68), "accent": elev_y > ELEVATOR_BOTTOM_Y + 0.6},
+				{"id": "elev_up", "label": "RIDE UP — AIRLOCK DECK", "rect": Rect2(252, 92, 210, 68), "accent": elev_y < ELEVATOR_TOP_Y - 0.6},
 			],
 			"status_line": "HOLD RAIL · LOOK FREELY",
 			"credit": "",

@@ -2078,6 +2078,12 @@
           "result": "passed",
           "evidence": "UX Pass (0.8.0, versionCode=31) verified on emulator-5554: ObjectiveSystem 1->6->THREAD_COMPLETE in order; Guide Light targets float_descent_hatch->deck1_floor_hatch->airlock_inner_door->elevator_platform->shadow_entry_point->live_scanner_prompt->none; both computers open on MAP ([UX] MAP_OPEN loc=float_cabin|cabin_deck); float hatch interactive ([UX] DESCENT_VIA hatch); +56 new tris (<= 3000 budget); descent 55.9-61.0 FPS, surface 58.8-60.7 FPS; 0 errors.",
           "ts": "2026-12-25T22:37:00Z"
+        },
+        {
+          "gate": "MECHANICS-FOUNDATION-0.9.0",
+          "result": "passed",
+          "evidence": "Mechanics Foundation (0.9.0, versionCode=32) verified on emulator-5554: SharedLook, SharedInteract, SharedCarry wired across all 8 modes; real Windows mouse click fired [TRANSIT] CHIP_CLICK action=deck1_hatch -> [DECK] TRANSIT from=cabin to=airlock; key-path parity & free look in airlock/elevator verified (yaw=155.0 at ELEVATOR_DOWN, 53-60 FPS); +0 new tris; 0 errors.",
+          "ts": "2026-12-26T01:05:00Z"
         }
       ]
     },
@@ -2246,6 +2252,12 @@
           "result": "passed",
           "evidence": "UX Pass (0.8.0, versionCode=31) verified on emulator-5554: ObjectiveSystem 1->6->THREAD_COMPLETE in order; Guide Light targets float_descent_hatch->deck1_floor_hatch->airlock_inner_door->elevator_platform->shadow_entry_point->live_scanner_prompt->none; both computers open on MAP ([UX] MAP_OPEN loc=float_cabin|cabin_deck); float hatch interactive ([UX] DESCENT_VIA hatch); +56 new tris (<= 3000 budget); descent 55.9-61.0 FPS, surface 58.8-60.7 FPS; 0 errors.",
           "ts": "2026-12-25T22:37:00Z"
+        },
+        {
+          "gate": "MECHANICS-FOUNDATION-0.9.0",
+          "result": "passed",
+          "evidence": "Mechanics Foundation (0.9.0, versionCode=32) verified on emulator-5554: SharedLook, SharedInteract, SharedCarry wired across all 8 modes; real Windows mouse click fired [TRANSIT] CHIP_CLICK action=deck1_hatch -> [DECK] TRANSIT from=cabin to=airlock; key-path parity & free look in airlock/elevator verified (yaw=155.0 at ELEVATOR_DOWN, 53-60 FPS); +0 new tris; 0 errors.",
+          "ts": "2026-12-26T01:05:00Z"
         }
       ]
     },

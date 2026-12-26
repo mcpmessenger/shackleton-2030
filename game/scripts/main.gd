@@ -314,6 +314,7 @@ func _enter_mode(mode: String, is_full_run: bool, from_beat5: bool = false) -> v
 		var ds := DescentScene.new()
 		add_child(ds)
 		ds.set_objective_system(objectives)
+		ds.set_xr_controllers(menu_left, menu_right)
 		ds.build(_verify_cfg)
 		ds.menu_requested.connect(func(): _enter_mode("mission_select", false))
 		ds.airlock_ready.connect(func():
@@ -425,6 +426,12 @@ func _enter_cabin(from_beat5: bool) -> void:
 	if orion_tunnel and orion_tunnel.has_method("get_orion_monitors"):
 		all_monitors.append_array(orion_tunnel.get_orion_monitors())
 	rig.set_displays(all_monitors)
+	if comms_ui:
+		rig.shared_interact.register_display_anchor("comms_panel", Vector3(-0.45, 1.38, 0.72), comms_ui.global_position, "float_cabin")
+	for d in displays:
+		var d_pos := (d as Node3D).global_position
+		var to_center := (Vector3(0.0, d_pos.y, 0.0) - d_pos).normalized()
+		rig.shared_interact.register_display_anchor(str(d.get("display_id")), d_pos + to_center * 1.15, d_pos, "float_cabin")
 
 	# Wire click-to-seat targets on the two HLS cabin crew seats + unoccupied Orion capsule seats
 	var seat_list: Array[Dictionary] = []
@@ -634,6 +641,15 @@ func _process_menu_interaction() -> void:
 				m.clear_hover()
 		if best_mon != null:
 			if pressed and not _prev_menu_click and menu_overlay:
+				var hud_panel: BeatPanel = active_scene.get("panel") if active_scene else null
+				if best_mon == hud_panel:
+					var hud_res: Dictionary = best_mon.handle_tap(best_hit["uv"], true)
+					if not str(hud_res.get("ctrl", "")).is_empty():
+						_prev_menu_click = pressed
+						return
+				if active_scene and active_scene.has_method("handle_monitor_tap") and bool(active_scene.call("handle_monitor_tap", best_mon)):
+					_prev_menu_click = pressed
+					return
 				best_mon.handle_tap(best_hit["uv"], false)
 				print("[DISPLAY] GRAB_STOP display=%s vel_before=0.00" % str(best_mon.get("display_id")))
 				menu_overlay.open(best_mon, "xr_ray" if r_active else "mouse")

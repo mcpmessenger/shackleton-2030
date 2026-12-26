@@ -1,0 +1,64 @@
+# Contract 1 — Look belongs to the player (SharedLook).
+# Single look resolver used by float cabin, descent, Deck 1, Deck 2, airlock, elevator, EVA walk, and rover.
+class_name SharedLook
+extends RefCounted
+
+const LOOK_SENS := 0.0028
+const XR_STICK_DEADZONE := 0.15
+const XR_TURN_RATE := 1.5707963
+const XR_PITCH_RATE := 1.1344640
+const PITCH_MIN := -1.25
+const PITCH_MAX := 1.25
+
+var yaw: float = 0.0
+var pitch: float = 0.0
+var _mouse_dragging := false
+var _last_mouse_pos := Vector2.ZERO
+
+
+func set_angles(new_yaw: float, new_pitch: float) -> void:
+	yaw = wrapf(new_yaw, -PI, PI)
+	pitch = clampf(new_pitch, PITCH_MIN, PITCH_MAX)
+
+
+func handle_mouse_event(event: InputEvent, pointer_locked: bool = false) -> bool:
+	if event is InputEventMouseButton:
+		var mb := event as InputEventMouseButton
+		if mb.button_index == MOUSE_BUTTON_RIGHT or mb.button_index == MOUSE_BUTTON_MIDDLE:
+			_mouse_dragging = mb.pressed
+			_last_mouse_pos = mb.position
+			return true
+	elif event is InputEventMouseMotion:
+		var mm := event as InputEventMouseMotion
+		if pointer_locked:
+			yaw = wrapf(yaw - mm.relative.x * LOOK_SENS, -PI, PI)
+			pitch = clampf(pitch - mm.relative.y * LOOK_SENS, PITCH_MIN, PITCH_MAX)
+			return true
+		elif _mouse_dragging:
+			var d := mm.position - _last_mouse_pos
+			_last_mouse_pos = mm.position
+			yaw = wrapf(yaw - d.x * LOOK_SENS, -PI, PI)
+			pitch = clampf(pitch - d.y * LOOK_SENS, PITCH_MIN, PITCH_MAX)
+			return true
+	return false
+
+
+func tick_controllers(dt: float, xr_right: XRController3D) -> void:
+	if xr_right and xr_right.get_is_active():
+		var r_stick := xr_right.get_vector2(&"primary")
+		if absf(r_stick.x) > XR_STICK_DEADZONE:
+			yaw = wrapf(yaw - r_stick.x * XR_TURN_RATE * dt, -PI, PI)
+		if absf(r_stick.y) > XR_STICK_DEADZONE:
+			pitch = clampf(pitch + r_stick.y * XR_PITCH_RATE * dt, PITCH_MIN, PITCH_MAX)
+
+	for joy in Input.get_connected_joypads():
+		var rx := Input.get_joy_axis(joy, JOY_AXIS_RIGHT_X)
+		var ry := Input.get_joy_axis(joy, JOY_AXIS_RIGHT_Y)
+		if absf(rx) > 0.16:
+			yaw = wrapf(yaw - rx * 1.4 * dt, -PI, PI)
+		if absf(ry) > 0.16:
+			pitch = clampf(pitch - ry * 1.1 * dt, PITCH_MIN, PITCH_MAX)
+
+
+func get_basis(base_yaw: float = 0.0) -> Basis:
+	return Basis(Vector3.UP, base_yaw + yaw) * Basis(Vector3.RIGHT, pitch)

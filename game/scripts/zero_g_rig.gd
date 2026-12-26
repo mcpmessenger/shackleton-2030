@@ -84,6 +84,10 @@ var _xr_recentered := false
 var _xr_recenter_frames: int = 0
 var _look_yaw: float = 0.0
 var _look_pitch: float = 0.0
+var shared_look := SharedLook.new()
+var shared_interact := SharedInteract.new()
+var shared_carry := SharedCarry.new()
+var _glide_display: Node = null
 var _human_look_used := false
 var _pending_mouse_delta := Vector2.ZERO
 var _mouse_lmb := false
@@ -712,8 +716,9 @@ func _apply_human_look(yaw_delta: float, pitch_delta: float) -> void:
 		player_input_activity.emit()
 
 	if _desktop_mode:
-		_look_yaw += yaw_delta
-		_look_pitch = clampf(_look_pitch + pitch_delta, deg_to_rad(-75.0), deg_to_rad(75.0))
+		shared_look.set_angles(_look_yaw + yaw_delta, _look_pitch + pitch_delta)
+		_look_yaw = shared_look.yaw
+		_look_pitch = shared_look.pitch
 		origin.rotation.y = _look_yaw
 		camera.rotation.x = _look_pitch
 	else:
@@ -724,8 +729,8 @@ func _apply_human_look(yaw_delta: float, pitch_delta: float) -> void:
 			origin.rotate_y(yaw_delta)
 			origin.global_position = pivot + off.rotated(Vector3.UP, yaw_delta)
 		if absf(pitch_delta) > 0.00001:
-			_look_pitch = clampf(_look_pitch + pitch_delta, deg_to_rad(-55.0), deg_to_rad(55.0))
-			# Keep head pitch offset subtle via origin tilt only if explicitly requested in desktop preview.
+			shared_look.set_angles(shared_look.yaw, _look_pitch + pitch_delta)
+			_look_pitch = shared_look.pitch
 
 
 func _physics_process(delta: float) -> void:
@@ -1372,8 +1377,14 @@ func _step_locomotion(delta: float, inp: Dictionary) -> void:
 			var rail_blocking := bool(r_hit.get("hit", false)) and float(r_hit.get("dist", 999.0)) < float(d_hit.get("dist", 999.0))
 			if not rail_blocking:
 				var d_node: Node = d_hit["display"]
-				_open_fullscreen_display(d_node, via)
-				d_node.handle_tap(d_hit["uv"], false)
+				var did := str(d_node.get("display_id"))
+				var anc := shared_interact.get_display_anchor(did)
+				if not anc.is_empty() and camera.global_position.distance_to(anc["stand_pos"] as Vector3) > 1.45:
+					_glide_display = d_node
+					shared_carry.start_glide(anc["stand_pos"] as Vector3, 1.55, did, anc["look_target"] as Vector3)
+				else:
+					_open_fullscreen_display(d_node, via)
+					d_node.handle_tap(d_hit["uv"], false)
 				consumed = true
 		if not consumed and tunnel_bounds_enabled and not _in_tunnel_zone(camera.global_position.y) and not _tunnel_inserting and registry != null:
 			var t_hit := registry.raycast_rail(c_orig, c_dir, 5.8, 0.22)
@@ -1681,7 +1692,24 @@ func _step_locomotion(delta: float, inp: Dictionary) -> void:
 		else:
 			active_rail_label = "NO RAIL"
 
-	# 4. Seated smooth glide / release OR Drift thrust in look frame + ambient free-float drift
+	# 4. Display anchor glide OR Seated smooth glide / release OR Drift thrust in look frame
+	if shared_carry.active:
+		var g_res := shared_carry.tick(delta, camera.global_position, stick + Vector2(0.0, vert))
+		if bool(g_res.get("active", false)):
+			origin.position += ((g_res["pos"] as Vector3) - camera.global_position)
+			velocity = Vector3.ZERO
+			frictionless_drift = false
+			_ambient_stall_timer = 0.0
+			return
+		elif bool(g_res.get("done", false)):
+			origin.position += ((g_res["pos"] as Vector3) - camera.global_position)
+			velocity = Vector3.ZERO
+			if _glide_display != null:
+				_open_fullscreen_display(_glide_display, "anchor")
+				_glide_display = null
+		else:
+			_glide_display = null
+
 	if is_seated:
 		if stick.length() > STICK_DEADZONE or absf(vert) > STICK_DEADZONE:
 			_release_seat("thrust_input")

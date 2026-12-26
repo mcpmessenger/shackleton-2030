@@ -69,10 +69,16 @@ var extra_monitors: Array = []
 var panel: BeatPanel  # Left HUD panel (also exposed as BeatPanel for main.gd interaction)
 var _panel_right: BeatPanel
 var _objectives: ObjectiveSystem = null
+var _look := SharedLook.new()
+var _xr_right: XRController3D = null
 
 
 func set_objective_system(obj: ObjectiveSystem) -> void:
 	_objectives = obj
+
+
+func set_xr_controllers(_left_ctrl: XRController3D, right_ctrl: XRController3D) -> void:
+	_xr_right = right_ctrl
 
 # Scene nodes
 var _terrain_mesh: MeshInstance3D
@@ -205,8 +211,7 @@ func _reset_to_rail_start() -> void:
 	ch4_pct = 65.1
 	pitch_deg = 0.0
 	roll_deg = 0.0
-	look_yaw = 0.0
-	look_pitch = -0.09
+	_look.set_angles(0.0, -0.09)
 	throttle = HANDOVER_INIT_THROTTLE
 	ship_pos = Vector3(0.0, PROFILE_START_ALT_M, 0.0)
 	ship_vel = Vector3(0.0, -52.0, 0.0)
@@ -245,8 +250,7 @@ func reset_to_handover() -> void:
 	ch4_pct = 24.0
 	pitch_deg = 0.0
 	roll_deg = 0.0
-	look_yaw = 0.0
-	look_pitch = -0.04
+	_look.set_angles(0.0, -0.04)
 	throttle = HANDOVER_INIT_THROTTLE
 	ship_pos = Vector3(0.0, HANDOVER_ALT_M, 0.0)
 	ship_vel = Vector3(0.0, HANDOVER_INIT_VSPEED, 0.0)
@@ -937,18 +941,9 @@ func _set_ring_glow(level: float) -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if event is InputEventMouseButton:
-		var mb := event as InputEventMouseButton
-		if mb.button_index == MOUSE_BUTTON_RIGHT or mb.button_index == MOUSE_BUTTON_MIDDLE:
-			_mouse_dragging = mb.pressed
-			_last_mouse_pos = mb.position
-	elif event is InputEventMouseMotion and _mouse_dragging:
-		var mm := event as InputEventMouseMotion
-		var d := mm.position - _last_mouse_pos
-		_last_mouse_pos = mm.position
-		look_yaw = clampf(look_yaw - d.x * LOOK_SENS, -1.35, 1.35)
-		look_pitch = clampf(look_pitch - d.y * LOOK_SENS, -0.85, 0.65)
-	elif event is InputEventKey and (event as InputEventKey).pressed and not (event as InputEventKey).echo:
+	if _look.handle_mouse_event(event):
+		return
+	if event is InputEventKey and (event as InputEventKey).pressed and not (event as InputEventKey).echo:
 		var kc := (event as InputEventKey).keycode
 		if kc == KEY_R:
 			if AUTOLAND_ENABLED:
@@ -975,9 +970,9 @@ func _process_script_events() -> void:
 			if ev.has("autopilot_hover"):
 				_autopilot_hover = bool(ev["autopilot_hover"])
 			if ev.has("look_yaw"):
-				look_yaw = deg_to_rad(float(ev["look_yaw"]))
+				_look.set_angles(deg_to_rad(float(ev["look_yaw"])), _look.pitch)
 			if ev.has("look_pitch"):
-				look_pitch = deg_to_rad(float(ev["look_pitch"]))
+				_look.set_angles(_look.yaw, deg_to_rad(float(ev["look_pitch"])))
 			if bool(ev.get("reset", false)):
 				reset_to_handover()
 			if ev.has("probe_tag"):
@@ -998,14 +993,11 @@ func _process(delta: float) -> void:
 
 	_process_script_events()
 
-	# Gamepad look & reset (Xbox layout consistent with ZeroGRig)
+	_look.tick_controllers(dt, _xr_right)
+	look_yaw = _look.yaw
+	look_pitch = _look.pitch
+
 	for joy in Input.get_connected_joypads():
-		var rx := Input.get_joy_axis(joy, JOY_AXIS_RIGHT_X)
-		var ry := Input.get_joy_axis(joy, JOY_AXIS_RIGHT_Y)
-		if absf(rx) > 0.16:
-			look_yaw = clampf(look_yaw - rx * 1.4 * dt, -1.35, 1.35)
-		if absf(ry) > 0.16:
-			look_pitch = clampf(look_pitch - ry * 1.1 * dt, -0.85, 0.65)
 		if Input.is_joy_button_pressed(joy, JOY_BUTTON_START):
 			if AUTOLAND_ENABLED:
 				_reset_to_rail_start()
@@ -1313,7 +1305,7 @@ func sync_camera_origin(menu_origin: XROrigin3D, menu_cam: XRCamera3D) -> void:
 		return
 	var eye_world := _cabin_group.global_position
 	var body_basis := _ship_rig.global_basis
-	var head_rot := Basis(Vector3.UP, look_yaw) * Basis(Vector3.RIGHT, look_pitch)
+	var head_rot := _look.get_basis()
 	var target_basis := body_basis * head_rot
 	menu_origin.global_basis = target_basis * menu_cam.basis.inverse()
 	menu_origin.global_position = eye_world - (menu_origin.global_basis * menu_cam.position)
