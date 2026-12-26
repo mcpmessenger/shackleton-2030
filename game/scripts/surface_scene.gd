@@ -103,10 +103,14 @@ var _hls_cargo: Node3D
 var _hull_dust_band: MeshInstance3D
 var _hull_dust_mat: StandardMaterial3D
 var _elevator_group: Node3D
-var _elev_panel: BeatPanel
+var _elev_panel: ConsoleKit
 var _last_deck_elev_state := ""
-var _cabin_deck_panel: BeatPanel
-var _cabin_deck_computer_panel: BeatPanel
+var _cabin_deck_panel: ConsoleKit
+var _cabin_deck_computer_panel: ConsoleKit
+var _airlock_console_panel: ConsoleKit
+var _rover_console: ConsoleKit
+var _registry := ActionRegistry.new()
+var _voice := VoiceLayer.new()
 var _player_deck := 1
 var _shaft_cooldown := 0.0
 var _objectives: ObjectiveSystem = null
@@ -115,7 +119,7 @@ var _deck1_tab := "map"
 var _look := SharedLook.new()
 var _interact := SharedInteract.new()
 var _carry := SharedCarry.new()
-var _glide_monitor: BeatPanel = null
+var _glide_monitor: Node = null
 var _player_proxy: Node3D = null
 var _hatch_carrying := false
 var _player_vel_y := 0.0
@@ -228,9 +232,8 @@ var _last_scan_pos := Vector3.ZERO
 var _survey_markers: Array[Dictionary] = []
 var _tutorial_scan_on := false
 var _tutorial_rich_found := false
-var _rover_console_vp: SubViewport
-var _rover_console_lbl: Label
 var _rover_console_timer := 0.0
+var _console_timer := 0.0
 
 # Input & verification script
 var _mouse_dragging := false
@@ -290,6 +293,8 @@ func build(verify_cfg: Dictionary = {}) -> void:
 	if _companion:
 		_companion.position = Vector3(0.68, DECK1_Y, 0.45)
 	_update_head_rig()
+	_voice.probe_recognizer()
+	_register_actions()
 	_register_interact_points()
 	if _objectives == null:
 		_objectives = ObjectiveSystem.new()
@@ -586,24 +591,13 @@ func sample_ice_concentration(world_pos: Vector3) -> float:
 
 
 func _build_rover_console() -> void:
-	_rover_console_vp = SubViewport.new()
-	_rover_console_vp.name = "RoverConsoleVP"
-	_rover_console_vp.size = Vector2i(320, 192)
-	_rover_console_vp.render_target_update_mode = SubViewport.UPDATE_ONCE
-	add_child(_rover_console_vp)
-
-	var bg := ColorRect.new()
-	bg.color = Color(0.03, 0.05, 0.08, 1.0)
-	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_rover_console_vp.add_child(bg)
-
-	_rover_console_lbl = Label.new()
-	_rover_console_lbl.position = Vector2(14, 12)
-	_rover_console_lbl.size = Vector2(292, 168)
-	_rover_console_lbl.add_theme_font_size_override("font_size", 19)
-	_rover_console_lbl.add_theme_color_override("font_color", Color(0.68, 0.90, 1.0))
-	_rover_console_lbl.text = "LTV ROVER TELEMETRY\nSCANNER: STANDBY\nICE CONC: 0.0%"
-	_rover_console_vp.add_child(_rover_console_lbl)
+	if not _rover:
+		return
+	_rover_console = ConsoleKit.new()
+	_rover_console.name = "RoverConsole"
+	add_child(_rover_console)
+	_rover_console.build(384, 256, Vector2(0.42, 0.28), "rover_console", "LTV ROVER · SHACKLETON 2030", "OPS", _registry, true)
+	_update_rover_console()
 
 
 func toggle_scanner() -> void:
@@ -664,6 +658,8 @@ func drop_survey_marker() -> void:
 	print("[PROSPECT] MARKER conc=%.1f pos=(%.1f,%.1f) count=%d" % [conc, marker_pos.x, marker_pos.z, _survey_markers.size()])
 	if conc >= 60.0 and _objectives and _objectives.notify_event("prospect_marker_rich"):
 		_update_guide_light()
+	_voice.probe_recognizer()
+	_register_actions()
 	_register_interact_points()
 	_say("marker_drop", "Survey marker #%d planted (%.1f%% ice concentration)." % [_survey_markers.size(), conc])
 	_update_rover_console()
@@ -671,19 +667,10 @@ func drop_survey_marker() -> void:
 
 
 func _update_rover_console() -> void:
-	if not _rover or not _rover_console_vp or not _rover_console_lbl:
+	if not _rover or not _rover_console:
 		return
-	var cur_p := rover_pos if mode == Mode.DRIVING else player_pos
-	var conc := sample_ice_concentration(cur_p)
-	_rover_console_lbl.text = "LTV ROVER · PROSPECTING\nSCANNER: %s\nICE CONC: %.1f%% (%s)\nMARKERS: %d   SPD: %.1f M/S" % [
-		"ACTIVE" if scanner_active else "STANDBY",
-		conc,
-		_scan_trend,
-		_survey_markers.size(),
-		absf(rover_speed),
-	]
-	_rover_console_vp.render_target_update_mode = SubViewport.UPDATE_ONCE
-	_rover.set_display_texture(_rover_console_vp.get_texture())
+	_rover_console.update_state_now(_build_console_state())
+	_rover.set_display_texture(_rover_console.get_viewport_texture())
 
 
 func _tick_prospecting(dt: float) -> void:
@@ -713,12 +700,6 @@ func _tick_prospecting(dt: float) -> void:
 		if in_shadow and _scan_conc >= 60.0 and not _tutorial_rich_found:
 			_tutorial_rich_found = true
 			_say("prospect_rich", "Rich concentration detected. Drop a survey marker and seal the ice sample.")
-
-	if mode == Mode.DRIVING:
-		_rover_console_timer += dt
-		if _rover_console_timer >= 0.40:
-			_rover_console_timer = 0.0
-			_update_rover_console()
 
 
 func _build_earth_viirs() -> void:
@@ -952,15 +933,24 @@ func _build_elevator() -> void:
 		lbl.rotation_degrees = Vector3(0.0, sspec["yaw"], 0.0)
 		airlock_deck.add_child(lbl)
 
-	# Cabin-bay wall monitor showing DECK status (AIRLOCK + live ELEVATOR state)
-	_cabin_deck_panel = BeatPanel.new()
+	# Deck 2 Cabin-bay ConsoleKit (opens on AIRLOCK)
+	_cabin_deck_panel = ConsoleKit.new()
 	_cabin_deck_panel.name = "CabinBayDeckMonitor"
 	airlock_deck.add_child(_cabin_deck_panel)
-	_cabin_deck_panel.build(640, 280, Vector2(0.74, 0.32), "spacex", "cabin_deck_panel", false)
+	_cabin_deck_panel.build(640, 320, Vector2(0.76, 0.38), "cabin_deck_panel", "DECK 2 · AIRLOCK BAY", "AIRLOCK", _registry, false)
 	_cabin_deck_panel.position = Vector3(-1.20, 1.38, 2.22)
 	_cabin_deck_panel.look_at(Vector3(0.0, 1.55, 1.65), Vector3.UP)
 	_cabin_deck_panel.rotate_object_local(Vector3.UP, PI)
-	_cabin_deck_panel.button_pressed.connect(_on_terminal_button)
+	_cabin_deck_panel.action_requested.connect(_on_console_action)
+
+	# Airlock Chamber ConsoleKit on port-aft bulkhead angled toward airlock entry (opens on AIRLOCK)
+	_airlock_console_panel = ConsoleKit.new()
+	_airlock_console_panel.name = "AirlockChamberConsole"
+	airlock_deck.add_child(_airlock_console_panel)
+	_airlock_console_panel.build(640, 320, Vector2(0.72, 0.36), "airlock_chamber_console", "AIRLOCK CHAMBER", "AIRLOCK", _registry, false)
+	_airlock_console_panel.position = Vector3(-1.12, 1.35, 4.15)
+	_airlock_console_panel.rotation_degrees = Vector3(0.0, 125.0, 0.0)
+	_airlock_console_panel.action_requested.connect(_on_console_action)
 
 	# --- Deck 1 (Cabin Deck, y = 38.0 m) + Transfer Shaft (y = 35.0..38.0 m) ---
 	var cabin_deck := Node3D.new()
@@ -1080,15 +1070,15 @@ func _build_elevator() -> void:
 		d1lbl.rotation_degrees = Vector3(0.0, d1s["yaw"], 0.0)
 		cabin_deck.add_child(d1lbl)
 
-	# Ship's computer display on Deck 1 starboard console
-	_cabin_deck_computer_panel = BeatPanel.new()
+	# Deck 1 ConsoleKit on starboard console (opens on SYS)
+	_cabin_deck_computer_panel = ConsoleKit.new()
 	_cabin_deck_computer_panel.name = "CabinDeckComputerPanel"
 	cabin_deck.add_child(_cabin_deck_computer_panel)
-	_cabin_deck_computer_panel.build(640, 280, Vector2(0.76, 0.33), "spacex", "cabin_deck_computer", false)
+	_cabin_deck_computer_panel.build(640, 320, Vector2(0.76, 0.38), "cabin_deck_computer", "DECK 1 · CABIN", "SYS", _registry, false)
 	_cabin_deck_computer_panel.position = Vector3(1.42, 1.38, 0.25)
 	_cabin_deck_computer_panel.look_at(Vector3(0.0, 1.50, -0.35), Vector3.UP)
 	_cabin_deck_computer_panel.rotate_object_local(Vector3.UP, PI)
-	_cabin_deck_computer_panel.button_pressed.connect(_on_terminal_button)
+	_cabin_deck_computer_panel.action_requested.connect(_on_console_action)
 
 	# Freight Path Structure Only: Unloading Hopper on starboard airlock deck (clear of walk lane)
 	var hopper := Node3D.new()
@@ -1196,14 +1186,14 @@ func _build_elevator() -> void:
 			stub.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			_elevator_group.add_child(stub)
 
-	# Elevator controls panel mounted on the port side rail (clear of central walk-through!)
-	_elev_panel = BeatPanel.new()
+	# Elevator Platform ConsoleKit (opens on ELEVATOR)
+	_elev_panel = ConsoleKit.new()
 	_elev_panel.name = "ElevatorControlPanel"
 	_elevator_group.add_child(_elev_panel)
-	_elev_panel.build(480, 260, Vector2(0.64, 0.35), "spacex", "elevator_panel")
+	_elev_panel.build(640, 320, Vector2(0.72, 0.36), "elevator_panel", "ELEVATOR PLATFORM", "ELEVATOR", _registry, false)
 	_elev_panel.position = Vector3(-0.98, 1.18, 0.15)
 	_elev_panel.rotation_degrees = Vector3(-10.0, 68.0, 0.0)
-	_elev_panel.button_pressed.connect(_on_hud_button)
+	_elev_panel.action_requested.connect(_on_console_action)
 
 
 func _build_rover_and_crew() -> void:
@@ -1335,7 +1325,7 @@ void fragment() {
 	drill.mesh = dm; drill.material_override = m_can; drill.position = Vector3(0.0, 0.36, 0.0); drill.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_scoop_rig.add_child(drill)
 
-	extra_monitors = [_elev_panel, _cabin_deck_panel, _cabin_deck_computer_panel]
+	extra_monitors = [_elev_panel, _cabin_deck_panel, _airlock_console_panel, _cabin_deck_computer_panel]
 
 
 func _build_eva_stops_and_routes() -> void:
@@ -1481,12 +1471,21 @@ func _on_hud_button(btn_id: String) -> void:
 	elif btn_id == "exit_rover":
 		exit_rover()
 	elif btn_id == "reset_airlock":
-		respawn_at_airlock("hud")
+		_registry.execute("respawn_airlock")
 	elif btn_id == "menu":
-		menu_requested.emit()
+		_registry.execute("menu")
+	elif btn_id == "voice_ptt":
+		_voice.begin_ptt()
+		var v_res := _voice.end_ptt(_registry)
+		if not bool(v_res.get("ok", false)):
+			_show_refusal_hint(str(v_res.get("reason", "VOICE UNAVAILABLE")))
+		_refresh_hud(true)
 
 
 func _execute_phase_step() -> void:
+	if not OS.is_debug_build():
+		print("[TEST] BLOCKED reason=release_build")
+		return
 	if not _objectives or _objectives.thread_complete:
 		_interact.trigger_active(player_pos, "chip")
 		return
@@ -1751,7 +1750,281 @@ func exit_rover() -> void:
 		add_child(_companion)
 		_companion.call("set_pose", "stand")
 	_say("rover_exit", "Unit decoupled from the LTV.")
+	_register_interact_points()
 	_refresh_hud(true)
+
+
+func _register_actions() -> void:
+	_registry.clear()
+	_registry.register_action("deck1_hatch_down", "CLIMB DOWN — AIRLOCK DECK",
+		func() -> bool: return mode == Mode.WALKING and _on_airlock_deck and _player_deck == 1 and _can_activate_hatch("deck1_floor"),
+		func() -> String: return "STEP CLOSER — AIRLOCK DECK",
+		func() -> void: _try_activate_hatch("deck1_floor")
+	)
+	_registry.register_action("deck2_hatch_up", "CLIMB UP — CABIN DECK",
+		func() -> bool: return mode == Mode.WALKING and _on_airlock_deck and _player_deck == 2 and player_pos.z <= 2.35 and _can_activate_hatch("deck1_floor"),
+		func() -> String: return "STEP CLOSER — CABIN DECK",
+		func() -> void: _try_activate_hatch("deck1_floor")
+	)
+	_registry.register_action("airlock_inner_in", "ENTER AIRLOCK",
+		func() -> bool: return mode == Mode.WALKING and _on_airlock_deck and _player_deck == 2 and player_pos.z < AIRLOCK_INNER_Z and _can_activate_hatch("airlock_inner"),
+		func() -> String: return "STEP CLOSER — AIRLOCK",
+		func() -> void: _try_activate_hatch("airlock_inner")
+	)
+	_registry.register_action("airlock_inner_out", "EXIT TO AIRLOCK DECK",
+		func() -> bool: return mode == Mode.WALKING and _on_airlock_deck and _player_deck == 2 and player_pos.z >= AIRLOCK_INNER_Z and _can_activate_hatch("airlock_inner"),
+		func() -> String: return "STEP CLOSER — AIRLOCK DECK",
+		func() -> void: _try_activate_hatch("airlock_inner")
+	)
+	_registry.register_action("airlock_outer_out", "EXIT TO ELEVATOR DECK",
+		func() -> bool: return mode == Mode.WALKING and _on_airlock_deck and _player_deck == 2 and player_pos.z <= AIRLOCK_OUTER_Z and _can_activate_hatch("airlock_outer"),
+		func() -> String: return "STEP CLOSER — ELEVATOR DECK",
+		func() -> void: _try_activate_hatch("airlock_outer")
+	)
+	_registry.register_action("airlock_outer_in", "ENTER AIRLOCK",
+		func() -> bool: return mode == Mode.WALKING and _on_airlock_deck and _player_deck == 2 and player_pos.z > AIRLOCK_OUTER_Z and _can_activate_hatch("airlock_outer"),
+		func() -> String: return "STEP CLOSER — AIRLOCK",
+		func() -> void: _try_activate_hatch("airlock_outer")
+	)
+	_registry.register_action("airlock_cycle", "CYCLE AIRLOCK", _avail_airlock_cycle, func() -> String: return "STEP INTO AIRLOCK ZONE", _run_airlock_cycle)
+	_registry.register_action("open_inner_door", "INNER HATCH",
+		func() -> bool: return mode == Mode.WALKING and _on_airlock_deck and _player_deck == 2 and _can_activate_hatch("airlock_inner"),
+		func() -> String: return "STEP CLOSER — INNER HATCH",
+		func() -> void: _try_activate_hatch("airlock_inner")
+	)
+	_registry.register_action("open_outer_door", "OUTER HATCH",
+		func() -> bool: return mode == Mode.WALKING and _on_airlock_deck and _player_deck == 2 and _can_activate_hatch("airlock_outer"),
+		func() -> String: return "STEP CLOSER — OUTER HATCH",
+		func() -> void: _try_activate_hatch("airlock_outer")
+	)
+	_registry.register_action("call_top", "CALL ELEVATOR — TOP",
+		func() -> bool: return mode == Mode.WALKING and _on_airlock_deck and _player_deck == 2 and elev_y < ELEVATOR_TOP_Y - 0.8 and elev_dir <= 0 and player_pos.z >= 4.30,
+		func() -> String: return "ELEVATOR AT DECK OR OUT OF ZONE",
+		func() -> void: call_elevator("top")
+	)
+	_registry.register_action("call_bottom", "CALL ELEVATOR — SURFACE",
+		func() -> bool: return mode == Mode.WALKING and not _on_airlock_deck and elev_y > ELEVATOR_BOTTOM_Y + 0.8 and elev_dir >= 0 and player_pos.distance_to(_bot_call_world) <= 3.2,
+		func() -> String: return "ELEVATOR AT SURFACE OR OUT OF ZONE",
+		func() -> void: call_elevator("bottom")
+	)
+	_registry.register_action("call_elevator", "CALL ELEVATOR",
+		func() -> bool: return _registry.is_available("call_top") or _registry.is_available("call_bottom"),
+		func() -> String: return "ELEVATOR READY OR OUT OF ZONE",
+		func() -> void:
+			if _on_airlock_deck: call_elevator("top")
+			else: call_elevator("bottom")
+	)
+	_registry.register_action("elev_down", "RIDE DOWN — SURFACE",
+		func() -> bool: return mode == Mode.WALKING and _on_airlock_deck and _player_deck == 2 and elev_y >= ELEVATOR_TOP_Y - 0.8 and (player_pos.z >= 4.65 or (_outer_door_open and player_pos.z >= 4.40)),
+		func() -> String: return "STEP ONTO ELEVATOR PLATFORM",
+		func() -> void: start_elevator(-1)
+	)
+	_registry.register_action("elev_up", "RIDE UP — AIRLOCK DECK",
+		func() -> bool: return mode == Mode.WALKING and not _on_airlock_deck and elev_y <= ELEVATOR_BOTTOM_Y + 0.8 and player_pos.distance_to(Vector3(0.0, sample_terrain_y(0.0, ELEVATOR_Z), ELEVATOR_Z)) <= 3.2,
+		func() -> String: return "STEP ONTO ELEVATOR PLATFORM",
+		func() -> void: start_elevator(1)
+	)
+	# S-01: Rover boarding availability derives from live rover_pos
+	_registry.register_action("board_rover", "BOARD LTV ROVER",
+		func() -> bool: return mode == Mode.WALKING and not _on_airlock_deck and _rover != null and player_pos.distance_to(rover_pos) <= 4.2,
+		func() -> String: return "STEP CLOSER — LTV ROVER",
+		func() -> void: board_rover()
+	)
+	_registry.register_action("exit_rover", "STEP DOWN",
+		func() -> bool: return mode == Mode.DRIVING,
+		func() -> String: return "NOT IN ROVER",
+		func() -> void: exit_rover()
+	)
+	_registry.register_action("toggle_scanner", "SCAN",
+		func() -> bool: return not _on_airlock_deck,
+		func() -> String: return "SURFACE ONLY",
+		func() -> void: toggle_scanner()
+	)
+	_registry.register_action("drop_marker", "DROP MARKER",
+		func() -> bool: return not _on_airlock_deck,
+		func() -> String: return "SURFACE ONLY",
+		func() -> void: drop_survey_marker()
+	)
+	_registry.register_action("extract_regolith", "EXTRACT REGOLITH", _avail_extract, func() -> String: return "STEP TO MARKED HOTSPOT", _run_extract)
+	_registry.register_action("headlights", "HEADLAMP",
+		func() -> bool: return true,
+		func() -> String: return "",
+		func() -> void: toggle_headlights()
+	)
+	_registry.register_action("status_callout", "STATUS",
+		func() -> bool: return true,
+		func() -> String: return "",
+		func() -> void:
+			_say("unit_status", "Unit status: Coolant %.0f%%, Power %.0f%%, Dust %.0f%%, Load %.1f kg." % [o2_pct, power_pct, dust_pct, _load_kg])
+	)
+	_registry.register_action("objectives_callout", "OBJECTIVES",
+		func() -> bool: return true,
+		func() -> String: return "",
+		func() -> void:
+			var obj_s := _objectives.get_hud_line(not _on_airlock_deck) if _objectives else "Prospect the shadow"
+			_say("obj_status", obj_s)
+	)
+	_registry.register_action("menu", "MENU",
+		func() -> bool: return true,
+		func() -> String: return "",
+		func() -> void: menu_requested.emit()
+	)
+	_registry.register_action("respawn_airlock", "AIRLOCK RESPAWN",
+		func() -> bool: return true,
+		func() -> String: return "",
+		func() -> void: respawn_at_airlock("registry")
+	)
+	# S-02: Dev phase-step actions registered ONLY when OS.is_debug_build() is true
+	_registry.register_action("test_complete_phase", "TEST: COMPLETE PHASE", func() -> bool: return OS.is_debug_build(), func() -> String: return "DEV ONLY", _run_test_complete, true)
+	_registry.register_action("test_advance_phase", "TEST: ADVANCE PHASE", func() -> bool: return OS.is_debug_build(), func() -> String: return "DEV ONLY", _run_test_advance, true)
+
+
+func _run_test_complete() -> void:
+	if not OS.is_debug_build():
+		print("[TEST] BLOCKED")
+		return
+	var p_num := (_objectives.current_idx + 1) if _objectives else 2
+	print("[TEST] PHASE_COMPLETE phase=%d" % p_num)
+	_execute_phase_step()
+
+
+func _run_test_advance() -> void:
+	if not OS.is_debug_build():
+		print("[TEST] BLOCKED")
+		return
+	var p_num := (_objectives.current_idx + 1) if _objectives else 2
+	print("[TEST] PHASE_ADVANCE from=%d to=%d" % [p_num, p_num + 1])
+	_execute_phase_step()
+
+
+func _avail_airlock_cycle() -> bool:
+	if mode != Mode.WALKING or not _on_airlock_deck or _player_deck != 2:
+		return false
+	if player_pos.z < AIRLOCK_INNER_Z:
+		return _can_activate_hatch("airlock_inner")
+	elif player_pos.z <= AIRLOCK_OUTER_Z:
+		return _can_activate_hatch("airlock_outer") or _can_activate_hatch("airlock_inner")
+	return _can_activate_hatch("airlock_outer")
+
+
+func _run_airlock_cycle() -> void:
+	if player_pos.z < AIRLOCK_INNER_Z:
+		_try_activate_hatch("airlock_inner")
+	elif _can_activate_hatch("airlock_outer"):
+		_try_activate_hatch("airlock_outer")
+	else:
+		_try_activate_hatch("airlock_inner")
+
+
+func _avail_extract() -> bool:
+	if mode != Mode.WALKING or _on_airlock_deck or _extracting or _carrying_canister:
+		return false
+	for md in _survey_markers:
+		if not bool(md.get("extracted", false)) and player_pos.distance_to(md["pos"] as Vector3) <= 4.5:
+			return true
+	return false
+
+
+func _run_extract() -> void:
+	for i in range(_survey_markers.size()):
+		var md: Dictionary = _survey_markers[i]
+		if not bool(md.get("extracted", false)) and player_pos.distance_to(md["pos"] as Vector3) <= 4.5:
+			_start_extraction(i)
+			return
+
+
+func _on_console_action(action_id: String) -> void:
+	var res := _registry.execute(action_id)
+	if not bool(res.get("ok", false)):
+		_show_refusal_hint(str(res.get("reason", "UNAVAILABLE")))
+	_refresh_consoles_now()
+
+
+func _build_console_state() -> Dictionary:
+	var hs_pts: Array = []
+	for hs in PROSPECT_HOTSPOTS:
+		hs_pts.append(hs["pos"])
+	var m_pts: Array = []
+	for md in _survey_markers:
+		m_pts.append(md["pos"])
+	var mode_names := ["ELEVATOR", "EVA WALK", "LTV DRIVE"]
+	var mode_lbl: String = ("DECK 1 · CABIN" if _player_deck == 1 else "DECK 2 · AIRLOCK") if (mode == Mode.WALKING and _on_airlock_deck) else mode_names[mode]
+	var status_lvl := "nominal"
+	if o2_pct < 25.0 or power_pct < 25.0 or dust_pct > 85.0:
+		status_lvl = "warning"
+	elif o2_pct < 40.0 or power_pct < 40.0 or dust_pct > 60.0:
+		status_lvl = "caution"
+	var p_state := "PRESSURIZED 101.3 KPA"
+	if _airlock_cycling:
+		p_state = "CYCLING (%s)" % _airlock_cycle_dir.to_upper()
+	elif _outer_door_open and not _inner_door_open:
+		p_state = "EQUALIZED (VACUUM)"
+	return {
+		"clock": "T+00:%02d:%02d" % [int(_total_t) / 60, int(_total_t) % 60],
+		"status_level": status_lvl,
+		"o2_pct": o2_pct,
+		"power_pct": power_pct,
+		"dust_pct": dust_pct,
+		"headlights": headlights_on,
+		"mode_label": mode_lbl,
+		"inner_door_open": _inner_door_open,
+		"outer_door_open": _outer_door_open,
+		"airlock_pressure": p_state,
+		"elev_y": elev_y,
+		"elev_dir": elev_dir,
+		"player_pos": player_pos,
+		"rover_pos": rover_pos,
+		"hotspots": hs_pts,
+		"markers": m_pts,
+		"scanner_active": scanner_active,
+		"scan_conc": _scan_conc,
+		"scan_trend": _scan_trend,
+		"marker_count": _survey_markers.size(),
+		"load_kg": _load_kg,
+		"carrying": _carrying_canister,
+		"extracting": _extracting,
+		"objective": _objectives.get_hud_line(not _on_airlock_deck) if _objectives else "",
+		"voice_status": ("VOICE UNAVAILABLE — USE PALETTE" if not _voice.recognizer_available else ("LISTENING..." if _voice.listening else "PTT READY")),
+		"refusal": _refusal_hint,
+		"footer_note": _refusal_hint if not _refusal_hint.is_empty() else (_objectives.get_hud_line(not _on_airlock_deck) if _objectives else ""),
+	}
+
+
+func _get_active_consoles() -> Array:
+	var out: Array = []
+	if _on_airlock_deck:
+		if _player_deck == 1:
+			if _cabin_deck_computer_panel:
+				out.append(_cabin_deck_computer_panel)
+		else:
+			if player_pos.z < 2.8:
+				if _cabin_deck_panel:
+					out.append(_cabin_deck_panel)
+			else:
+				if _airlock_console_panel:
+					out.append(_airlock_console_panel)
+				if player_pos.z >= 4.2 and _elev_panel:
+					out.append(_elev_panel)
+	elif mode == Mode.ELEVATOR:
+		if _elev_panel:
+			out.append(_elev_panel)
+	elif mode == Mode.DRIVING:
+		if _rover_console:
+			out.append(_rover_console)
+	else:
+		if _rover_console and player_pos.distance_to(rover_pos) <= 10.0:
+			out.append(_rover_console)
+		if _elev_panel and player_pos.distance_to(Vector3(0.0, sample_terrain_y(0.0, ELEVATOR_Z), ELEVATOR_Z)) <= 10.0:
+			out.append(_elev_panel)
+	return out
+
+
+func _refresh_consoles_now() -> void:
+	var st := _build_console_state()
+	for c in _get_active_consoles():
+		c.update_state_now(st)
+		if c == _rover_console and _rover:
+			_rover.set_display_texture(_rover_console.get_viewport_texture())
 
 
 func _sync_companion_in_rover() -> void:
@@ -1829,10 +2102,10 @@ func _register_interact_points() -> void:
 	)
 	if _rover:
 		_interact.register_point(
-			"board_rover", "BOARD LTV ROVER", Vector3(-22.0, sample_terrain_y(-22.0, -28.0), -28.0), 4.2,
-			func() -> bool: return mode == Mode.WALKING and not _on_airlock_deck and _rover != null and player_pos.distance_to(rover_pos) <= 4.2,
+			"board_rover", "BOARD LTV ROVER", rover_pos, 4.2,
+			func() -> bool: return _registry.is_available("board_rover"),
 			func() -> void:
-				board_rover()
+				_registry.execute("board_rover")
 		)
 	for s in _stops:
 		var sid := str(s["id"])
@@ -1854,12 +2127,13 @@ func _register_interact_points() -> void:
 		)
 	_interact.register_display_anchor("cabin_deck_computer", Vector3(0.45, DECK1_Y, 0.25), Vector3(1.42, DECK1_Y + 1.38, 0.25), "deck1")
 	_interact.register_display_anchor("cabin_deck_panel", Vector3(-0.32, ELEVATOR_TOP_Y, 2.22), Vector3(-1.20, ELEVATOR_TOP_Y + 1.38, 2.22), "deck2")
+	_interact.register_display_anchor("airlock_chamber_console", Vector3(-0.32, ELEVATOR_TOP_Y, 3.60), Vector3(-1.22, ELEVATOR_TOP_Y + 1.35, 3.60), "deck2")
 
 
-func handle_monitor_tap(mon: BeatPanel) -> bool:
+func handle_monitor_tap(mon: Node) -> bool:
 	if not mon:
 		return false
-	var did := mon.display_id
+	var did := str(mon.get("display_id"))
 	var anc := _interact.get_display_anchor(did)
 	if anc.is_empty():
 		return false
@@ -1937,6 +2211,10 @@ func _input(event: InputEvent) -> void:
 			toggle_headlights()
 		elif kc == KEY_R:
 			respawn_at_airlock("key_r")
+		elif kc == KEY_M:
+			if _registry: _registry.execute("menu")
+		elif kc == KEY_P and OS.is_debug_build():
+			if _registry: _registry.execute("test_complete_phase")
 		elif kc == KEY_ESCAPE and _locked_panel and _locked_panel.visible:
 			_close_locked_panel()
 
@@ -2020,8 +2298,8 @@ func _process_script_events() -> void:
 				print("[EVA] PROBE tag=%s t=%.2f mode=%d pos=(%.1f,%.1f,%.1f) elev_y=%.1f o2=%.1f conc=%.1f" % [
 					str(ev["probe_tag"]), _total_t, mode, player_pos.x, player_pos.y, player_pos.z, elev_y, o2_pct, p_conc
 				])
-				if mode == Mode.DRIVING and _rover_console_lbl:
-					print("[PROSPECT] ROVER_CONSOLE text=\"%s\"" % _rover_console_lbl.text.replace("\n", " | "))
+				if mode == Mode.DRIVING and _rover_console:
+					print("[PROSPECT] ROVER_CONSOLE page=%s ice=%.1f%%" % [_rover_console._canvas.page, _scan_conc])
 
 
 func _process(delta: float) -> void:
@@ -2047,7 +2325,7 @@ func _process(delta: float) -> void:
 
 	var xr_menu := (_xr_left != null and _xr_left.get_is_active() and _xr_left.is_button_pressed(&"menu_button")) or (_xr_right != null and _xr_right.get_is_active() and _xr_right.is_button_pressed(&"menu_button"))
 	if xr_menu and not _prev_xr_menu:
-		respawn_at_airlock("xr_menu")
+		_registry.execute("menu")
 	_prev_xr_menu = xr_menu
 
 	# XR scanner toggle (Left X or Right B) & survey marker drop (Left Y or Right grip)
@@ -2098,6 +2376,15 @@ func _process(delta: float) -> void:
 	if _hud_timer >= 0.20:
 		_hud_timer = 0.0
 		_refresh_hud(false)
+
+	_console_timer += dt
+	if _console_timer >= 0.35:
+		_console_timer = 0.0
+		var st := _build_console_state()
+		for c in _get_active_consoles():
+			c.tick_refresh(0.35, st)
+			if c == _rover_console and _rover:
+				_rover.set_display_texture(_rover_console.get_viewport_texture())
 
 
 func _tick_airlock(dt: float) -> void:
@@ -2885,6 +3172,10 @@ func handle_world_tap(ray_orig: Vector3, ray_dir: Vector3) -> bool:
 			var dm := _ray_sphere_dist(ray_orig, ray_dir, mp, 0.90, max_dist)
 			if dm < best_d:
 				best_d = dm; best_kind = "extract_%d" % m_i
+		if _rover:
+			var dr := _ray_sphere_dist(ray_orig, ray_dir, rover_pos + Vector3(0.0, 0.95, 0.0), 1.85, max_dist)
+			if dr < best_d:
+				best_d = dr; best_kind = "board_rover"
 
 	if best_kind.is_empty():
 		return false
@@ -2910,6 +3201,10 @@ func handle_world_tap(ray_orig: Vector3, ray_dir: Vector3) -> bool:
 			call_elevator("bottom")
 	elif best_kind.begins_with("extract_"):
 		_start_extraction(int(best_kind.trim_prefix("extract_")))
+	elif best_kind == "board_rover":
+		var b_res := _registry.execute("board_rover")
+		if not bool(b_res.get("ok", false)):
+			_show_refusal_hint(str(b_res.get("reason", "STEP CLOSER — LTV ROVER")))
 	else:
 		_try_activate_hatch(best_kind)
 	return true
@@ -2955,15 +3250,17 @@ func _refresh_hud(_force: bool) -> void:
 		var btns: Array = []
 		if mode == Mode.ELEVATOR:
 			btns = [
-				{"id": "reset_airlock", "label": "R · AIRLOCK RESPAWN", "rect": Rect2(22, 232, 340, 54)},
-				{"id": "menu", "label": "M · MENU", "rect": Rect2(378, 232, 340, 54)},
+				{"id": "reset_airlock", "label": "R · AIRLOCK RESPAWN", "rect": Rect2(22, 232, 290, 54)},
+				{"id": "voice_ptt", "label": "TALK", "rect": Rect2(322, 232, 130, 54)},
+				{"id": "menu", "label": "M · MENU", "rect": Rect2(462, 232, 256, 54)},
 			]
 		elif mode == Mode.DRIVING:
 			btns = [
-				{"id": "toggle_scanner", "label": "C · SCAN (%s)" % ("ON" if scanner_active else "OFF"), "rect": Rect2(22, 232, 166, 54), "accent": scanner_active},
-				{"id": "drop_marker", "label": "B · MARKER", "rect": Rect2(196, 232, 166, 54)},
-				{"id": "interact", "label": "F · STOP/DEPLOY", "rect": Rect2(370, 232, 174, 54), "accent": true},
-				{"id": "exit_rover", "label": "STEP DOWN", "rect": Rect2(552, 232, 166, 54)},
+				{"id": "toggle_scanner", "label": "C · SCAN (%s)" % ("ON" if scanner_active else "OFF"), "rect": Rect2(22, 232, 146, 54), "accent": scanner_active},
+				{"id": "drop_marker", "label": "B · MARK", "rect": Rect2(174, 232, 126, 54)},
+				{"id": "interact", "label": "F · STOP", "rect": Rect2(306, 232, 136, 54), "accent": true},
+				{"id": "exit_rover", "label": "STEP DOWN", "rect": Rect2(448, 232, 136, 54)},
+				{"id": "menu", "label": "M · MENU", "rect": Rect2(590, 232, 128, 54)},
 			]
 		elif _on_airlock_deck:
 			var ctx := _interact.resolve_active(player_pos)
@@ -2982,24 +3279,29 @@ func _refresh_hud(_force: bool) -> void:
 					lbl = "LOCKED — ELEVATOR DECK"
 				elif cid == "airlock_outer_in" and _is_hatch_locked("airlock_outer"):
 					lbl = "LOCKED — AIRLOCK"
-				btns.append({"id": "ctx_interact", "label": "F · " + lbl, "rect": Rect2(22, 232, 460, 54), "accent": true})
-				btns.append({"id": "menu", "label": "M · MENU", "rect": Rect2(494, 232, 224, 54)})
+				btns.append({"id": "ctx_interact", "label": "F · " + lbl, "rect": Rect2(22, 232, 390, 54), "accent": true})
+				btns.append({"id": "voice_ptt", "label": "TALK", "rect": Rect2(420, 232, 120, 54)})
+				btns.append({"id": "menu", "label": "M · MENU", "rect": Rect2(548, 232, 170, 54)})
 			else:
-				btns.append({"id": "menu", "label": "M · MENU", "rect": Rect2(22, 232, 340, 54)})
+				btns.append({"id": "voice_ptt", "label": "TALK", "rect": Rect2(22, 232, 220, 54)})
+				btns.append({"id": "menu", "label": "M · MENU", "rect": Rect2(252, 232, 240, 54)})
 		else:
 			var ctx_sf := _interact.resolve_active(player_pos)
 			if not ctx_sf.is_empty():
 				btns = [
-					{"id": "ctx_interact", "label": "F · " + str(ctx_sf["label"]), "rect": Rect2(22, 232, 240, 54), "accent": true},
-					{"id": "toggle_scanner", "label": "C · SCAN (%s)" % ("ON" if scanner_active else "OFF"), "rect": Rect2(270, 232, 160, 54), "accent": scanner_active},
-					{"id": "drop_marker", "label": "B · MARK (%d)" % _survey_markers.size(), "rect": Rect2(438, 232, 148, 54)},
-					{"id": "headlights", "label": "L · LAMP", "rect": Rect2(594, 232, 124, 54)},
+					{"id": "ctx_interact", "label": "F · " + str(ctx_sf["label"]), "rect": Rect2(22, 232, 210, 54), "accent": true},
+					{"id": "toggle_scanner", "label": "C · SCAN (%s)" % ("ON" if scanner_active else "OFF"), "rect": Rect2(238, 232, 134, 54), "accent": scanner_active},
+					{"id": "drop_marker", "label": "B · MARK (%d)" % _survey_markers.size(), "rect": Rect2(378, 232, 120, 54)},
+					{"id": "headlights", "label": "L · LAMP", "rect": Rect2(504, 232, 102, 54)},
+					{"id": "menu", "label": "M · MENU", "rect": Rect2(612, 232, 106, 54)},
 				]
 			else:
 				btns = [
-					{"id": "toggle_scanner", "label": "C · SCAN (%s)" % ("ON" if scanner_active else "OFF"), "rect": Rect2(22, 232, 224, 54), "accent": scanner_active},
-					{"id": "drop_marker", "label": "B · MARK (%d)" % _survey_markers.size(), "rect": Rect2(258, 232, 224, 54)},
-					{"id": "headlights", "label": "L · LAMP", "rect": Rect2(494, 232, 224, 54)},
+					{"id": "toggle_scanner", "label": "C · SCAN (%s)" % ("ON" if scanner_active else "OFF"), "rect": Rect2(22, 232, 180, 54), "accent": scanner_active},
+					{"id": "drop_marker", "label": "B · MARK (%d)" % _survey_markers.size(), "rect": Rect2(208, 232, 166, 54)},
+					{"id": "headlights", "label": "L · LAMP", "rect": Rect2(380, 232, 120, 54)},
+					{"id": "voice_ptt", "label": "TALK", "rect": Rect2(506, 232, 96, 54)},
+					{"id": "menu", "label": "M · MENU", "rect": Rect2(608, 232, 110, 54)},
 				]
 
 		var trend_glyph := "▲" if _scan_trend == "RISING" else ("▼" if _scan_trend == "FALLING" else "—")
@@ -3033,65 +3335,4 @@ func _refresh_hud(_force: bool) -> void:
 		_last_deck_elev_state = elev_state_str
 		print("[DECK] MONITOR state=%s elev_y=%.1f" % [elev_state_str, elev_y])
 
-	var phase_lbl := "CLIMB DOWN — AIRLOCK DECK"
-	if _objectives:
-		var oi := _objectives.current_idx
-		if oi == 2: phase_lbl = "CYCLE AIRLOCK"
-		elif oi == 3: phase_lbl = "RIDE DOWN — SURFACE"
-		elif oi == 4: phase_lbl = "SCAN SHADOW ICE"
-		elif oi >= 5: phase_lbl = "MARK RICH GROUND"
-
-	if _cabin_deck_panel:
-		var airlock_txt := "CYCLING (%s)" % _airlock_cycle_dir.to_upper() if _airlock_cycling else ("OUTER DOOR OPEN" if _outer_door_open else "INNER HATCH OPEN")
-		_cabin_deck_panel.set_content({
-			"dialect": "spacex",
-			"title": "DECK STATUS  ·  CABIN BAY",
-			"subtitle": "AIRLOCK — FORWARD OF CABIN BAY · %s" % (_objectives.get_hud_line(_on_airlock_deck) if _objectives else ""),
-			"badge": "ELEVATOR: %s" % elev_state_str,
-			"status_line": "ELEVATOR: %s (%.1f M) · %s" % [elev_state_str, elev_y, airlock_txt],
-			"credit": "TEST SECTION BELOW · LOGS [TEST]",
-			"caption": "DECK: AIRLOCK — FORWARD OF CABIN BAY · ELEVATOR: %s" % elev_state_str,
-			"buttons": [
-				{"id": "phase_action", "label": phase_lbl, "rect": Rect2(20, 74, 600, 44), "accent": true},
-				{"id": "test_complete", "label": "TEST: COMPLETE PHASE", "rect": Rect2(20, 126, 294, 40)},
-				{"id": "test_advance", "label": "TEST: ADVANCE PHASE", "rect": Rect2(326, 126, 294, 40)},
-			],
-		})
-
-	if _cabin_deck_computer_panel:
-		var here_d1 := " [YOU ARE HERE]" if (_on_airlock_deck and _player_deck == 1) else ""
-		var here_d2 := " [YOU ARE HERE]" if (_on_airlock_deck and _player_deck == 2) else ""
-		var here_sf := " [YOU ARE HERE]" if (not _on_airlock_deck) else ""
-		var obj_anc := _objectives.get_current_anchor() if _objectives else ""
-		var star_d1 := " ★" if obj_anc == "deck1_floor_hatch" else ""
-		var star_d2 := " ★" if (obj_anc == "airlock_inner_door" or obj_anc == "elevator_platform") else ""
-		var star_sf := " ★" if (obj_anc == "shadow_entry_point" or obj_anc == "live_scanner_prompt") else ""
-		_cabin_deck_computer_panel.set_content({
-			"dialect": "spacex",
-			"title": "SHIP COMPUTER  ·  HLS DECK MAP",
-			"subtitle": "DECK 1%s%s | DECK 2%s%s | ELEV: %s | SURF%s%s" % [here_d1, star_d1, here_d2, star_d2, elev_state_str, here_sf, star_sf],
-			"badge": "MAP HOME",
-			"status_line": _objectives.get_hud_line(_on_airlock_deck) if _objectives else "AIRLOCK DECK ↓",
-			"credit": "TEST SECTION BELOW · LOGS [TEST]",
-			"caption": "STACK: DECK 1 → SHAFT → DECK 2 → ELEVATOR (%s) → SURFACE" % elev_state_str,
-			"buttons": [
-				{"id": "phase_action", "label": phase_lbl, "rect": Rect2(20, 74, 600, 44), "accent": true},
-				{"id": "test_complete", "label": "TEST: COMPLETE PHASE", "rect": Rect2(20, 126, 294, 40)},
-				{"id": "test_advance", "label": "TEST: ADVANCE PHASE", "rect": Rect2(326, 126, 294, 40)},
-			],
-		})
-
-	if _elev_panel:
-		_elev_panel.set_content({
-			"dialect": "spacex",
-			"title": "HLS ELEVATOR",
-			"subtitle": "DECK %.1f M / 35.0 M" % elev_y,
-			"badge": "MOVING" if elev_dir != 0 else "READY",
-			"buttons": [
-				{"id": "elev_down", "label": "RIDE DOWN — SURFACE", "rect": Rect2(18, 92, 210, 68), "accent": elev_y > ELEVATOR_BOTTOM_Y + 0.6},
-				{"id": "elev_up", "label": "RIDE UP — AIRLOCK DECK", "rect": Rect2(252, 92, 210, 68), "accent": elev_y < ELEVATOR_TOP_Y - 0.6},
-			],
-			"status_line": "HOLD RAIL · LOOK FREELY",
-			"credit": "",
-			"caption": "",
-		})
+	_refresh_consoles_now()

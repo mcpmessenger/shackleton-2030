@@ -37,7 +37,9 @@ var cabin: CabinBuilder
 var exterior: ExteriorView
 var rig: ZeroGRig
 var computer: ShipComputer
-var comms_ui: ShipComputerUI
+var _cabin_console: ConsoleKit = null
+var _cabin_registry: ActionRegistry = null
+var _cabin_console_timer := 0.0
 var orion_tunnel: OrionNdsTunnel
 var hls_companion: Node3D
 var displays: Array[CrewDisplay] = []
@@ -189,7 +191,8 @@ func _clear_active() -> void:
 	ship_state = null
 	handrail_registry = null
 	computer = null
-	comms_ui = null
+	_cabin_console = null
+	_cabin_registry = null
 	orion_tunnel = null
 	hls_companion = null
 	displays.clear()
@@ -406,19 +409,35 @@ func _enter_cabin(from_beat5: bool) -> void:
 	computer.probe_connectivity()
 
 	if not bool(_verify_cfg.get("no_comms_ui", false)):
-		comms_ui = ShipComputerUI.new()
-		cabin_root.add_child(comms_ui)
-		comms_ui.build(computer, ship_state)
-		comms_ui.set_objective_line(objectives.get_hud_line(true))
-		comms_ui.menu_requested.connect(func(): _enter_mode("mission_select", false))
-		comms_ui.descent_requested.connect(func(): _begin_descent("computer"))
-		comms_ui.test_phase_complete.connect(func():
+		_cabin_registry = ActionRegistry.new()
+		_cabin_registry.register_action("status_callout", "STATUS", func() -> bool: return true, func() -> String: return "", func() -> void:
+			if computer: computer.speak_line("cabin_status", "on_first_spawn", "Cabin nominal. %.1f kPa, power %.0f%%." % [ship_state.cabin_pressure_kpa, ship_state.batt1_pct], "CABIN NOMINAL")
+		)
+		_cabin_registry.register_action("objectives_callout", "OBJECTIVES", func() -> bool: return true, func() -> String: return "", func() -> void:
+			if computer: computer.speak_line("cabin_obj", "on_first_spawn", objectives.get_hud_line(true), objectives.get_hud_line(true))
+		)
+		_cabin_registry.register_action("elev_down", "DESCEND TO SURFACE", func() -> bool: return true, func() -> String: return "", func() -> void: _begin_descent("computer"))
+		_cabin_registry.register_action("menu", "MENU", func() -> bool: return true, func() -> String: return "", func() -> void: _enter_mode("mission_select", false))
+		_cabin_registry.register_action("test_complete_phase", "TEST: COMPLETE PHASE", func() -> bool: return OS.is_debug_build(), func() -> String: return "DEV ONLY", func() -> void:
+			if not OS.is_debug_build(): print("[TEST] BLOCKED"); return
 			print("[TEST] PHASE_COMPLETE phase=1")
 			_begin_descent("computer")
-		)
-		comms_ui.test_phase_advance.connect(func():
+		, true)
+		_cabin_registry.register_action("test_advance_phase", "TEST: ADVANCE PHASE", func() -> bool: return OS.is_debug_build(), func() -> String: return "DEV ONLY", func() -> void:
+			if not OS.is_debug_build(): print("[TEST] BLOCKED"); return
 			print("[TEST] PHASE_ADVANCE from=1 to=2")
 			_begin_descent("computer")
+		, true)
+
+		_cabin_console = ConsoleKit.new()
+		_cabin_console.name = "FloatCabinConsole"
+		cabin_root.add_child(_cabin_console)
+		_cabin_console.build(640, 320, Vector2(0.84, 0.42), "float_cabin_console", "FLOAT CABIN · SHACKLETON 2030", "COMMS", _cabin_registry, false)
+		_cabin_console.position = Vector3(-0.62, 1.48, 0.55)
+		_cabin_console.look_at(Vector3(0.0, 1.65, 1.85), Vector3.UP)
+		_cabin_console.rotate_object_local(Vector3.UP, PI)
+		_cabin_console.action_requested.connect(func(aid: String) -> void:
+			if _cabin_registry: _cabin_registry.execute(aid)
 		)
 
 	_float_guide_light = ObjectiveSystem.build_guide_light()
@@ -428,8 +447,8 @@ func _enter_cabin(from_beat5: bool) -> void:
 	var all_monitors: Array = []
 	for d in displays:
 		all_monitors.append(d)
-	if comms_ui and comms_ui.panel:
-		all_monitors.append(comms_ui.panel)
+	if _cabin_console:
+		all_monitors.append(_cabin_console)
 	if orion_tunnel and orion_tunnel.get_panel():
 		all_monitors.append(orion_tunnel.get_panel())
 	if orion_tunnel and orion_tunnel.get_tunnel_panel():
@@ -437,8 +456,8 @@ func _enter_cabin(from_beat5: bool) -> void:
 	if orion_tunnel and orion_tunnel.has_method("get_orion_monitors"):
 		all_monitors.append_array(orion_tunnel.get_orion_monitors())
 	rig.set_displays(all_monitors)
-	if comms_ui:
-		rig.shared_interact.register_display_anchor("comms_panel", Vector3(-0.45, 1.38, 0.72), comms_ui.global_position, "float_cabin")
+	if _cabin_console:
+		rig.shared_interact.register_display_anchor("float_cabin_console", Vector3(-0.45, 1.38, 0.72), _cabin_console.global_position, "float_cabin")
 	for d in displays:
 		var d_pos := (d as Node3D).global_position
 		var to_center := (Vector3(0.0, d_pos.y, 0.0) - d_pos).normalized()
@@ -690,6 +709,12 @@ func _process_menu_interaction() -> void:
 						_prev_menu_click = non_mouse_pressed
 						_prev_lmb_down = _lmb_down
 						return
+				if best_mon is ConsoleKit:
+					var cres: Dictionary = best_mon.handle_tap(best_hit["uv"], true)
+					if not str(cres.get("ctrl", "")).is_empty() and str(cres.get("ctrl", "")) != "fullscreen_toggle":
+						_prev_menu_click = non_mouse_pressed
+						_prev_lmb_down = _lmb_down
+						return
 				if active_scene and active_scene.has_method("handle_monitor_tap") and bool(active_scene.call("handle_monitor_tap", best_mon)):
 					_prev_menu_click = non_mouse_pressed
 					_prev_lmb_down = _lmb_down
@@ -898,6 +923,19 @@ func _process(delta: float) -> void:
 	if _display_timer >= DISPLAY_REFRESH_SEC:
 		_display_timer = 0.0
 		_refresh_displays()
+		if _cabin_console and ship_state:
+			_cabin_console_timer += delta
+			if _cabin_console_timer >= 0.35:
+				_cabin_console_timer = 0.0
+				_cabin_console.update_state_now({
+					"clock": "T+00:%02d:%02d" % [int(_mode_elapsed) / 60, int(_mode_elapsed) % 60],
+					"o2_pct": ship_state.cabin_pressure_kpa,
+					"power_pct": ship_state.batt1_pct,
+					"dust_pct": 0.0,
+					"mode_label": "FLOAT CABIN",
+					"objective": objectives.get_hud_line(true) if objectives else "",
+					"status_level": "nominal",
+				})
 
 	if _perf_timer >= PERF_LOG_SEC:
 		var measured_fps := float(_frames_in_window) / _perf_timer
