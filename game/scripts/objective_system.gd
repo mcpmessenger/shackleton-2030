@@ -9,6 +9,7 @@ const DEFAULT_STEPS := [
 	{"id": "ride_elevator_down", "text": "Board the elevator and ride it down", "anchor": "elevator_platform", "event": "elevator_bottom_exit"},
 	{"id": "scan_shadow_ice", "text": "Cross into the permanent shadow and scan for ice", "anchor": "shadow_entry_point", "event": "prospect_scan_shadow"},
 	{"id": "mark_rich_ground", "text": "Drop a survey marker on rich ground (60%+)", "anchor": "live_scanner_prompt", "event": "prospect_marker_rich"},
+	{"id": "extract_load", "text": "Extract a load at a marked hotspot", "anchor": "marked_hotspot", "event": "extract_loaded"},
 ]
 
 var steps: Array[Dictionary] = []

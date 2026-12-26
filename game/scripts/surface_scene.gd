@@ -131,6 +131,15 @@ var _unlocked_hatches: Dictionary = {}
 var _hatch_needs_exit: Dictionary = {}
 var _airlock_inner_entered := false
 var _world_tap_frame := -1
+var _refusal_hint := ""
+var _refusal_timer := 0.0
+var _carrying_canister := false
+var _load_kg := 0.0
+var _extracting := false
+var _extract_timer := 0.0
+var _extract_marker_idx := -1
+var _carry_canister: Node3D = null
+var _scoop_rig: Node3D = null
 var _airlock_cycle_mat: StandardMaterial3D
 var _top_call_btn_mat: StandardMaterial3D
 var _bot_call_btn_mat: StandardMaterial3D
@@ -651,10 +660,11 @@ func drop_survey_marker() -> void:
 	flag.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mg.add_child(flag)
 
-	_survey_markers.append({"pos": marker_pos, "conc": conc})
+	_survey_markers.append({"pos": marker_pos, "conc": conc, "hotspot": _nearest_hotspot_idx(marker_pos), "extracted": false, "node": mg})
 	print("[PROSPECT] MARKER conc=%.1f pos=(%.1f,%.1f) count=%d" % [conc, marker_pos.x, marker_pos.z, _survey_markers.size()])
 	if conc >= 60.0 and _objectives and _objectives.notify_event("prospect_marker_rich"):
 		_update_guide_light()
+	_register_interact_points()
 	_say("marker_drop", "Survey marker #%d planted (%.1f%% ice concentration)." % [_survey_markers.size(), conc])
 	_update_rover_console()
 	_refresh_hud(true)
@@ -897,7 +907,7 @@ func _build_elevator() -> void:
 	_inner_hatch_ctrl.set("hold_seconds", 2.0)
 	_inner_hatch_ctrl.set("bidirectional", true)
 	_inner_hatch_ctrl.set("zone_center", Vector3(0.0, 0.8, 0.0))
-	_inner_hatch_ctrl.set("zone_size", Vector3(1.9, 1.9, 2.0))
+	_inner_hatch_ctrl.set("zone_size", Vector3(2.2, 2.2, 3.2))
 	_inner_hatch_ctrl.set("interact_action", "")
 	_inner_hatch_asm.add_child(_inner_hatch_ctrl)
 	_connect_hatch_signals("airlock_inner", _inner_hatch_ctrl)
@@ -919,8 +929,8 @@ func _build_elevator() -> void:
 	_outer_hatch_ctrl.set("glide_speed", 1.2)
 	_outer_hatch_ctrl.set("hold_seconds", 0.0)
 	_outer_hatch_ctrl.set("bidirectional", true)
-	_outer_hatch_ctrl.set("zone_center", Vector3(0.0, 0.8, 0.0))
-	_outer_hatch_ctrl.set("zone_size", Vector3(1.9, 1.9, 1.6))
+	_outer_hatch_ctrl.set("zone_center", Vector3(0.0, 0.8, 0.40))
+	_outer_hatch_ctrl.set("zone_size", Vector3(2.2, 2.2, 2.9))
 	_outer_hatch_ctrl.set("interact_action", "")
 	_outer_hatch_asm.add_child(_outer_hatch_ctrl)
 	_connect_hatch_signals("airlock_outer", _outer_hatch_ctrl)
@@ -1027,8 +1037,8 @@ func _build_elevator() -> void:
 	_floor_hatch_ctrl.set("glide_speed", 2.2)
 	_floor_hatch_ctrl.set("hold_seconds", 0.0)
 	_floor_hatch_ctrl.set("bidirectional", true)
-	_floor_hatch_ctrl.set("zone_center", Vector3(0.0, -1.3, -0.45))
-	_floor_hatch_ctrl.set("zone_size", Vector3(2.8, 4.0, 3.7))
+	_floor_hatch_ctrl.set("zone_center", Vector3(0.0, -1.3, -0.60))
+	_floor_hatch_ctrl.set("zone_size", Vector3(3.0, 4.2, 3.6))
 	_floor_hatch_ctrl.set("interact_action", "")
 	_floor_hatch_asm.add_child(_floor_hatch_ctrl)
 	_connect_hatch_signals("deck1_floor", _floor_hatch_ctrl)
@@ -1294,6 +1304,37 @@ void fragment() {
 	_locked_panel.position = Vector3(0.0, 0.02, -0.68)
 	_locked_panel.visible = false
 	_locked_panel.button_pressed.connect(_on_locked_panel_button)
+
+	# Extraction regolith canister (carried via SharedCarry in unit's lower-right rig)
+	_carry_canister = Node3D.new()
+	_carry_canister.name = "RegolithCanister"
+	_carry_canister.position = Vector3(0.28, -0.34, -0.58)
+	_carry_canister.rotation_degrees = Vector3(12.0, -18.0, 6.0)
+	_carry_canister.visible = false
+	_head_rig.add_child(_carry_canister)
+	var m_can := StandardMaterial3D.new()
+	m_can.albedo_color = Color(0.28, 0.34, 0.42); m_can.metallic = 0.7; m_can.roughness = 0.32
+	var m_ice_band := StandardMaterial3D.new()
+	m_ice_band.albedo_color = Color(0.22, 0.86, 1.0); m_ice_band.emission_enabled = true; m_ice_band.emission = Color(0.18, 0.78, 0.96); m_ice_band.emission_energy_multiplier = 1.4
+	var can_body := MeshInstance3D.new()
+	var cm := CylinderMesh.new(); cm.top_radius = 0.085; cm.bottom_radius = 0.085; cm.height = 0.28; cm.radial_segments = 12; cm.rings = 1
+	can_body.mesh = cm; can_body.material_override = m_can; can_body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_carry_canister.add_child(can_body)
+	var can_band := MeshInstance3D.new()
+	var cbm := CylinderMesh.new(); cbm.top_radius = 0.088; cbm.bottom_radius = 0.088; cbm.height = 0.05; cbm.radial_segments = 12; cbm.rings = 1
+	can_band.mesh = cbm; can_band.material_override = m_ice_band; can_band.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_carry_canister.add_child(can_band)
+
+	# In-place scoop/drill rig used during the real-time extraction beat
+	_scoop_rig = Node3D.new()
+	_scoop_rig.name = "ExtractionScoopRig"
+	_scoop_rig.visible = false
+	add_child(_scoop_rig)
+	var drill := MeshInstance3D.new()
+	var dm := CylinderMesh.new(); dm.top_radius = 0.045; dm.bottom_radius = 0.015; dm.height = 0.72; dm.radial_segments = 8; dm.rings = 1
+	drill.mesh = dm; drill.material_override = m_can; drill.position = Vector3(0.0, 0.36, 0.0); drill.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_scoop_rig.add_child(drill)
+
 	extra_monitors = [_elev_panel, _cabin_deck_panel, _cabin_deck_computer_panel]
 
 
@@ -1543,6 +1584,15 @@ func respawn_at_airlock(reason: String = "manual", announce: bool = true) -> voi
 	_unlocked_hatches.clear()
 	_hatch_needs_exit.clear()
 	_airlock_inner_entered = false
+	_extracting = false
+	_carrying_canister = false
+	_load_kg = 0.0
+	_refusal_hint = ""
+	_refusal_timer = 0.0
+	if _carry_canister:
+		_carry_canister.visible = false
+	if _scoop_rig:
+		_scoop_rig.visible = false
 	_close_locked_panel()
 	for hctrl in [_floor_hatch_ctrl, _inner_hatch_ctrl, _outer_hatch_ctrl]:
 		if hctrl and hctrl.has_method("cancel"):
@@ -1792,6 +1842,15 @@ func _register_interact_points() -> void:
 			func() -> bool: return not _completed_stops.has(sid) and not _on_airlock_deck,
 			func() -> void:
 				_complete_stop(s_dict)
+		)
+	for m_i in range(_survey_markers.size()):
+		var m_dict: Dictionary = _survey_markers[m_i]
+		var m_idx := m_i
+		_interact.register_point(
+			"extract_marker_%d" % m_idx, "EXTRACT REGOLITH", m_dict["pos"] as Vector3, 4.5,
+			func() -> bool: return mode == Mode.WALKING and not _on_airlock_deck and not _extracting and not _carrying_canister and not bool(_survey_markers[m_idx].get("extracted", false)),
+			func() -> void:
+				_start_extraction(m_idx)
 		)
 	_interact.register_display_anchor("cabin_deck_computer", Vector3(0.45, DECK1_Y, 0.25), Vector3(1.42, DECK1_Y + 1.38, 0.25), "deck1")
 	_interact.register_display_anchor("cabin_deck_panel", Vector3(-0.32, ELEVATOR_TOP_Y, 2.22), Vector3(-1.20, ELEVATOR_TOP_Y + 1.38, 2.22), "deck2")
@@ -2145,7 +2204,41 @@ func _sync_player_on_elevator() -> void:
 
 
 func _tick_walking(dt: float) -> void:
+	if _refusal_timer > 0.0:
+		_refusal_timer = maxf(0.0, _refusal_timer - dt)
+		if _refusal_timer <= 0.0:
+			_refusal_hint = ""
+			_refresh_hud(true)
+
 	if _hatch_carrying:
+		return
+
+	if _extracting:
+		if _carry.active:
+			var ex_res := _carry.tick(dt, player_pos, Vector2.ZERO)
+			player_pos = ex_res["pos"] as Vector3
+		_extract_timer += dt
+		if _scoop_rig and _scoop_rig.visible:
+			_scoop_rig.rotation.y += dt * 7.5
+		if _extract_timer >= 2.2:
+			_extracting = false
+			if _scoop_rig:
+				_scoop_rig.visible = false
+			var md: Dictionary = _survey_markers[_extract_marker_idx]
+			md["extracted"] = true
+			var conc := float(md.get("conc", 0.0))
+			_load_kg = _compute_extract_yield_kg(conc)
+			_carrying_canister = true
+			if _carry_canister:
+				_carry_canister.visible = true
+			if _audio:
+				_audio.play_chime()
+			print("[EXTRACT] LOADED kg=%.1f ice=%.1f" % [_load_kg, conc])
+			_say("extract_loaded", "Canister loaded: %.1f kg icy regolith (%.1f%% ice)." % [_load_kg, conc])
+			if _objectives and _objectives.notify_event("extract_loaded"):
+				_update_guide_light()
+			_register_interact_points()
+			_refresh_hud(true)
 		return
 
 	var move_in := _gather_move_input() + _script_walk
@@ -2467,6 +2560,17 @@ func _update_guide_light() -> void:
 	elif anc == "shadow_entry_point":
 		_guide_light.visible = true
 		_guide_light.position = Vector3(SHADOW_ENTER_X, sample_terrain_y(SHADOW_ENTER_X, 14.0) + 0.05, 14.0)
+	elif anc == "marked_hotspot":
+		var best_p := Vector3(PROSPECT_HOTSPOTS[0]["pos"].x, sample_terrain_y(PROSPECT_HOTSPOTS[0]["pos"].x, PROSPECT_HOTSPOTS[0]["pos"].y), PROSPECT_HOTSPOTS[0]["pos"].y)
+		var best_d := INF
+		for md in _survey_markers:
+			if not bool(md.get("extracted", false)):
+				var mp := md["pos"] as Vector3
+				var d := player_pos.distance_to(mp)
+				if d < best_d:
+					best_d = d; best_p = mp
+		_guide_light.visible = true
+		_guide_light.position = best_p + Vector3(0.0, 0.05, 0.0)
 	else:
 		_guide_light.visible = false
 
@@ -2584,13 +2688,86 @@ func _can_activate_hatch(hatch_id: String) -> bool:
 	return bool(ctrl.call("can_activate"))
 
 
-func _try_activate_hatch(hatch_id: String) -> void:
-	if not _can_activate_hatch(hatch_id):
+func _hatch_dest_label(hatch_id: String) -> String:
+	if hatch_id == "deck1_floor":
+		return "AIRLOCK DECK" if _player_deck == 1 else "CABIN DECK"
+	elif hatch_id == "airlock_inner":
+		return "AIRLOCK" if player_pos.z < AIRLOCK_INNER_Z else "AIRLOCK DECK"
+	elif hatch_id == "airlock_outer":
+		return "ELEVATOR DECK" if player_pos.z <= AIRLOCK_OUTER_Z else "AIRLOCK"
+	return "HATCH"
+
+
+func _show_refusal_hint(msg: String) -> void:
+	_refusal_hint = msg
+	_refusal_timer = 2.6
+	_refresh_hud(true)
+
+
+func _nearest_hotspot_idx(pos: Vector3) -> int:
+	var best_i := 0
+	var best_d := INF
+	var p2 := Vector2(pos.x, pos.z)
+	for i in range(PROSPECT_HOTSPOTS.size()):
+		var d := p2.distance_to(PROSPECT_HOTSPOTS[i]["pos"] as Vector2)
+		if d < best_d:
+			best_d = d
+			best_i = i
+	return best_i + 1
+
+
+func _compute_extract_yield_kg(ice_pct: float) -> float:
+	return snappedf(12.0 + ice_pct * 0.45, 0.1)
+
+
+func _start_extraction(marker_idx: int) -> void:
+	if marker_idx < 0 or marker_idx >= _survey_markers.size():
 		return
+	if _extracting:
+		print("[EXTRACT] REFUSED hotspot=%d reason=busy" % int(_survey_markers[marker_idx].get("hotspot", 1)))
+		_show_refusal_hint("EXTRACTION IN PROGRESS")
+		return
+	if _carrying_canister:
+		print("[EXTRACT] REFUSED hotspot=%d reason=busy" % int(_survey_markers[marker_idx].get("hotspot", 1)))
+		_show_refusal_hint("CARRY RIG LOADED (%.1f KG)" % _load_kg)
+		return
+	var md: Dictionary = _survey_markers[marker_idx]
+	var mpos := md["pos"] as Vector3
+	var hs_n := int(md.get("hotspot", 1))
+	if player_pos.distance_to(mpos) > 4.5:
+		print("[EXTRACT] REFUSED hotspot=%d reason=zone" % hs_n)
+		_show_refusal_hint("STEP CLOSER — MARKED HOTSPOT")
+		return
+	_extracting = true
+	_extract_timer = 0.0
+	_extract_marker_idx = marker_idx
+	if _scoop_rig:
+		_scoop_rig.position = mpos
+		_scoop_rig.visible = true
+	_carry.start_glide(mpos + Vector3(0.0, 0.0, 0.85), WALK_SPEED, "extract_hotspot_%d" % hs_n, mpos)
+	if _audio:
+		_audio.play_action()
+	print("[EXTRACT] START hotspot=%d" % hs_n)
+	_say("extract_start", "Extracting icy regolith core at hotspot #%d." % hs_n)
+	_refresh_hud(true)
+
+
+func _try_activate_hatch(hatch_id: String) -> void:
 	var ctrl := _hatch_ctrl_for(hatch_id)
+	if not ctrl:
+		return
 	for other in [_floor_hatch_ctrl, _inner_hatch_ctrl, _outer_hatch_ctrl]:
-		if other and other != ctrl and int(other.get("state")) in [2, 3, 4, 5]:
+		if other and int(other.get("state")) in [2, 3, 4, 5]:
+			print("[HATCH] REFUSED hatch=%s reason=busy" % hatch_id)
+			_show_refusal_hint("PASSAGE IN PROGRESS")
 			return
+	if not _can_activate_hatch(hatch_id):
+		var asm := _floor_hatch_asm if hatch_id == "deck1_floor" else (_inner_hatch_asm if hatch_id == "airlock_inner" else _outer_hatch_asm)
+		if asm and asm.has_method("set_light_state"):
+			asm.call("set_light_state", "cycle")
+		print("[HATCH] REFUSED hatch=%s reason=zone" % hatch_id)
+		_show_refusal_hint("STEP CLOSER — %s" % _hatch_dest_label(hatch_id))
+		return
 	if _is_hatch_locked(hatch_id):
 		_open_locked_panel(hatch_id)
 		return
@@ -2677,43 +2854,62 @@ func _ray_sphere_dist(ray_orig: Vector3, ray_dir: Vector3, center: Vector3, radi
 
 
 func handle_world_tap(ray_orig: Vector3, ray_dir: Vector3) -> bool:
-	if mode != Mode.WALKING or _hatch_carrying:
+	if mode != Mode.WALKING:
 		return false
 	var max_dist := 6.0
 	var best_d := INF
 	var best_kind := ""
 
 	if _on_airlock_deck:
-		if _floor_hatch_asm and _can_activate_hatch("deck1_floor"):
+		if _floor_hatch_asm:
 			var df := _ray_aabb_dist(ray_orig, ray_dir, _floor_hatch_asm.global_transform, AABB(Vector3(-0.75, -0.25, -0.75), Vector3(2.30, 0.65, 1.50)), max_dist)
 			if df < best_d:
 				best_d = df; best_kind = "deck1_floor"
-		if _inner_hatch_asm and _can_activate_hatch("airlock_inner"):
+		if _inner_hatch_asm:
 			var di := _ray_aabb_dist(ray_orig, ray_dir, _inner_hatch_asm.global_transform, AABB(Vector3(-0.80, 0.0, -0.25), Vector3(2.40, 1.90, 0.50)), max_dist)
 			if di < best_d:
 				best_d = di; best_kind = "airlock_inner"
-		if _outer_hatch_asm and _can_activate_hatch("airlock_outer"):
+		if _outer_hatch_asm:
 			var do_ := _ray_aabb_dist(ray_orig, ray_dir, _outer_hatch_asm.global_transform, AABB(Vector3(-0.80, 0.0, -0.25), Vector3(2.40, 1.90, 0.50)), max_dist)
 			if do_ < best_d:
 				best_d = do_; best_kind = "airlock_outer"
-		if _player_deck == 2 and elev_y < ELEVATOR_TOP_Y - 0.8 and elev_dir <= 0 and player_pos.z >= 4.0:
-			var dt_btn := _ray_sphere_dist(ray_orig, ray_dir, Vector3(-1.14, ELEVATOR_TOP_Y + 1.14, 4.70), 0.38, max_dist)
-			if dt_btn < best_d:
-				best_d = dt_btn; best_kind = "call_top"
+		var dt_btn := _ray_sphere_dist(ray_orig, ray_dir, Vector3(-1.14, ELEVATOR_TOP_Y + 1.14, 4.70), 0.38, max_dist)
+		if dt_btn < best_d:
+			best_d = dt_btn; best_kind = "call_top"
 	else:
-		if elev_y > ELEVATOR_BOTTOM_Y + 0.8 and elev_dir >= 0:
-			var db_btn := _ray_sphere_dist(ray_orig, ray_dir, _bot_call_world + Vector3(0.0, 1.10, 0.0), 0.48, max_dist)
-			if db_btn < best_d:
-				best_d = db_btn; best_kind = "call_bottom"
+		var db_btn := _ray_sphere_dist(ray_orig, ray_dir, _bot_call_world + Vector3(0.0, 1.10, 0.0), 0.48, max_dist)
+		if db_btn < best_d:
+			best_d = db_btn; best_kind = "call_bottom"
+		for m_i in range(_survey_markers.size()):
+			var mp := (_survey_markers[m_i]["pos"] as Vector3) + Vector3(0.0, 0.45, 0.0)
+			var dm := _ray_sphere_dist(ray_orig, ray_dir, mp, 0.90, max_dist)
+			if dm < best_d:
+				best_d = dm; best_kind = "extract_%d" % m_i
 
 	if best_kind.is_empty():
 		return false
 	_world_tap_frame = Engine.get_process_frames()
 	print("[HATCH] ASSEMBLY_CLICK target=%s dist=%.2f" % [best_kind, best_d])
 	if best_kind == "call_top":
-		call_elevator("top")
+		if elev_y >= ELEVATOR_TOP_Y - 0.8 or elev_dir > 0:
+			print("[ELEV] REFUSED ctrl=call_top reason=busy")
+			_show_refusal_hint("ELEVATOR AT DECK OR IN MOTION")
+		elif player_pos.distance_to(Vector3(-1.10, ELEVATOR_TOP_Y, 4.70)) > 2.8:
+			print("[ELEV] REFUSED ctrl=call_top reason=zone")
+			_show_refusal_hint("STEP CLOSER — CALL BUTTON")
+		else:
+			call_elevator("top")
 	elif best_kind == "call_bottom":
-		call_elevator("bottom")
+		if elev_y <= ELEVATOR_BOTTOM_Y + 0.8 or elev_dir < 0:
+			print("[ELEV] REFUSED ctrl=call_bottom reason=busy")
+			_show_refusal_hint("ELEVATOR AT SURFACE OR IN MOTION")
+		elif player_pos.distance_to(_bot_call_world) > 3.2:
+			print("[ELEV] REFUSED ctrl=call_bottom reason=zone")
+			_show_refusal_hint("STEP CLOSER — CALL BUTTON")
+		else:
+			call_elevator("bottom")
+	elif best_kind.begins_with("extract_"):
+		_start_extraction(int(best_kind.trim_prefix("extract_")))
 	else:
 		_try_activate_hatch(best_kind)
 	return true
@@ -2810,7 +3006,7 @@ func _refresh_hud(_force: bool) -> void:
 		var metrics_arr: Array = [
 			{"label": "ELEV / ALT", "value": "%.1f M" % (elev_y if mode == Mode.ELEVATOR else player_pos.y)},
 			{"label": "COOLANT", "value": "%.0f%%" % o2_pct},
-			{"label": "ICE CONC" if scanner_active else "POWER", "value": ("%.1f%% %s" % [_scan_conc, trend_glyph]) if scanner_active else ("%.0f%%" % power_pct)},
+			{"label": "LOAD" if _carrying_canister else ("ICE CONC" if scanner_active else "POWER"), "value": ("%.1f KG" % _load_kg) if _carrying_canister else (("%.1f%% %s" % [_scan_conc, trend_glyph]) if scanner_active else ("%.0f%%" % power_pct))},
 		]
 		var bars_arr: Array = [
 			{"label": "COOLANT LOOP", "pct": o2_pct, "text": "%.0f%%" % o2_pct, "color_tag": "warn" if o2_pct < 25.0 else "accent"},
@@ -2818,16 +3014,17 @@ func _refresh_hud(_force: bool) -> void:
 		]
 
 		var obj_line := _objectives.get_hud_line(_on_airlock_deck) if _objectives else "OBJECTIVE — Prospect the shadow"
+		var hud_cap := _refusal_hint if not _refusal_hint.is_empty() else _current_caption
 		panel.set_content({
 			"dialect": "spacex",
 			"title": "OPT-SHK-01 · %s" % mode_lbl,
 			"subtitle": "SHACKLETON RIM · %s · MARKERS %d · STOPS %d/%d" % [LOCK_DATE, _survey_markers.size(), _completed_stops.size(), _stops.size()],
-			"badge": ("SCAN %.0f%%" % _scan_conc) if scanner_active else ("SHADOW" if in_shadow else ("LOW COOLANT" if o2_pct < 25.0 else "NOMINAL")),
+			"badge": "EXTRACTING" if _extracting else (("SCAN %.0f%%" % _scan_conc) if scanner_active else ("SHADOW" if in_shadow else ("LOW COOLANT" if o2_pct < 25.0 else "NOMINAL"))),
 			"metrics": metrics_arr,
 			"bars": bars_arr,
 			"status_line": obj_line,
 			"credit": "MOON: NASA LOLA · EARTH: NASA GIBS (RECENT)",
-			"caption": _current_caption,
+			"caption": hud_cap,
 			"buttons": btns,
 		})
 
