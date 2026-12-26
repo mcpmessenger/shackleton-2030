@@ -7,6 +7,8 @@ extends Node3D
 
 signal menu_requested()
 signal descent_requested()
+signal test_phase_complete()
+signal test_phase_advance()
 
 const Q_TELEMETRY := "What are our current LOX percentage, cabin pressure, and orbital altitude?"
 const Q_SPECS := "How tall is the Starship HLS upper stage, what is its diameter, and how many Raptor engines does it have?"
@@ -62,9 +64,11 @@ func _refresh() -> void:
 			"subtitle": "AFTER LANDING: AIRLOCK IS FORWARD OF THE CABIN BAY — FOLLOW THE LIT FRAME.",
 			"badge": "FLOAT CABIN",
 			"buttons": [
-				{"id": "descent", "label": "DESCEND  (G)", "rect": Rect2(22, 84, 448, 62), "accent": true},
-				{"id": "tab_telemetry", "label": "TELEMETRY / COMMS", "rect": Rect2(486, 84, 452, 62)},
-				{"id": "menu", "label": "MISSION SELECT  (M)", "rect": Rect2(22, 160, 448, 48)},
+				{"id": "descent", "label": "DESCEND  (G)", "rect": Rect2(22, 84, 300, 56), "accent": true},
+				{"id": "tab_telemetry", "label": "TELEMETRY / COMMS", "rect": Rect2(336, 84, 300, 56)},
+				{"id": "menu", "label": "MISSION SELECT  (M)", "rect": Rect2(650, 84, 288, 56)},
+				{"id": "test_complete", "label": "TEST: COMPLETE PHASE", "rect": Rect2(22, 154, 448, 48)},
+				{"id": "test_advance", "label": "TEST: ADVANCE PHASE", "rect": Rect2(486, 154, 452, 48)},
 			],
 			"caption": "FLOAT CABIN [YOU ARE HERE · ★ OBJECTIVE]  →  DECK 1 · CABIN  →  DECK 2 · AIRLOCK  →  ELEVATOR  →  SURFACE",
 			"status_line": _objective_line,
@@ -107,6 +111,10 @@ func _on_button(btn_id: String) -> void:
 		_refresh()
 	elif btn_id == "descent":
 		descent_requested.emit()
+	elif btn_id == "test_complete":
+		test_phase_complete.emit()
+	elif btn_id == "test_advance":
+		test_phase_advance.emit()
 	elif btn_id == "menu":
 		menu_requested.emit()
 

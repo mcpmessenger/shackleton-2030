@@ -16,6 +16,7 @@ const WALL_THICKNESS := 0.24
 var registry: HandrailRegistry
 var seat_keepouts: Array[Dictionary] = []
 var fixture_colliders: Array[Dictionary] = []
+var seat_anchors: Dictionary = {}
 var window_center_world := Vector3(0.0, 2.00, -CABIN_RADIUS)
 
 # Shared materials (placeholder PBR tuned for GL Compatibility / ANGLE)
@@ -637,39 +638,25 @@ func _build_crew_seats() -> void:
 	seats.name = "CrewSeats"
 	add_child(seats)
 
-	# Two crew seats positioned wide enough to preserve a 2.2+ m unobstructed central float lane
+	var chair_scene := preload("res://starship_rover_chairs/starship_chair.tscn")
+	# Two Starship chairs positioned wide enough to preserve a 2.2+ m unobstructed central float lane
 	var positions := [
 		{"pos": Vector3(-1.82, 0.0, 1.05), "yaw": -10.0, "name": "CrewSeatPort"},
 		{"pos": Vector3(1.82, 0.0, 1.05), "yaw": 10.0, "name": "CrewSeatStbd"},
 	]
 	for cfg in positions:
-		var s := Node3D.new()
+		var s := chair_scene.instantiate() as Node3D
 		s.name = cfg["name"]
 		s.position = cfg["pos"]
 		s.rotation_degrees = Vector3(0.0, cfg["yaw"], 0.0)
 		seats.add_child(s)
 
-		# Pedestal mount anchored to deck
-		_add_cyl(s, 0.26, 0.05, Vector3(0.0, 0.025, 0.0), _mat_dark_trim, 16)
-		_add_cyl(s, 0.09, 0.42, Vector3(0.0, 0.23, 0.0), _mat_metal, 12)
-		# White contoured outer shell + charcoal seat cushion
-		_add_box(s, Vector3(0.58, 0.09, 0.56), Vector3(0.0, 0.46, 0.0), _mat_white)
-		_add_box(s, Vector3(0.50, 0.07, 0.48), Vector3(0.0, 0.525, -0.02), _mat_seat_pad)
-		# Backrest shell + pad (reclined ~10° aft for launch/descent comfort)
-		_add_box(s, Vector3(0.56, 0.72, 0.09), Vector3(0.0, 0.86, 0.26), _mat_white, Vector3(-10.0, 0.0, 0.0))
-		_add_box(s, Vector3(0.48, 0.64, 0.06), Vector3(0.0, 0.86, 0.205), _mat_seat_pad, Vector3(-10.0, 0.0, 0.0))
-		# Headrest
-		_add_box(s, Vector3(0.32, 0.22, 0.08), Vector3(0.0, 1.32, 0.34), _mat_white, Vector3(-8.0, 0.0, 0.0))
-		_add_box(s, Vector3(0.26, 0.16, 0.05), Vector3(0.0, 1.32, 0.295), _mat_seat_pad, Vector3(-8.0, 0.0, 0.0))
-		# Side restraint arms + slim muted-blue accent strips
-		for ax in [-0.30, 0.30]:
-			_add_box(s, Vector3(0.055, 0.055, 0.46), Vector3(ax, 0.69, 0.04), _mat_dark_trim)
-			_add_box(s, Vector3(0.045, 0.22, 0.06), Vector3(ax, 0.57, 0.20), _mat_metal)
-			_add_box(s, Vector3(0.015, 0.02, 0.28), Vector3(ax + signf(ax) * 0.024, 0.69, 0.02), _mat_accent)
-		# Footrest bar
-		_add_box(s, Vector3(0.44, 0.035, 0.05), Vector3(0.0, 0.24, -0.34), _mat_metal)
-		_add_box(s, Vector3(0.035, 0.24, 0.035), Vector3(-0.18, 0.12, -0.34), _mat_dark_trim)
-		_add_box(s, Vector3(0.035, 0.24, 0.035), Vector3(0.18, 0.12, -0.34), _mat_dark_trim)
+		var arm_l := s.get_node_or_null("ArmrestLeft") as Node3D
+		if arm_l:
+			arm_l.rotation_degrees.x = 0.0
+		var arm_r := s.get_node_or_null("ArmrestRight") as Node3D
+		if arm_r:
+			arm_r.rotation_degrees.x = 0.0
 
 		seat_keepouts.append({
 			"center": cfg["pos"],
@@ -677,6 +664,9 @@ func _build_crew_seats() -> void:
 			"max_y": 1.52,
 		})
 		var seat_id := "seat_port" if cfg["name"] == "CrewSeatPort" else "seat_stbd"
+		var sit_anc := s.get_node_or_null("SitAnchor") as Marker3D
+		if sit_anc:
+			seat_anchors[seat_id] = sit_anc
 		var seat_basis := Basis.from_euler(Vector3(0.0, deg_to_rad(float(cfg["yaw"])), 0.0))
 		var seat_center: Vector3 = cfg["pos"] + seat_basis * Vector3(0.0, 0.72, 0.02)
 		fixture_colliders.append({

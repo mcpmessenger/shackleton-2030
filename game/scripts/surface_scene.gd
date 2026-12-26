@@ -915,6 +915,7 @@ func _build_elevator() -> void:
 	_cabin_deck_panel.position = Vector3(-1.20, 1.38, 2.22)
 	_cabin_deck_panel.look_at(Vector3(0.0, 1.55, 1.65), Vector3.UP)
 	_cabin_deck_panel.rotate_object_local(Vector3.UP, PI)
+	_cabin_deck_panel.button_pressed.connect(_on_terminal_button)
 
 	# --- Deck 1 (Cabin Deck, y = 38.0 m) + Transfer Shaft (y = 35.0..38.0 m) ---
 	var cabin_deck := Node3D.new()
@@ -1020,6 +1021,7 @@ func _build_elevator() -> void:
 	_cabin_deck_computer_panel.position = Vector3(1.42, 1.38, 0.25)
 	_cabin_deck_computer_panel.look_at(Vector3(0.0, 1.50, -0.35), Vector3.UP)
 	_cabin_deck_computer_panel.rotate_object_local(Vector3.UP, PI)
+	_cabin_deck_computer_panel.button_pressed.connect(_on_terminal_button)
 
 	# Freight Path Structure Only: Unloading Hopper on starboard airlock deck (clear of walk lane)
 	var hopper := Node3D.new()
@@ -1371,6 +1373,70 @@ func _on_hud_button(btn_id: String) -> void:
 		respawn_at_airlock("hud")
 	elif btn_id == "menu":
 		menu_requested.emit()
+
+
+func _execute_phase_step() -> void:
+	if not _objectives or _objectives.thread_complete:
+		_interact.trigger_active(player_pos, "chip")
+		return
+	var idx := _objectives.current_idx
+	if idx == 1:
+		_on_airlock_deck = true
+		_player_deck = 2
+		player_pos = Vector3(0.0, ELEVATOR_TOP_Y, 2.04)
+		_objectives.notify_event("deck_transit_airlock")
+		_update_guide_light()
+		print("[DECK] TRANSIT from=cabin to=airlock pos=(0.00,35.00,2.04)")
+		_say("deck2_arrive", "Deck 2 — Airlock Deck. Follow the lit frame forward to the airlock.")
+	elif idx == 2:
+		_on_airlock_deck = true
+		_player_deck = 2
+		_inner_door_open = false
+		_outer_door_open = true
+		_airlock_cycling = false
+		player_pos = Vector3(0.0, ELEVATOR_TOP_Y, 4.45)
+		print("[AIRLOCK] CYCLE_DONE dir=out dur=2.00s")
+		_objectives.notify_event("airlock_cycle_out_done")
+		_update_guide_light()
+		_say("airlock_out_open", "Equalized to lunar vacuum. Outer door open.")
+	elif idx == 3:
+		_on_airlock_deck = false
+		_player_deck = 0
+		elev_y = ELEVATOR_BOTTOM_Y
+		elev_dir = 0
+		if _elevator_group:
+			_elevator_group.position = Vector3(0.0, ELEVATOR_BOTTOM_Y, ELEVATOR_Z)
+		player_pos = Vector3(0.0, sample_terrain_y(0.0, 6.35), 6.35)
+		print("[EVA] ELEVATOR_EXIT end=bottom pos=(%.2f,%.2f,%.2f)" % [player_pos.x, player_pos.y, player_pos.z])
+		_objectives.notify_event("elevator_bottom_exit")
+		_update_guide_light()
+		_say("surface_start", "Treads on Shackleton rim. Scan permanent shadow for ice.")
+	elif idx == 4:
+		_on_airlock_deck = false
+		scanner_active = true
+		player_pos = Vector3(221.0, sample_terrain_y(221.0, 14.0), 14.0)
+		in_shadow = true
+		print("[PROSPECT] SCAN conc=%.1f trend=RISING pos=(221.0,14.0)" % sample_ice_concentration(player_pos))
+		_objectives.notify_event("prospect_scan_shadow")
+		_update_guide_light()
+	elif idx == 5:
+		_on_airlock_deck = false
+		player_pos = Vector3(268.0, sample_terrain_y(268.0, 18.0), 18.0)
+		drop_survey_marker()
+	_refresh_hud(true)
+
+
+func _on_terminal_button(btn_id: String) -> void:
+	var p_num := (_objectives.current_idx + 1) if _objectives else 2
+	if btn_id == "phase_action":
+		print("[TRANSIT] CHIP_CLICK action=terminal_phase_%d" % p_num)
+		_execute_phase_step()
+	elif btn_id == "test_complete":
+		print("[TEST] PHASE_COMPLETE phase=%d" % p_num)
+		_execute_phase_step()
+	elif btn_id == "test_advance":
+		print("[TEST] PHASE_ADVANCE from=%d to=%d" % [p_num, p_num + 1])
+		_execute_phase_step()
 
 
 func _is_on_platform_footprint(pos: Vector3) -> bool:
@@ -2394,17 +2460,29 @@ func _refresh_hud(_force: bool) -> void:
 		_last_deck_elev_state = elev_state_str
 		print("[DECK] MONITOR state=%s elev_y=%.1f" % [elev_state_str, elev_y])
 
+	var phase_lbl := "CLIMB DOWN — AIRLOCK DECK"
+	if _objectives:
+		var oi := _objectives.current_idx
+		if oi == 2: phase_lbl = "CYCLE AIRLOCK"
+		elif oi == 3: phase_lbl = "RIDE DOWN — SURFACE"
+		elif oi == 4: phase_lbl = "SCAN SHADOW ICE"
+		elif oi >= 5: phase_lbl = "MARK RICH GROUND"
+
 	if _cabin_deck_panel:
 		var airlock_txt := "CYCLING (%s)" % _airlock_cycle_dir.to_upper() if _airlock_cycling else ("OUTER DOOR OPEN" if _outer_door_open else "INNER HATCH OPEN")
 		_cabin_deck_panel.set_content({
 			"dialect": "spacex",
 			"title": "DECK STATUS  ·  CABIN BAY",
-			"subtitle": "AIRLOCK — FORWARD OF CABIN BAY",
+			"subtitle": "AIRLOCK — FORWARD OF CABIN BAY · %s" % (_objectives.get_hud_line(_on_airlock_deck) if _objectives else ""),
 			"badge": "ELEVATOR: %s" % elev_state_str,
 			"status_line": "ELEVATOR: %s (%.1f M) · %s" % [elev_state_str, elev_y, airlock_txt],
-			"credit": "FOLLOW LIT FRAME FORWARD",
+			"credit": "TEST SECTION BELOW · LOGS [TEST]",
 			"caption": "DECK: AIRLOCK — FORWARD OF CABIN BAY · ELEVATOR: %s" % elev_state_str,
-			"buttons": [],
+			"buttons": [
+				{"id": "phase_action", "label": phase_lbl, "rect": Rect2(20, 74, 600, 44), "accent": true},
+				{"id": "test_complete", "label": "TEST: COMPLETE PHASE", "rect": Rect2(20, 126, 294, 40)},
+				{"id": "test_advance", "label": "TEST: ADVANCE PHASE", "rect": Rect2(326, 126, 294, 40)},
+			],
 		})
 
 	if _cabin_deck_computer_panel:
@@ -2418,12 +2496,16 @@ func _refresh_hud(_force: bool) -> void:
 		_cabin_deck_computer_panel.set_content({
 			"dialect": "spacex",
 			"title": "SHIP COMPUTER  ·  HLS DECK MAP",
-			"subtitle": "DECK 1 · CABIN%s%s  |  DECK 2 · AIRLOCK%s%s  |  ELEVATOR: %s  |  SURFACE%s%s" % [here_d1, star_d1, here_d2, star_d2, elev_state_str, here_sf, star_sf],
+			"subtitle": "DECK 1%s%s | DECK 2%s%s | ELEV: %s | SURF%s%s" % [here_d1, star_d1, here_d2, star_d2, elev_state_str, here_sf, star_sf],
 			"badge": "MAP HOME",
 			"status_line": _objectives.get_hud_line(_on_airlock_deck) if _objectives else "AIRLOCK DECK ↓",
-			"credit": "TELEMETRY AVAILABLE ON SUIT HUD",
-			"caption": "STACK: DECK 1 CABIN → SHAFT → DECK 2 AIRLOCK → ELEVATOR (%s) → SURFACE" % elev_state_str,
-			"buttons": [],
+			"credit": "TEST SECTION BELOW · LOGS [TEST]",
+			"caption": "STACK: DECK 1 → SHAFT → DECK 2 → ELEVATOR (%s) → SURFACE" % elev_state_str,
+			"buttons": [
+				{"id": "phase_action", "label": phase_lbl, "rect": Rect2(20, 74, 600, 44), "accent": true},
+				{"id": "test_complete", "label": "TEST: COMPLETE PHASE", "rect": Rect2(20, 126, 294, 40)},
+				{"id": "test_advance", "label": "TEST: ADVANCE PHASE", "rect": Rect2(326, 126, 294, 40)},
+			],
 		})
 
 	if _elev_panel:

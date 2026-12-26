@@ -409,6 +409,14 @@ func _enter_cabin(from_beat5: bool) -> void:
 		comms_ui.set_objective_line(objectives.get_hud_line(true))
 		comms_ui.menu_requested.connect(func(): _enter_mode("mission_select", false))
 		comms_ui.descent_requested.connect(func(): _begin_descent("computer"))
+		comms_ui.test_phase_complete.connect(func():
+			print("[TEST] PHASE_COMPLETE phase=1")
+			_begin_descent("computer")
+		)
+		comms_ui.test_phase_advance.connect(func():
+			print("[TEST] PHASE_ADVANCE from=1 to=2")
+			_begin_descent("computer")
+		)
 
 	_float_guide_light = ObjectiveSystem.build_guide_light()
 	_float_guide_light.position = Vector3(0.0, 0.02, 1.10)
@@ -440,12 +448,17 @@ func _enter_cabin(from_beat5: bool) -> void:
 		if cid == "seat_port" or cid == "seat_stbd":
 			var xf: Transform3D = col["transform"]
 			var fwd := -xf.basis.z.normalized()
+			var eye_w := xf.origin + Vector3(0.0, 0.44, -0.02)
+			if cabin.seat_anchors.has(cid):
+				var anc_m := cabin.seat_anchors[cid] as Marker3D
+				if anc_m:
+					eye_w = anc_m.global_position + Vector3(0.0, 0.09 + 0.44, -0.02)
 			seat_list.append({
 				"id": cid,
 				"occupied": false,
 				"transform": xf,
 				"half_extents": col["half_extents"],
-				"eye_world": xf.origin + Vector3(0.0, 0.44, -0.02),
+				"eye_world": eye_w,
 				"forward": fwd,
 			})
 	if orion_tunnel and orion_tunnel.has_method("get_capsule_seat_targets"):

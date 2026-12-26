@@ -2084,6 +2084,12 @@
           "result": "passed",
           "evidence": "Mechanics Foundation (0.9.0, versionCode=32) verified on emulator-5554: SharedLook, SharedInteract, SharedCarry wired across all 8 modes; real Windows mouse click fired [TRANSIT] CHIP_CLICK action=deck1_hatch -> [DECK] TRANSIT from=cabin to=airlock; key-path parity & free look in airlock/elevator verified (yaw=155.0 at ELEVATOR_DOWN, 53-60 FPS); +0 new tris; 0 errors.",
           "ts": "2026-12-26T01:05:00Z"
+        },
+        {
+          "gate": "FOUNDATION-PLUS-CHAIRS-0.9.0",
+          "result": "passed",
+          "evidence": "Combined Foundation + Chairs (0.9.0, versionCode=32) verified on emulator-5554: every terminal (ShipComputerUI, CabinDeckComputerPanel, CabinBayDeckMonitor) offers current phase action + TEST: COMPLETE/ADVANCE PHASE ([TEST] PHASE_COMPLETE/PHASE_ADVANCE); float cabin CrewSeatPort/Stbd swapped to starship_chair.tscn (SitAnchor + 0.09 m pelvis offset; CabinBuilder 22,356 tris); rover seats confirmed baked in Body mesh ExtResource('2_i2c52') (deferred per directive); cabin FPS 42.9-58.2, surface 53.0-60.7 FPS; 0 errors.",
+          "ts": "2026-12-26T01:42:00Z"
         }
       ]
     },
@@ -2258,6 +2264,12 @@
           "result": "passed",
           "evidence": "Mechanics Foundation (0.9.0, versionCode=32) verified on emulator-5554: SharedLook, SharedInteract, SharedCarry wired across all 8 modes; real Windows mouse click fired [TRANSIT] CHIP_CLICK action=deck1_hatch -> [DECK] TRANSIT from=cabin to=airlock; key-path parity & free look in airlock/elevator verified (yaw=155.0 at ELEVATOR_DOWN, 53-60 FPS); +0 new tris; 0 errors.",
           "ts": "2026-12-26T01:05:00Z"
+        },
+        {
+          "gate": "FOUNDATION-PLUS-CHAIRS-0.9.0",
+          "result": "passed",
+          "evidence": "Combined Foundation + Chairs (0.9.0, versionCode=32) verified on emulator-5554: every terminal (ShipComputerUI, CabinDeckComputerPanel, CabinBayDeckMonitor) offers current phase action + TEST: COMPLETE/ADVANCE PHASE ([TEST] PHASE_COMPLETE/PHASE_ADVANCE); float cabin CrewSeatPort/Stbd swapped to starship_chair.tscn (SitAnchor + 0.09 m pelvis offset; CabinBuilder 22,356 tris); rover seats confirmed baked in Body mesh ExtResource('2_i2c52') (deferred per directive); cabin FPS 42.9-58.2, surface 53.0-60.7 FPS; 0 errors.",
+          "ts": "2026-12-26T01:42:00Z"
         }
       ]
     },
