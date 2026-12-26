@@ -24,6 +24,10 @@ const DEM_NORM_PATH := "res://textures/shackleton_lola_normals.png"
 const EARTH_TEX_PATH := "res://textures/earth_viirs_recent.jpg"
 const ROVER_SCENE_PATH := "res://ltv_rover/ltv_rover.tscn"
 const CREW_SCENE_PATH := "res://crew/astronaut.tscn"
+const HATCH_WALL_SCENE := preload("res://hatch_transit/hatch_wall.tscn")
+const HATCH_FLOOR_SCENE := preload("res://hatch_transit/hatch_floor.tscn")
+const HATCH_TRANSIT_SCRIPT := preload("res://hatch_transit/hatch_transit.gd")
+const HATCH_PLAYER_PROXY_SCRIPT := preload("res://scripts/hatch_player_proxy.gd")
 const MOON_RADIUS_M := 1737400.0
 
 # --- Rover Crew-Fit Offset (verified against crew_v3 seated_hls & ltv_rover seats) ---
@@ -112,8 +116,15 @@ var _look := SharedLook.new()
 var _interact := SharedInteract.new()
 var _carry := SharedCarry.new()
 var _glide_monitor: BeatPanel = null
-var _inner_door_node: MeshInstance3D
-var _outer_door_node: MeshInstance3D
+var _player_proxy: Node3D = null
+var _hatch_carrying := false
+var _player_vel_y := 0.0
+var _floor_hatch_asm: Node3D = null
+var _floor_hatch_ctrl: Node3D = null
+var _inner_hatch_asm: Node3D = null
+var _inner_hatch_ctrl: Node3D = null
+var _outer_hatch_asm: Node3D = null
+var _outer_hatch_ctrl: Node3D = null
 var _airlock_cycle_mat: StandardMaterial3D
 var _top_call_btn_mat: StandardMaterial3D
 var _bot_call_btn_mat: StandardMaterial3D
@@ -838,26 +849,19 @@ func _build_elevator() -> void:
 		{"sz": Vector3(0.06, 1.90, 0.06), "pos": Vector3(0.82, 0.95, 2.22), "mat": m_rail},
 		{"sz": Vector3(0.32, 0.36, 0.38), "pos": Vector3(1.03, 1.06, 1.45), "mat": m_freight},
 		{"sz": Vector3(0.32, 0.36, 0.38), "pos": Vector3(1.03, 1.06, 1.95), "mat": m_hatch},
-		# Inner bulkhead frame at z=2.65 (leaves central 1.26 m doorway open)
+		# Inner bulkhead frame at z=2.65 (leaves central doorway open for hatch_wall)
 		{"sz": Vector3(0.76, 2.5, 0.14), "pos": Vector3(-1.01, 1.25, AIRLOCK_INNER_Z), "mat": m_wall},
 		{"sz": Vector3(0.76, 2.5, 0.14), "pos": Vector3(1.01, 1.25, AIRLOCK_INNER_Z), "mat": m_wall},
-		{"sz": Vector3(1.26, 0.45, 0.14), "pos": Vector3(0.0, 2.275, AIRLOCK_INNER_Z), "mat": m_wall},
-		# Outer bulkhead frame at z=4.52 (leaves central 1.26 m doorway open)
+		{"sz": Vector3(1.36, 0.74, 0.14), "pos": Vector3(0.0, 2.13, AIRLOCK_INNER_Z), "mat": m_wall},
+		# Outer bulkhead frame at z=4.52 (leaves central doorway open for hatch_wall)
 		{"sz": Vector3(0.76, 2.5, 0.14), "pos": Vector3(-1.01, 1.25, AIRLOCK_OUTER_Z), "mat": m_wall},
 		{"sz": Vector3(0.76, 2.5, 0.14), "pos": Vector3(1.01, 1.25, AIRLOCK_OUTER_Z), "mat": m_wall},
-		{"sz": Vector3(1.26, 0.45, 0.14), "pos": Vector3(0.0, 2.275, AIRLOCK_OUTER_Z), "mat": m_wall},
+		{"sz": Vector3(1.36, 0.74, 0.14), "pos": Vector3(0.0, 2.13, AIRLOCK_OUTER_Z), "mat": m_wall},
 		# Airlock cycle status beacon on port interior wall
 		{"sz": Vector3(0.08, 0.24, 0.36), "pos": Vector3(-1.22, 1.55, 3.60), "mat": _airlock_cycle_mat},
 		# Top call button housing & glowing cap on outer port stanchion (z=4.70)
 		{"sz": Vector3(0.14, 0.28, 0.16), "pos": Vector3(-1.18, 1.12, 4.70), "mat": m_hatch},
 		{"sz": Vector3(0.10, 0.12, 0.12), "pos": Vector3(-1.10, 1.14, 4.70), "mat": _top_call_btn_mat},
-		# Lit emissive door frame trim (inner z=2.65 & outer z=4.52)
-		{"sz": Vector3(1.42, 0.08, 0.20), "pos": Vector3(0.0, 2.04, AIRLOCK_INNER_Z), "mat": m_frame},
-		{"sz": Vector3(0.08, 2.06, 0.20), "pos": Vector3(-0.67, 1.03, AIRLOCK_INNER_Z), "mat": m_frame},
-		{"sz": Vector3(0.08, 2.06, 0.20), "pos": Vector3(0.67, 1.03, AIRLOCK_INNER_Z), "mat": m_frame},
-		{"sz": Vector3(1.42, 0.08, 0.20), "pos": Vector3(0.0, 2.04, AIRLOCK_OUTER_Z), "mat": m_frame},
-		{"sz": Vector3(0.08, 2.06, 0.20), "pos": Vector3(-0.67, 1.03, AIRLOCK_OUTER_Z), "mat": m_frame},
-		{"sz": Vector3(0.08, 2.06, 0.20), "pos": Vector3(0.67, 1.03, AIRLOCK_OUTER_Z), "mat": m_frame},
 		# Cabin-bay deck guide lights from spawn (z=1.75) toward inner door (z=2.55)
 		{"sz": Vector3(0.04, 0.012, 0.80), "pos": Vector3(-0.52, 0.006, 2.15), "mat": m_guide},
 		{"sz": Vector3(0.04, 0.012, 0.80), "pos": Vector3(0.52, 0.006, 2.15), "mat": m_guide},
@@ -868,30 +872,55 @@ func _build_elevator() -> void:
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		airlock_deck.add_child(mi)
 
-	# Animated sliding Inner Cabin Hatch (starts open) & Outer Deck Door (starts closed)
-	_inner_door_node = MeshInstance3D.new()
-	_inner_door_node.name = "AirlockInnerDoor"
-	var idm := BoxMesh.new(); idm.size = Vector3(1.24, 2.02, 0.10)
-	_inner_door_node.mesh = idm; _inner_door_node.material_override = m_hatch
-	_inner_door_node.position = Vector3(1.12 if _inner_door_open else 0.0, 1.02, AIRLOCK_INNER_Z)
-	_inner_door_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	airlock_deck.add_child(_inner_door_node)
+	# Hatch Transit wall assemblies at inner (z=2.65) and outer (z=4.52) airlock bulkheads
+	_inner_hatch_asm = HATCH_WALL_SCENE.instantiate()
+	_inner_hatch_asm.name = "AirlockInnerHatch"
+	_inner_hatch_asm.position = Vector3(0.0, 0.0, AIRLOCK_INNER_Z)
+	_inner_hatch_asm.rotation_degrees = Vector3(0.0, 180.0, 0.0)
+	airlock_deck.add_child(_inner_hatch_asm)
+	_inner_hatch_ctrl = Node3D.new()
+	_inner_hatch_ctrl.name = "Transit"
+	_inner_hatch_ctrl.set_script(HATCH_TRANSIT_SCRIPT)
+	_inner_hatch_ctrl.set("from_id", "airlock_deck")
+	_inner_hatch_ctrl.set("to_id", "airlock")
+	_inner_hatch_ctrl.set("destination_text", "AIRLOCK")
+	_inner_hatch_ctrl.set("return_destination_text", "AIRLOCK DECK")
+	var inner_pts: Array[Vector3] = [Vector3(0.0, 0.0, 0.75), Vector3(0.0, -0.20, 0.0), Vector3(0.0, 0.0, -0.75)]
+	_inner_hatch_ctrl.set("path_points", inner_pts)
+	_inner_hatch_ctrl.set("glide_speed", 1.8)
+	_inner_hatch_ctrl.set("hold_seconds", 2.0)
+	_inner_hatch_ctrl.set("bidirectional", true)
+	_inner_hatch_ctrl.set("zone_center", Vector3(0.0, 0.8, 0.0))
+	_inner_hatch_ctrl.set("zone_size", Vector3(1.9, 1.9, 1.6))
+	_inner_hatch_ctrl.set("interact_action", "")
+	_inner_hatch_asm.add_child(_inner_hatch_ctrl)
+	_connect_hatch_signals("airlock_inner", _inner_hatch_ctrl)
 
-	_outer_door_node = MeshInstance3D.new()
-	_outer_door_node.name = "AirlockOuterDoor"
-	var odm := BoxMesh.new(); odm.size = Vector3(1.24, 2.02, 0.10)
-	_outer_door_node.mesh = odm; _outer_door_node.material_override = m_hatch
-	_outer_door_node.position = Vector3(1.12 if _outer_door_open else 0.0, 1.02, AIRLOCK_OUTER_Z)
-	_outer_door_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	airlock_deck.add_child(_outer_door_node)
+	_outer_hatch_asm = HATCH_WALL_SCENE.instantiate()
+	_outer_hatch_asm.name = "AirlockOuterHatch"
+	_outer_hatch_asm.position = Vector3(0.0, 0.0, AIRLOCK_OUTER_Z)
+	_outer_hatch_asm.rotation_degrees = Vector3(0.0, 180.0, 0.0)
+	airlock_deck.add_child(_outer_hatch_asm)
+	_outer_hatch_ctrl = Node3D.new()
+	_outer_hatch_ctrl.name = "Transit"
+	_outer_hatch_ctrl.set_script(HATCH_TRANSIT_SCRIPT)
+	_outer_hatch_ctrl.set("from_id", "airlock")
+	_outer_hatch_ctrl.set("to_id", "elevator_deck")
+	_outer_hatch_ctrl.set("destination_text", "ELEVATOR DECK")
+	_outer_hatch_ctrl.set("return_destination_text", "AIRLOCK")
+	var outer_pts: Array[Vector3] = [Vector3(0.0, 0.0, 0.75), Vector3(0.0, -0.20, 0.0), Vector3(0.0, 0.0, -0.75)]
+	_outer_hatch_ctrl.set("path_points", outer_pts)
+	_outer_hatch_ctrl.set("glide_speed", 1.2)
+	_outer_hatch_ctrl.set("hold_seconds", 0.0)
+	_outer_hatch_ctrl.set("bidirectional", true)
+	_outer_hatch_ctrl.set("zone_center", Vector3(0.0, 0.8, 0.0))
+	_outer_hatch_ctrl.set("zone_size", Vector3(1.9, 1.9, 1.6))
+	_outer_hatch_ctrl.set("interact_action", "")
+	_outer_hatch_asm.add_child(_outer_hatch_ctrl)
+	_connect_hatch_signals("airlock_outer", _outer_hatch_ctrl)
 
-	# In-world signage over both hatches ("AIRLOCK") and at deck boarding point ("ELEVATOR")
+	# In-world signage at deck boarding point ("ELEVATOR") & deck markers
 	for sspec in [
-		{"txt": "AIRLOCK", "pos": Vector3(0.0, 2.22, AIRLOCK_INNER_Z - 0.11), "yaw": 180.0},
-		{"txt": "AIRLOCK", "pos": Vector3(0.0, 2.22, AIRLOCK_INNER_Z + 0.11), "yaw": 0.0},
-		{"txt": "AIRLOCK", "pos": Vector3(0.0, 2.22, AIRLOCK_OUTER_Z - 0.11), "yaw": 180.0},
-		{"txt": "AIRLOCK", "pos": Vector3(0.0, 2.22, AIRLOCK_OUTER_Z + 0.11), "yaw": 0.0},
-		{"txt": "ELEVATOR →", "pos": Vector3(0.0, 2.02, AIRLOCK_OUTER_Z - 0.11), "yaw": 180.0},
 		{"txt": "ELEVATOR", "pos": Vector3(-0.82, 1.44, 4.72), "yaw": 180.0},
 		{"txt": "DECK 2 — AIRLOCK", "pos": Vector3(-1.20, 2.05, 1.75), "yaw": 90.0},
 		{"txt": "DECK 1 — CABIN ↑", "pos": Vector3(0.0, 1.95, 0.96), "yaw": 0.0},
@@ -935,11 +964,6 @@ func _build_elevator() -> void:
 		{"sz": Vector3(0.14, 2.4, 3.80), "pos": Vector3(-1.60, 1.20, 0.70), "mat": m_wall},
 		{"sz": Vector3(0.14, 2.4, 3.80), "pos": Vector3(1.60, 1.20, 0.70), "mat": m_wall},
 		{"sz": Vector3(3.2, 0.14, 3.80), "pos": Vector3(0.0, 2.40, 0.70), "mat": m_wall},
-		# Lit emissive floor hatch frame around shaft opening (best-lit object on Deck 1)
-		{"sz": Vector3(1.24, 0.05, 0.08), "pos": Vector3(0.0, 0.025, 0.85), "mat": m_frame},
-		{"sz": Vector3(1.24, 0.05, 0.08), "pos": Vector3(0.0, 0.025, 2.15), "mat": m_frame},
-		{"sz": Vector3(0.08, 0.05, 1.30), "pos": Vector3(-0.58, 0.025, 1.50), "mat": m_frame},
-		{"sz": Vector3(0.08, 0.05, 1.30), "pos": Vector3(0.58, 0.025, 1.50), "mat": m_frame},
 		# Overhead warm-white light strip directly over the floor hatch
 		{"sz": Vector3(1.10, 0.04, 0.16), "pos": Vector3(0.0, 2.31, 1.50), "mat": m_guide},
 		# Port crew bunks (2 tiers)
@@ -975,6 +999,34 @@ func _build_elevator() -> void:
 	hatch_light.shadow_enabled = false
 	cabin_deck.add_child(hatch_light)
 
+	# Hatch Transit floor assembly on Deck 1 -> Deck 2
+	_floor_hatch_asm = HATCH_FLOOR_SCENE.instantiate()
+	_floor_hatch_asm.name = "FloorHatch"
+	_floor_hatch_asm.position = Vector3(0.0, 0.0, 1.50)
+	cabin_deck.add_child(_floor_hatch_asm)
+	_floor_hatch_ctrl = Node3D.new()
+	_floor_hatch_ctrl.name = "Transit"
+	_floor_hatch_ctrl.set_script(HATCH_TRANSIT_SCRIPT)
+	_floor_hatch_ctrl.set("from_id", "cabin_deck")
+	_floor_hatch_ctrl.set("to_id", "airlock_deck")
+	_floor_hatch_ctrl.set("destination_text", "AIRLOCK DECK")
+	_floor_hatch_ctrl.set("return_destination_text", "CABIN DECK")
+	var floor_pts: Array[Vector3] = [
+		Vector3(0.0, 0.0, -0.85),
+		Vector3(0.0, 0.08, 0.0),
+		Vector3(0.0, -3.0, 0.0),
+		Vector3(0.0, -3.0, 0.75),
+	]
+	_floor_hatch_ctrl.set("path_points", floor_pts)
+	_floor_hatch_ctrl.set("glide_speed", 2.2)
+	_floor_hatch_ctrl.set("hold_seconds", 0.0)
+	_floor_hatch_ctrl.set("bidirectional", true)
+	_floor_hatch_ctrl.set("zone_center", Vector3(0.0, -1.3, 0.0))
+	_floor_hatch_ctrl.set("zone_size", Vector3(2.2, 4.0, 1.9))
+	_floor_hatch_ctrl.set("interact_action", "")
+	_floor_hatch_asm.add_child(_floor_hatch_ctrl)
+	_connect_hatch_signals("deck1_floor", _floor_hatch_ctrl)
+
 	# Ladder rungs inside the shaft (y = 35.4..37.9, aft shaft wall z = 0.94)
 	var shaft_ladder := Node3D.new()
 	shaft_ladder.name = "HlsShaftLadder"
@@ -997,9 +1049,8 @@ func _build_elevator() -> void:
 		rung.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		shaft_ladder.add_child(rung)
 
-	# Deck 1 signage ("AIRLOCK DECK ↓" at hatch, "DECK 1 — CABIN" on forward bulkhead)
+	# Deck 1 signage ("DECK 1 — CABIN" on forward bulkhead)
 	for d1s in [
-		{"txt": "AIRLOCK DECK ↓", "pos": Vector3(0.0, 0.62, 2.16), "yaw": 180.0, "sz": 48},
 		{"txt": "DECK 1 — CABIN", "pos": Vector3(0.0, 2.02, 2.48), "yaw": 180.0, "sz": 42},
 	]:
 		var d1lbl := Label3D.new()
@@ -1179,6 +1230,12 @@ func _build_player_rig() -> void:
 	_head_rig = Node3D.new()
 	_head_rig.name = "EvaHeadRig"
 	add_child(_head_rig)
+
+	_player_proxy = HATCH_PLAYER_PROXY_SCRIPT.new()
+	_player_proxy.name = "HatchPlayerProxy"
+	_player_proxy.setup(self)
+	add_child(_player_proxy)
+	_player_proxy.global_position = player_pos
 
 	_headlamp = SpotLight3D.new()
 	_headlamp.name = "UnitHeadlamp"
@@ -1468,7 +1525,14 @@ func respawn_at_airlock(reason: String = "manual", announce: bool = true) -> voi
 	_airlock_cycling = false
 	_airlock_cycle_timer = 0.0
 	_airlock_cycle_dir = ""
+	_hatch_carrying = false
+	_player_vel_y = 0.0
+	for hctrl in [_floor_hatch_ctrl, _inner_hatch_ctrl, _outer_hatch_ctrl]:
+		if hctrl and hctrl.has_method("cancel"):
+			hctrl.call("cancel")
 	player_pos = CABIN_BAY_POS
+	if _player_proxy:
+		_player_proxy.global_position = player_pos
 	_look.set_angles(PI, -0.05)
 	look_yaw = _look.yaw
 	look_pitch = _look.pitch
@@ -1637,26 +1701,29 @@ func _sync_companion_in_rover() -> void:
 func _register_interact_points() -> void:
 	_interact.clear_points()
 	_interact.register_point(
-		"deck1_hatch", "CLIMB DOWN — AIRLOCK DECK", Vector3(0.0, DECK1_Y, 1.50), 2.6,
-		func() -> bool: return mode == Mode.WALKING and _on_airlock_deck and _player_deck == 1,
+		"deck1_hatch", "PASSAGE — AIRLOCK / CABIN DECK", Vector3(0.0, DECK1_Y - 1.5, 1.50), 2.8,
+		func() -> bool: return mode == Mode.WALKING and _on_airlock_deck and _floor_hatch_ctrl != null and bool(_floor_hatch_ctrl.call("can_activate")),
 		func() -> void:
-			player_pos = Vector3(0.0, DECK1_Y - 0.25, 1.50)
+			if _floor_hatch_ctrl:
+				_floor_hatch_ctrl.call("activate")
 	)
 	_interact.register_point(
-		"deck2_shaft", "CLIMB UP — CABIN DECK", Vector3(0.0, ELEVATOR_TOP_Y, 1.50), 2.6,
-		func() -> bool: return mode == Mode.WALKING and _on_airlock_deck and _player_deck == 2 and not _airlock_cycling and player_pos.z <= 2.35,
+		"airlock_inner_hatch", "INNER HATCH — AIRLOCK", Vector3(0.0, ELEVATOR_TOP_Y, AIRLOCK_INNER_Z), 2.6,
+		func() -> bool: return mode == Mode.WALKING and _on_airlock_deck and _player_deck == 2 and _inner_hatch_ctrl != null and bool(_inner_hatch_ctrl.call("can_activate")),
 		func() -> void:
-			player_pos = Vector3(0.0, ELEVATOR_TOP_Y + 0.25, 1.50)
+			if _inner_hatch_ctrl:
+				_inner_hatch_ctrl.call("activate")
 	)
 	_interact.register_point(
-		"airlock_cycle", "CYCLE AIRLOCK", Vector3(0.0, ELEVATOR_TOP_Y, 3.60), 2.6,
-		func() -> bool: return mode == Mode.WALKING and _on_airlock_deck and _player_deck == 2 and not _airlock_cycling and player_pos.z >= 2.20 and player_pos.z <= 4.75 and ((_inner_door_open and not _outer_door_open) or (_outer_door_open and not _inner_door_open)),
+		"airlock_outer_hatch", "OUTER HATCH — ELEVATOR DECK", Vector3(0.0, ELEVATOR_TOP_Y, AIRLOCK_OUTER_Z), 2.6,
+		func() -> bool: return mode == Mode.WALKING and _on_airlock_deck and _player_deck == 2 and _outer_hatch_ctrl != null and bool(_outer_hatch_ctrl.call("can_activate")),
 		func() -> void:
-			start_airlock_cycle()
+			if _outer_hatch_ctrl:
+				_outer_hatch_ctrl.call("activate")
 	)
 	_interact.register_point(
 		"elev_down", "RIDE DOWN — SURFACE", Vector3(0.0, ELEVATOR_TOP_Y, ELEVATOR_Z), 2.6,
-		func() -> bool: return mode == Mode.WALKING and _on_airlock_deck and _player_deck == 2 and _outer_door_open and elev_y >= ELEVATOR_TOP_Y - 0.8 and player_pos.z >= 4.40,
+		func() -> bool: return mode == Mode.WALKING and _on_airlock_deck and _player_deck == 2 and elev_y >= ELEVATOR_TOP_Y - 0.8 and (player_pos.z >= 4.65 or (_outer_door_open and player_pos.z >= 4.40)),
 		func() -> void:
 			start_elevator(-1)
 	)
@@ -1956,13 +2023,11 @@ func _tick_airlock(dt: float) -> void:
 				_update_guide_light()
 			_refresh_hud(true)
 
-	# Animate sliding doors smoothly
-	if _inner_door_node:
-		var itgt := 1.12 if _inner_door_open else 0.0
-		_inner_door_node.position.x = move_toward(_inner_door_node.position.x, itgt, dt * 1.8)
-	if _outer_door_node:
-		var otgt := 1.12 if _outer_door_open else 0.0
-		_outer_door_node.position.x = move_toward(_outer_door_node.position.x, otgt, dt * 1.8)
+	# Sync door open flags from HatchTransit assemblies
+	if _inner_hatch_asm and _inner_hatch_asm.has_method("get_open_amount"):
+		_inner_door_open = float(_inner_hatch_asm.call("get_open_amount")) >= 0.80
+	if _outer_hatch_asm and _outer_hatch_asm.has_method("get_open_amount"):
+		_outer_door_open = float(_outer_hatch_asm.call("get_open_amount")) >= 0.80
 
 	# Cycle beacon & call button glows
 	if _airlock_cycle_mat:
@@ -2046,6 +2111,9 @@ func _sync_player_on_elevator() -> void:
 
 
 func _tick_walking(dt: float) -> void:
+	if _hatch_carrying:
+		return
+
 	var move_in := _gather_move_input() + _script_walk
 	if move_in.length() > 1.0:
 		move_in = move_in.normalized()
@@ -2089,23 +2157,23 @@ func _tick_walking(dt: float) -> void:
 			return
 		var in_shaft := (absf(player_pos.x) <= SHAFT_X_HALF and player_pos.z >= SHAFT_Z_MIN and player_pos.z <= SHAFT_Z_MAX)
 
-		# Deck 1 <-> Shaft <-> Deck 2 physical traversal
+		# Deck 1 <-> Shaft <-> Deck 2 physical traversal (HatchTransit owns passage; open/cancelled shaft falls at 3.5 m/s^2 without firing objective)
+		var floor_open := _floor_hatch_asm != null and float(_floor_hatch_asm.call("get_open_amount")) > 0.50
 		if _player_deck == 1:
-			if in_shaft or player_pos.y < DECK1_Y - 0.12:
-				# Lock horizontal position inside shaft while descending rungs to Deck 2
+			if (in_shaft and floor_open) or player_pos.y < DECK1_Y - 0.12:
 				player_pos.x = clampf(player_pos.x, -SHAFT_X_HALF + 0.06, SHAFT_X_HALF - 0.06)
 				player_pos.z = clampf(player_pos.z, SHAFT_Z_MIN + 0.06, SHAFT_Z_MAX - 0.06)
-				player_pos.y = move_toward(player_pos.y, ELEVATOR_TOP_Y, dt * 3.2)
-				if player_pos.y <= ELEVATOR_TOP_Y + 0.05:
+				_player_vel_y += 3.5 * dt
+				player_pos.y -= _player_vel_y * dt
+				if player_pos.y <= ELEVATOR_TOP_Y:
 					player_pos.y = ELEVATOR_TOP_Y
 					_player_deck = 2
+					_player_vel_y = 0.0
 					_shaft_cooldown = 0.85
-					print("[DECK] TRANSIT from=cabin to=airlock pos=(%.2f,%.2f,%.2f)" % [player_pos.x, player_pos.y, player_pos.z])
-					if _objectives and _objectives.notify_event("deck_transit_airlock"):
-						_update_guide_light()
-					_say("deck2_arrive", "Deck 2 — Airlock Deck. Follow the lit frame forward to the airlock.")
+					print("[DECK] FALL_LANDED to=airlock pos=(%.2f,%.2f,%.2f)" % [player_pos.x, player_pos.y, player_pos.z])
 					_refresh_hud(true)
 			else:
+				_player_vel_y = 0.0
 				player_pos.x = clampf(player_pos.x, -1.42, 1.42)
 				player_pos.z = clampf(player_pos.z, -1.02, 2.42)
 				player_pos.y = DECK1_Y
@@ -2115,23 +2183,9 @@ func _tick_walking(dt: float) -> void:
 				_companion.call("set_look_target", player_pos + Vector3(0.0, 1.65, 0.0))
 			return
 
-		# Deck 2 (Airlock Deck, y = 35.0 m): climb back up shaft if entering shaft + moving
-		if (in_shaft and _shaft_cooldown <= 0.0 and wish.length() > 0.05 and (wish.z < -0.15 or player_pos.z <= 1.55)) or player_pos.y > ELEVATOR_TOP_Y + 0.12:
-			player_pos.x = clampf(player_pos.x, -SHAFT_X_HALF + 0.06, SHAFT_X_HALF - 0.06)
-			player_pos.z = clampf(player_pos.z, SHAFT_Z_MIN + 0.06, SHAFT_Z_MAX - 0.06)
-			player_pos.y = move_toward(player_pos.y, DECK1_Y, dt * 3.2)
-			if player_pos.y >= DECK1_Y - 0.05:
-				player_pos.y = DECK1_Y
-				_player_deck = 1
-				_shaft_cooldown = 0.85
-				print("[DECK] TRANSIT from=airlock to=cabin pos=(%.2f,%.2f,%.2f)" % [player_pos.x, player_pos.y, player_pos.z])
-				_say("deck1_arrive", "Returned to Deck 1 — Cabin Deck.")
-				_refresh_hud(true)
-			return
-
 		# Keep player safely inside Deck 2 Staging -> Airlock Room -> Outer Apron -> Top Elevator
 		var min_z := 1.05
-		var max_z := ELEVATOR_Z + 0.78 if (_outer_door_open and elev_y >= ELEVATOR_TOP_Y - 0.8) else 4.78
+		var max_z := ELEVATOR_Z + 0.78 if (elev_y >= ELEVATOR_TOP_Y - 0.8 and (_outer_door_open or player_pos.z > AIRLOCK_OUTER_Z + 0.15)) else 4.78
 		if player_pos.z >= AIRLOCK_INNER_Z and not _inner_door_open:
 			min_z = AIRLOCK_INNER_Z + 0.14
 		if player_pos.z <= AIRLOCK_OUTER_Z and not _outer_door_open:
@@ -2381,6 +2435,81 @@ func _update_guide_light() -> void:
 		_guide_light.position = Vector3(SHADOW_ENTER_X, sample_terrain_y(SHADOW_ENTER_X, 14.0) + 0.05, 14.0)
 	else:
 		_guide_light.visible = false
+
+
+func _physics_process(_delta: float) -> void:
+	if _player_proxy and not _hatch_carrying:
+		_player_proxy.global_position = player_pos
+
+
+func _connect_hatch_signals(hatch_name: String, ctrl: Node3D) -> void:
+	if not ctrl:
+		return
+	ctrl.connect("transit_started", func(from_id: String, to_id: String) -> void:
+		print("[HATCH] STARTED hatch=%s from=%s to=%s" % [hatch_name, from_id, to_id])
+		_refresh_hud(true)
+	)
+	ctrl.connect("cue", func(cue_name: String) -> void:
+		print("[HATCH] CUE hatch=%s cue=%s" % [hatch_name, cue_name])
+		if _audio:
+			if cue_name == "arrive":
+				_audio.play_chime()
+			else:
+				_audio.play_action()
+	)
+	ctrl.connect("transit_completed", func(to_id: String) -> void:
+		print("[HATCH] COMPLETED hatch=%s to=%s" % [hatch_name, to_id])
+		if hatch_name == "deck1_floor":
+			if to_id == "airlock_deck":
+				_player_deck = 2
+				print("[DECK] TRANSIT from=cabin to=airlock pos=(%.2f,%.2f,%.2f)" % [player_pos.x, player_pos.y, player_pos.z])
+				if _objectives and _objectives.notify_event("deck_transit_airlock"):
+					_update_guide_light()
+				_say("deck2_arrive", "Deck 2 — Airlock Deck. Follow the lit frame forward to the airlock.")
+			elif to_id == "cabin_deck":
+				_player_deck = 1
+				print("[DECK] TRANSIT from=airlock to=cabin pos=(%.2f,%.2f,%.2f)" % [player_pos.x, player_pos.y, player_pos.z])
+				_say("deck1_arrive", "Returned to Deck 1 — Cabin Deck.")
+		elif hatch_name == "airlock_inner":
+			if to_id == "airlock":
+				_say("airlock_entered", "Airlock inner hatch sealed. Proceed to outer hatch.")
+			else:
+				_say("airlock_in_open", "Cabin bay entered. Inner hatch sealed.")
+		elif hatch_name == "airlock_outer":
+			if to_id == "elevator_deck":
+				if _objectives and _objectives.notify_event("airlock_cycle_out_done"):
+					_update_guide_light()
+				_say("airlock_out_open", "Equalized to lunar vacuum. Outer hatch sealed. Proceed to elevator.")
+			else:
+				_say("airlock_reenter", "Returned to airlock. Outer hatch sealed.")
+		_refresh_hud(true)
+	)
+
+
+func hatch_begin_carry() -> void:
+	_hatch_carrying = true
+	_player_vel_y = 0.0
+	_carry.cancel()
+	_glide_monitor = null
+	_refresh_hud(true)
+
+
+func hatch_carry_to(pos: Vector3) -> void:
+	player_pos = pos
+	_on_airlock_deck = true
+	_player_deck = 1 if pos.y >= DECK1_Y - 1.5 else 2
+	_update_head_rig()
+
+
+func hatch_end_carry() -> void:
+	_hatch_carrying = false
+	_player_vel_y = 0.0
+	player_vel = Vector3.ZERO
+	_refresh_hud(true)
+
+
+func hatch_get_move_input() -> Vector2:
+	return _gather_move_input() + _script_walk
 
 
 func sync_camera_origin(menu_origin: XROrigin3D, menu_cam: XRCamera3D) -> void:
