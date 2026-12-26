@@ -128,6 +128,7 @@ var _outer_hatch_ctrl: Node3D = null
 var _locked_panel: BeatPanel = null
 var _locked_hatch_id := ""
 var _unlocked_hatches: Dictionary = {}
+var _hatch_needs_exit: Dictionary = {}
 var _airlock_inner_entered := false
 var _world_tap_frame := -1
 var _airlock_cycle_mat: StandardMaterial3D
@@ -1540,6 +1541,7 @@ func respawn_at_airlock(reason: String = "manual", announce: bool = true) -> voi
 	_hatch_carrying = false
 	_player_vel_y = 0.0
 	_unlocked_hatches.clear()
+	_hatch_needs_exit.clear()
 	_airlock_inner_entered = false
 	_close_locked_panel()
 	for hctrl in [_floor_hatch_ctrl, _inner_hatch_ctrl, _outer_hatch_ctrl]:
@@ -1717,37 +1719,37 @@ func _register_interact_points() -> void:
 	_interact.clear_points()
 	_interact.register_point(
 		"deck1_hatch_down", "CLIMB DOWN — AIRLOCK DECK", Vector3(0.0, DECK1_Y, 0.85), 2.2,
-		func() -> bool: return mode == Mode.WALKING and _on_airlock_deck and _player_deck == 1 and _floor_hatch_ctrl != null and bool(_floor_hatch_ctrl.call("can_activate")),
+		func() -> bool: return mode == Mode.WALKING and _on_airlock_deck and _player_deck == 1 and _can_activate_hatch("deck1_floor"),
 		func() -> void:
 			_try_activate_hatch("deck1_floor")
 	)
 	_interact.register_point(
 		"deck2_hatch_up", "CLIMB UP — CABIN DECK", Vector3(0.0, ELEVATOR_TOP_Y, 1.50), 2.2,
-		func() -> bool: return mode == Mode.WALKING and _on_airlock_deck and _player_deck == 2 and player_pos.z <= 2.35 and _floor_hatch_ctrl != null and bool(_floor_hatch_ctrl.call("can_activate")),
+		func() -> bool: return mode == Mode.WALKING and _on_airlock_deck and _player_deck == 2 and player_pos.z <= 2.35 and _can_activate_hatch("deck1_floor"),
 		func() -> void:
 			_try_activate_hatch("deck1_floor")
 	)
 	_interact.register_point(
 		"airlock_inner_in", "ENTER AIRLOCK", Vector3(0.0, ELEVATOR_TOP_Y, 2.20), 2.0,
-		func() -> bool: return mode == Mode.WALKING and _on_airlock_deck and _player_deck == 2 and player_pos.z < AIRLOCK_INNER_Z and _inner_hatch_ctrl != null and bool(_inner_hatch_ctrl.call("can_activate")),
+		func() -> bool: return mode == Mode.WALKING and _on_airlock_deck and _player_deck == 2 and player_pos.z < AIRLOCK_INNER_Z and _can_activate_hatch("airlock_inner"),
 		func() -> void:
 			_try_activate_hatch("airlock_inner")
 	)
 	_interact.register_point(
 		"airlock_inner_out", "EXIT TO AIRLOCK DECK", Vector3(0.0, ELEVATOR_TOP_Y, 3.10), 2.0,
-		func() -> bool: return mode == Mode.WALKING and _on_airlock_deck and _player_deck == 2 and player_pos.z >= AIRLOCK_INNER_Z and _inner_hatch_ctrl != null and bool(_inner_hatch_ctrl.call("can_activate")),
+		func() -> bool: return mode == Mode.WALKING and _on_airlock_deck and _player_deck == 2 and player_pos.z >= AIRLOCK_INNER_Z and _can_activate_hatch("airlock_inner"),
 		func() -> void:
 			_try_activate_hatch("airlock_inner")
 	)
 	_interact.register_point(
 		"airlock_outer_out", "EXIT TO ELEVATOR DECK", Vector3(0.0, ELEVATOR_TOP_Y, 4.05), 2.0,
-		func() -> bool: return mode == Mode.WALKING and _on_airlock_deck and _player_deck == 2 and player_pos.z <= AIRLOCK_OUTER_Z and _outer_hatch_ctrl != null and bool(_outer_hatch_ctrl.call("can_activate")),
+		func() -> bool: return mode == Mode.WALKING and _on_airlock_deck and _player_deck == 2 and player_pos.z <= AIRLOCK_OUTER_Z and _can_activate_hatch("airlock_outer"),
 		func() -> void:
 			_try_activate_hatch("airlock_outer")
 	)
 	_interact.register_point(
 		"airlock_outer_in", "ENTER AIRLOCK", Vector3(0.0, ELEVATOR_TOP_Y, 4.95), 2.0,
-		func() -> bool: return mode == Mode.WALKING and _on_airlock_deck and _player_deck == 2 and player_pos.z > AIRLOCK_OUTER_Z and _outer_hatch_ctrl != null and bool(_outer_hatch_ctrl.call("can_activate")),
+		func() -> bool: return mode == Mode.WALKING and _on_airlock_deck and _player_deck == 2 and player_pos.z > AIRLOCK_OUTER_Z and _can_activate_hatch("airlock_outer"),
 		func() -> void:
 			_try_activate_hatch("airlock_outer")
 	)
@@ -2491,6 +2493,7 @@ func _connect_hatch_signals(hatch_name: String, ctrl: Node3D) -> void:
 	)
 	ctrl.connect("transit_completed", func(to_id: String) -> void:
 		print("[HATCH] COMPLETED hatch=%s to=%s" % [hatch_name, to_id])
+		_hatch_needs_exit[hatch_name] = true
 		if hatch_name == "deck1_floor":
 			if to_id == "airlock_deck":
 				_player_deck = 2
@@ -2567,10 +2570,24 @@ func _hatch_ctrl_for(hatch_id: String) -> Node3D:
 	return null
 
 
-func _try_activate_hatch(hatch_id: String) -> void:
+func _can_activate_hatch(hatch_id: String) -> bool:
 	var ctrl := _hatch_ctrl_for(hatch_id)
 	if not ctrl:
+		return false
+	var st := int(ctrl.get("state"))
+	if _hatch_needs_exit.get(hatch_id, false):
+		# Edge-triggered re-arm: must leave destination zone (ARRIVED -> IDLE) before re-arming.
+		if st == 6:
+			return false
+		_hatch_needs_exit.erase(hatch_id)
+		print("[HATCH] REARMED hatch=%s" % hatch_id)
+	return bool(ctrl.call("can_activate"))
+
+
+func _try_activate_hatch(hatch_id: String) -> void:
+	if not _can_activate_hatch(hatch_id):
 		return
+	var ctrl := _hatch_ctrl_for(hatch_id)
 	for other in [_floor_hatch_ctrl, _inner_hatch_ctrl, _outer_hatch_ctrl]:
 		if other and other != ctrl and int(other.get("state")) in [2, 3, 4, 5]:
 			return
@@ -2667,15 +2684,15 @@ func handle_world_tap(ray_orig: Vector3, ray_dir: Vector3) -> bool:
 	var best_kind := ""
 
 	if _on_airlock_deck:
-		if _floor_hatch_asm and _floor_hatch_ctrl and bool(_floor_hatch_ctrl.call("can_activate")):
+		if _floor_hatch_asm and _can_activate_hatch("deck1_floor"):
 			var df := _ray_aabb_dist(ray_orig, ray_dir, _floor_hatch_asm.global_transform, AABB(Vector3(-0.75, -0.25, -0.75), Vector3(2.30, 0.65, 1.50)), max_dist)
 			if df < best_d:
 				best_d = df; best_kind = "deck1_floor"
-		if _inner_hatch_asm and _inner_hatch_ctrl and bool(_inner_hatch_ctrl.call("can_activate")):
+		if _inner_hatch_asm and _can_activate_hatch("airlock_inner"):
 			var di := _ray_aabb_dist(ray_orig, ray_dir, _inner_hatch_asm.global_transform, AABB(Vector3(-0.80, 0.0, -0.25), Vector3(2.40, 1.90, 0.50)), max_dist)
 			if di < best_d:
 				best_d = di; best_kind = "airlock_inner"
-		if _outer_hatch_asm and _outer_hatch_ctrl and bool(_outer_hatch_ctrl.call("can_activate")):
+		if _outer_hatch_asm and _can_activate_hatch("airlock_outer"):
 			var do_ := _ray_aabb_dist(ray_orig, ray_dir, _outer_hatch_asm.global_transform, AABB(Vector3(-0.80, 0.0, -0.25), Vector3(2.40, 1.90, 0.50)), max_dist)
 			if do_ < best_d:
 				best_d = do_; best_kind = "airlock_outer"

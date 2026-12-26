@@ -3,7 +3,8 @@
 class_name SharedLook
 extends RefCounted
 
-const LOOK_SENS := 0.0028
+const LOOK_SENS := 0.0032
+const DRAG_THRESHOLD_PX := 8.0
 const XR_STICK_DEADZONE := 0.15
 const XR_TURN_RATE := 1.5707963
 const XR_PITCH_RATE := 1.1344640
@@ -13,12 +14,19 @@ const PITCH_MAX := 1.25
 var yaw: float = 0.0
 var pitch: float = 0.0
 var _mouse_dragging := false
+var _lmb_down := false
+var _lmb_dragged := false
+var _lmb_press_pos := Vector2.ZERO
 var _last_mouse_pos := Vector2.ZERO
 
 
 func set_angles(new_yaw: float, new_pitch: float) -> void:
 	yaw = wrapf(new_yaw, -PI, PI)
 	pitch = clampf(new_pitch, PITCH_MIN, PITCH_MAX)
+
+
+func is_lmb_drag() -> bool:
+	return _lmb_dragged
 
 
 func handle_mouse_event(event: InputEvent, pointer_locked: bool = false) -> bool:
@@ -28,6 +36,27 @@ func handle_mouse_event(event: InputEvent, pointer_locked: bool = false) -> bool
 			_mouse_dragging = mb.pressed
 			_last_mouse_pos = mb.position
 			return true
+		elif mb.button_index == MOUSE_BUTTON_LEFT:
+			if mb.pressed:
+				_lmb_down = true
+				_lmb_dragged = false
+				_lmb_press_pos = mb.position
+				_last_mouse_pos = mb.position
+			else:
+				_lmb_down = false
+				_last_mouse_pos = mb.position
+			return false
+	elif event is InputEventScreenTouch:
+		var st := event as InputEventScreenTouch
+		if st.pressed:
+			_lmb_down = true
+			_lmb_dragged = false
+			_lmb_press_pos = st.position
+			_last_mouse_pos = st.position
+		else:
+			_lmb_down = false
+			_last_mouse_pos = st.position
+		return false
 	elif event is InputEventMouseMotion:
 		var mm := event as InputEventMouseMotion
 		if pointer_locked:
@@ -39,6 +68,32 @@ func handle_mouse_event(event: InputEvent, pointer_locked: bool = false) -> bool
 			_last_mouse_pos = mm.position
 			yaw = wrapf(yaw - d.x * LOOK_SENS, -PI, PI)
 			pitch = clampf(pitch - d.y * LOOK_SENS, PITCH_MIN, PITCH_MAX)
+			return true
+		elif _lmb_down:
+			if not _lmb_dragged:
+				if mm.position.distance_to(_lmb_press_pos) <= DRAG_THRESHOLD_PX:
+					return false
+				_lmb_dragged = true
+				_last_mouse_pos = mm.position
+				return true
+			var dl := mm.position - _last_mouse_pos
+			_last_mouse_pos = mm.position
+			yaw = wrapf(yaw - dl.x * LOOK_SENS, -PI, PI)
+			pitch = clampf(pitch - dl.y * LOOK_SENS, PITCH_MIN, PITCH_MAX)
+			return true
+	elif event is InputEventScreenDrag:
+		var sd := event as InputEventScreenDrag
+		if _lmb_down:
+			if not _lmb_dragged:
+				if sd.position.distance_to(_lmb_press_pos) <= DRAG_THRESHOLD_PX:
+					return false
+				_lmb_dragged = true
+				_last_mouse_pos = sd.position
+				return true
+			var ds := sd.position - _last_mouse_pos
+			_last_mouse_pos = sd.position
+			yaw = wrapf(yaw - ds.x * LOOK_SENS, -PI, PI)
+			pitch = clampf(pitch - ds.y * LOOK_SENS, PITCH_MIN, PITCH_MAX)
 			return true
 	return false
 

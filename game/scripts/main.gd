@@ -56,6 +56,9 @@ var _unit_boot_elapsed := 0.0
 var _unit_boot_stage := 0
 var _unit_boot_done := false
 var _lmb_down := false
+var _lmb_dragged := false
+var _lmb_press_pos := Vector2.ZERO
+var _prev_lmb_down := false
 var _ptr_pos := Vector2.ZERO
 var _has_ptr := false
 var _menu_yaw_override: float = 0.0
@@ -565,17 +568,35 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
 		if mb.button_index == MOUSE_BUTTON_LEFT:
-			_lmb_down = mb.pressed
+			if mb.pressed:
+				_lmb_down = true
+				_lmb_dragged = false
+				_lmb_press_pos = mb.position
+			else:
+				_lmb_down = false
 			_ptr_pos = mb.position
 			_has_ptr = true
 	elif event is InputEventMouseMotion:
 		_ptr_pos = (event as InputEventMouseMotion).position
 		_has_ptr = true
+		if _lmb_down and not _lmb_dragged and _ptr_pos.distance_to(_lmb_press_pos) > SharedLook.DRAG_THRESHOLD_PX:
+			_lmb_dragged = true
 	elif event is InputEventScreenTouch:
 		var st := event as InputEventScreenTouch
-		_lmb_down = st.pressed
+		if st.pressed:
+			_lmb_down = true
+			_lmb_dragged = false
+			_lmb_press_pos = st.position
+		else:
+			_lmb_down = false
 		_ptr_pos = st.position
 		_has_ptr = true
+	elif event is InputEventScreenDrag:
+		var sd := event as InputEventScreenDrag
+		_ptr_pos = sd.position
+		_has_ptr = true
+		if _lmb_down and not _lmb_dragged and _ptr_pos.distance_to(_lmb_press_pos) > SharedLook.DRAG_THRESHOLD_PX:
+			_lmb_dragged = true
 	elif event is InputEventKey and (event as InputEventKey).pressed and not (event as InputEventKey).echo:
 		var kc := (event as InputEventKey).keycode
 		if kc == KEY_ESCAPE and active_mode != "cabin" and menu_overlay and menu_overlay.is_open():
@@ -603,7 +624,7 @@ func _process_menu_interaction() -> void:
 	var ray_orig := menu_cam.global_position
 	var ray_dir := -menu_cam.global_basis.z
 	var xr_trig := r_active and (menu_right.is_button_pressed(&"trigger_click") or menu_right.get_float(&"trigger") > 0.45)
-	if r_active and (xr_trig or not (_lmb_down and _has_ptr)):
+	if r_active and (xr_trig or not _has_ptr):
 		ray_orig = menu_right.global_position
 		ray_dir = -menu_right.global_basis.z
 	elif _has_ptr:
@@ -618,10 +639,12 @@ func _process_menu_interaction() -> void:
 		var local_d := Vector3(nx * half_h * (vp_sz.x / maxf(vp_sz.y, 1.0)), ny * half_h, -1.0).normalized()
 		ray_dir = (menu_cam.global_basis * local_d).normalized()
 
-	var pressed := _lmb_down or (r_active and (menu_right.is_button_pressed(&"trigger_click") or menu_right.get_float(&"trigger") > 0.45))
+	var non_mouse_pressed := xr_trig
 	for joy in Input.get_connected_joypads():
 		if Input.is_joy_button_pressed(joy, JOY_BUTTON_A):
-			pressed = true
+			non_mouse_pressed = true
+	var mouse_click_released := (not _lmb_down and _prev_lmb_down and not _lmb_dragged)
+	var click_just_fired := (non_mouse_pressed and not _prev_menu_click) or mouse_click_released
 
 	if menu_overlay and menu_overlay.is_open():
 		menu_overlay.update_transform()
@@ -635,13 +658,13 @@ func _process_menu_interaction() -> void:
 		var fs_hit: Dictionary = menu_overlay.raycast_uv(ray_orig, ray_dir, 14.0)
 		if bool(fs_hit.get("hit", false)):
 			act_mon.set_hover_uv(fs_hit["uv"])
-			if pressed and not _prev_menu_click:
+			if click_just_fired:
 				var res: Dictionary = act_mon.handle_tap(fs_hit["uv"], true)
 				if str(res.get("action", "")) == "close":
 					menu_overlay.close(str(res.get("ctrl", "close_btn")))
 		else:
 			act_mon.clear_hover()
-			if pressed and not _prev_menu_click:
+			if click_just_fired:
 				menu_overlay.close("tap_outside")
 	else:
 		var best_hit := {"hit": false}
@@ -659,32 +682,35 @@ func _process_menu_interaction() -> void:
 			else:
 				m.clear_hover()
 		if best_mon != null:
-			if pressed and not _prev_menu_click and menu_overlay:
+			if click_just_fired and menu_overlay:
 				var hud_panel: BeatPanel = active_scene.get("panel") if active_scene else null
 				if best_mon == hud_panel or str(best_mon.get("display_id")) == "hatch_locked_panel":
 					var hud_res: Dictionary = best_mon.handle_tap(best_hit["uv"], true)
 					if not str(hud_res.get("ctrl", "")).is_empty() or str(best_mon.get("display_id")) == "hatch_locked_panel":
-						_prev_menu_click = pressed
+						_prev_menu_click = non_mouse_pressed
+						_prev_lmb_down = _lmb_down
 						return
 				if active_scene and active_scene.has_method("handle_monitor_tap") and bool(active_scene.call("handle_monitor_tap", best_mon)):
-					_prev_menu_click = pressed
+					_prev_menu_click = non_mouse_pressed
+					_prev_lmb_down = _lmb_down
 					return
 				best_mon.handle_tap(best_hit["uv"], false)
 				print("[DISPLAY] GRAB_STOP display=%s vel_before=0.00" % str(best_mon.get("display_id")))
 				menu_overlay.open(best_mon, "xr_ray" if r_active else "mouse")
 		elif active_scene and active_scene.get("capsule") != null:
 			var cap: Node3D = active_scene.get("capsule")
-			if pressed and not _prev_menu_click and cap.has_method("raycast_control"):
+			if click_just_fired and cap.has_method("raycast_control"):
 				var cid := str(cap.call("raycast_control", ray_orig, ray_dir, 4.0))
 				if not cid.is_empty():
 					cap.call("press_control", cid)
 					_held_beat4_ctrl = cid
-			elif not pressed and not _held_beat4_ctrl.is_empty():
+			elif not (non_mouse_pressed or _lmb_down) and not _held_beat4_ctrl.is_empty():
 				cap.call("release_control", _held_beat4_ctrl)
 				_held_beat4_ctrl = ""
-		elif active_scene and active_scene.has_method("handle_world_tap") and pressed and not _prev_menu_click:
+		elif active_scene and active_scene.has_method("handle_world_tap") and click_just_fired:
 			active_scene.call("handle_world_tap", ray_orig, ray_dir)
-	_prev_menu_click = pressed
+	_prev_menu_click = non_mouse_pressed
+	_prev_lmb_down = _lmb_down
 
 	# Opt-in automated capsule control probes via rig raycast_control -> press_control
 	var cp: Variant = _verify_cfg.get("capsule_probes", null)
