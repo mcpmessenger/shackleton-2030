@@ -143,6 +143,29 @@ var _extracting := false
 var _extract_timer := 0.0
 var _extract_marker_idx := -1
 var _carry_canister: Node3D = null
+var _carry_band_mat: StandardMaterial3D = null
+var _carry_kind := "regolith"
+var _carry_ice_kg := 0.0
+var _loop := LoopState.new()
+var _rover_deck_canisters: Array[Node3D] = []
+var _freight_stack_node: Node3D = null
+var _freight_canisters: Array[Node3D] = []
+var _hopper_node: Node3D = null
+var _hopper_fill_mesh: MeshInstance3D = null
+var _processor_node: Node3D = null
+var _proc_run_light_mat: StandardMaterial3D = null
+var _proc_gauge_water: MeshInstance3D = null
+var _proc_gauge_o2: MeshInstance3D = null
+var _proc_gauge_h2: MeshInstance3D = null
+var _depot_bay: Node3D = null
+var _depot_hatch_door: MeshInstance3D = null
+var _depot_hatch_open := false
+var _depot_water_gauge: MeshInstance3D = null
+var _depot_h2_gauge: MeshInstance3D = null
+var _depot_board_panel: BeatPanel = null
+var _depot_cradle_pos := Vector3.ZERO
+var _depot_hatch_pos := Vector3.ZERO
+var _circuit_closed_once := false
 var _scoop_rig: Node3D = null
 var _airlock_cycle_mat: StandardMaterial3D
 var _top_call_btn_mat: StandardMaterial3D
@@ -214,6 +237,10 @@ var _total_t := 0.0
 var _input_log_timer := 0.0
 var _xr_left: XRController3D = null
 var _xr_right: XRController3D = null
+const ROBOT_UNIT_SCRIPT = preload("res://scripts/robot_unit.gd")
+const MIRROR_PANEL_SCRIPT = preload("res://scripts/mirror_panel.gd")
+var _robot: Node3D = null
+var _mirror_panels: Array = []
 var _prev_xr_interact := false
 var _prev_xr_menu := false
 var _prev_xr_scan := false
@@ -277,9 +304,11 @@ func build(verify_cfg: Dictionary = {}) -> void:
 	_build_elevator()
 	_build_rover_and_crew()
 	_build_player_rig()
+	_build_mirror_panels()
 	_build_eva_stops_and_routes()
 	_build_orion_pass()
 	_build_rover_console()
+	_loop.init_reserves(PROSPECT_FIELD_SEED, PROSPECT_HOTSPOTS.size())
 	print("[PROSPECT] FIELD seed=%d hotspots=%d" % [PROSPECT_FIELD_SEED, PROSPECT_HOTSPOTS.size()])
 
 	var ss: Variant = _verify_cfg.get("surface_script", null)
@@ -297,12 +326,22 @@ func build(verify_cfg: Dictionary = {}) -> void:
 	if _companion:
 		_companion.position = Vector3(0.68, DECK1_Y, 0.45)
 	_update_head_rig()
+	_update_robot_unit(0.0)
 	_voice.probe_recognizer()
 	_register_actions()
 	_register_interact_points()
 	if _objectives == null:
 		_objectives = ObjectiveSystem.new()
+		_objectives.register_step("load_rover", "Load the rover at a dig site", "rover_load", "haul_loaded_rover")
+		_objectives.register_step("freight_deposit", "Freight a load up and deposit it in the hopper", "hopper_bin", "haul_deposited")
+		_objectives.register_step("process_load", "Process a load at the HLS processor", "deck2_processor", "process_done")
+		_objectives.register_step("depot_shipment", "Bank your first shipment at the depot", "depot_target", "depot_shipment")
 		_objectives.start_thread(1)
+	else:
+		_objectives.register_step("load_rover", "Load the rover at a dig site", "rover_load", "haul_loaded_rover")
+		_objectives.register_step("freight_deposit", "Freight a load up and deposit it in the hopper", "hopper_bin", "haul_deposited")
+		_objectives.register_step("process_load", "Process a load at the HLS processor", "deck2_processor", "process_done")
+		_objectives.register_step("depot_shipment", "Bank your first shipment at the depot", "depot_target", "depot_shipment")
 	_guide_light = ObjectiveSystem.build_guide_light()
 	add_child(_guide_light)
 	_update_guide_light()
@@ -368,6 +407,7 @@ func _build_starfield() -> void:
 	mmi.name = "Starfield"
 	mmi.multimesh = mm
 	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mmi.layers = 4
 	add_child(mmi)
 
 
@@ -529,6 +569,7 @@ void fragment() {
 	tm.mesh = arr_mesh
 	tm.material_override = _terrain_mat
 	tm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	tm.layers = 4
 	tm.rotation = Vector3(0.0, _terrain_yaw_rad, 0.0)
 	add_child(tm)
 
@@ -561,6 +602,7 @@ void fragment() {
 	sk.mesh = sm
 	sk.material_override = _skirt_mat
 	sk.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	sk.layers = 4
 	add_child(sk)
 
 
@@ -664,9 +706,31 @@ func drop_survey_marker() -> void:
 	flag.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mg.add_child(flag)
 
-	_survey_markers.append({"pos": marker_pos, "conc": conc, "hotspot": _nearest_hotspot_idx(marker_pos), "extracted": false, "node": mg})
+	var hs_id := _nearest_hotspot_idx(marker_pos)
+	_loop.ensure_reserve_logged(hs_id)
+	var is_dep := _loop.is_site_depleted(hs_id)
+	if is_dep:
+		m_flag.albedo_color = Color(0.45, 0.35, 0.35)
+		m_flag.emission = Color(0.35, 0.16, 0.16)
+		m_flag.emission_energy_multiplier = 0.5
+
+	var pit := MeshInstance3D.new()
+	var pit_m := CylinderMesh.new()
+	pit_m.top_radius = 0.45; pit_m.bottom_radius = 0.30; pit_m.height = 0.08
+	pit_m.radial_segments = 8; pit_m.rings = 1
+	pit.mesh = pit_m
+	var m_pit := StandardMaterial3D.new()
+	m_pit.albedo_color = Color(0.06, 0.07, 0.09)
+	m_pit.roughness = 0.95
+	pit.material_override = m_pit
+	pit.position = Vector3(0.0, -0.02, 0.0)
+	pit.visible = false
+	pit.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mg.add_child(pit)
+
+	_survey_markers.append({"pos": marker_pos, "conc": conc, "hotspot": hs_id, "extracted": false, "node": mg, "flag_mat": m_flag, "pit_mesh": pit})
 	print("[PROSPECT] MARKER conc=%.1f pos=(%.1f,%.1f) count=%d" % [conc, marker_pos.x, marker_pos.z, _survey_markers.size()])
-	if conc >= 60.0 and _objectives and _objectives.notify_event("prospect_marker_rich"):
+	if conc >= 60.0 and not is_dep and _objectives and _objectives.notify_event("prospect_marker_rich"):
 		_update_guide_light()
 	_voice.probe_recognizer()
 	_register_actions()
@@ -704,10 +768,14 @@ func _tick_prospecting(dt: float) -> void:
 			_scan_log_timer = 0.0
 			_last_scan_pos = cur_p
 			print("[PROSPECT] SCAN conc=%.1f trend=%s pos=(%.1f,%.1f)" % [_scan_conc, _scan_trend, cur_p.x, cur_p.z])
+			var hs_near := _nearest_hotspot_idx(cur_p)
+			if cur_p.distance_to(Vector3(PROSPECT_HOTSPOTS[hs_near - 1]["pos"].x, cur_p.y, PROSPECT_HOTSPOTS[hs_near - 1]["pos"].y)) <= 35.0:
+				_loop.ensure_reserve_logged(hs_near)
 			if in_shadow and _objectives and _objectives.notify_event("prospect_scan_shadow"):
 				_update_guide_light()
 				_refresh_hud(true)
-		if in_shadow and _scan_conc >= 60.0 and not _tutorial_rich_found:
+		var hs_scan := _nearest_hotspot_idx(cur_p)
+		if in_shadow and _scan_conc >= 60.0 and not _loop.is_site_depleted(hs_scan) and not _tutorial_rich_found:
 			_tutorial_rich_found = true
 			_say("prospect_rich", "Rich concentration detected. Drop a survey marker and seal the ice sample.")
 
@@ -756,10 +824,13 @@ void fragment() {
 	_earth_mesh.mesh = sphere
 	_earth_mesh.material_override = mat
 	_earth_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_earth_mesh.layers = 4
 	_earth_mesh.position = Vector3(-40.0, sin(el_rad) * dist + 15.0, -cos(el_rad) * dist)
 	_earth_mesh.rotation_degrees = Vector3(0.0, 198.0, 180.0)
 	add_child(_earth_mesh)
-	_earth_mesh.add_child(VisualGrade.make_atmosphere_shell(sphere.radius * 1.035, e_sun, 1.25))
+	var atmo_shell := VisualGrade.make_atmosphere_shell(sphere.radius * 1.035, e_sun, 1.25)
+	atmo_shell.layers = 4
+	_earth_mesh.add_child(atmo_shell)
 
 
 func _build_landed_ships() -> void:
@@ -789,6 +860,7 @@ func _build_landed_ships() -> void:
 	_hls_cargo.position = Vector3(-35.0, sample_terrain_y(-35.0, -195.0) + 1.8, -195.0)
 	_hls_cargo.rotation_degrees = Vector3(0.0, 32.0, 0.0)
 	add_child(_hls_cargo)
+	_build_depot_bay()
 
 
 func _build_elevator() -> void:
@@ -961,6 +1033,8 @@ func _build_elevator() -> void:
 	_airlock_console_panel.position = Vector3(-1.12, 1.35, 4.15)
 	_airlock_console_panel.rotation_degrees = Vector3(0.0, 125.0, 0.0)
 	_airlock_console_panel.action_requested.connect(_on_console_action)
+
+	_build_deck2_hopper_and_processor(airlock_deck)
 
 	# --- Deck 1 (Cabin Deck, y = 38.0 m) + Transfer Shaft (y = 35.0..38.0 m) ---
 	var cabin_deck := Node3D.new()
@@ -1151,6 +1225,7 @@ func _build_elevator() -> void:
 	floor_m.position = Vector3(0.0, -0.06, 0.0)
 	floor_m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_elevator_group.add_child(floor_m)
+	_build_freight_stack()
 
 	# Freight Path Structure Only: Regolith Load Slot frame on starboard side of elevator platform
 	var load_slot := Node3D.new()
@@ -1240,12 +1315,292 @@ func _build_rover_and_crew() -> void:
 	print("[ROVER] INTEGRATED tris=%d fit_offset=(%.2f,%.2f,%.2f)" % [
 		ROVER_TRIS, ROVER_CREW_FIT_OFFSET.x, ROVER_CREW_FIT_OFFSET.y, ROVER_CREW_FIT_OFFSET.z
 	])
+	_build_rover_deck_canisters()
+
+
+func _make_canister_mesh(can_name: String, band_color: Color) -> Node3D:
+	var root := Node3D.new()
+	root.name = can_name
+	var m_can := StandardMaterial3D.new()
+	m_can.albedo_color = Color(0.28, 0.34, 0.42); m_can.metallic = 0.7; m_can.roughness = 0.32
+	var m_band := StandardMaterial3D.new()
+	m_band.albedo_color = band_color; m_band.emission_enabled = true; m_band.emission = band_color; m_band.emission_energy_multiplier = 1.4
+	var body := MeshInstance3D.new()
+	var cm := CylinderMesh.new(); cm.top_radius = 0.085; cm.bottom_radius = 0.085; cm.height = 0.28; cm.radial_segments = 12; cm.rings = 1
+	body.mesh = cm; body.material_override = m_can; body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(body)
+	var band := MeshInstance3D.new()
+	var cbm := CylinderMesh.new(); cbm.top_radius = 0.088; cbm.bottom_radius = 0.088; cbm.height = 0.05; cbm.radial_segments = 12; cbm.rings = 1
+	band.mesh = cbm; band.material_override = m_band; band.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	band.set_meta("band_mat", m_band)
+	root.set_meta("band_mat", m_band)
+	root.add_child(band)
+	return root
+
+
+func _kind_color(kind: String) -> Color:
+	if kind == "water":
+		return Color(0.18, 0.56, 1.0)
+	if kind == "propellant":
+		return Color(0.98, 0.65, 0.14)
+	return Color(0.22, 0.86, 1.0)
+
+
+func _build_rover_deck_canisters() -> void:
+	if not _rover:
+		return
+	var slots := [Vector3(-0.24, 0.74, -1.05), Vector3(0.24, 0.74, -1.05), Vector3(-0.24, 0.74, -1.32), Vector3(0.24, 0.74, -1.32)]
+	for i in range(slots.size()):
+		var c := _make_canister_mesh("RoverDeckCanister_%d" % i, _kind_color("regolith"))
+		c.position = slots[i]
+		c.visible = false
+		_rover.add_child(c)
+		_rover_deck_canisters.append(c)
+
+
+func _build_freight_stack() -> void:
+	if not _elevator_group:
+		return
+	_freight_stack_node = Node3D.new()
+	_freight_stack_node.name = "ElevatorFreightStack"
+	_freight_stack_node.position = Vector3(0.62, 0.16, -0.35)
+	_freight_stack_node.visible = false
+	_elevator_group.add_child(_freight_stack_node)
+	var slots := [Vector3(-0.11, 0.0, -0.11), Vector3(0.11, 0.0, -0.11), Vector3(-0.11, 0.0, 0.11), Vector3(0.11, 0.0, 0.11)]
+	for i in range(slots.size()):
+		var c := _make_canister_mesh("FreightCan_%d" % i, _kind_color("regolith"))
+		c.position = slots[i]
+		_freight_stack_node.add_child(c)
+		_freight_canisters.append(c)
+	var strap := MeshInstance3D.new()
+	var sb := BoxMesh.new(); sb.size = Vector3(0.42, 0.05, 0.42)
+	var sm := StandardMaterial3D.new(); sm.albedo_color = Color(0.95, 0.72, 0.18)
+	strap.mesh = sb; strap.material_override = sm; strap.position = Vector3(0.0, 0.06, 0.0)
+	strap.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_freight_stack_node.add_child(strap)
+
+
+func _build_deck2_hopper_and_processor(airlock_deck: Node3D) -> void:
+	var m_bin := StandardMaterial3D.new(); m_bin.albedo_color = Color(0.18, 0.22, 0.28); m_bin.metallic = 0.6; m_bin.roughness = 0.42
+	var m_fill := StandardMaterial3D.new(); m_fill.albedo_color = Color(0.24, 0.78, 0.94); m_fill.emission_enabled = true; m_fill.emission = Color(0.14, 0.56, 0.76); m_fill.emission_energy_multiplier = 0.8
+
+	_hopper_node = Node3D.new()
+	_hopper_node.name = "Deck2Hopper"
+	_hopper_node.position = Vector3(1.12, 0.0, 4.10)
+	airlock_deck.add_child(_hopper_node)
+	for bspec in [
+		{"sz": Vector3(0.70, 0.06, 0.70), "pos": Vector3(0.0, 0.03, 0.0), "mat": m_bin},
+		{"sz": Vector3(0.70, 0.80, 0.06), "pos": Vector3(0.0, 0.40, 0.32), "mat": m_bin},
+		{"sz": Vector3(0.70, 0.80, 0.06), "pos": Vector3(0.0, 0.40, -0.32), "mat": m_bin},
+		{"sz": Vector3(0.06, 0.80, 0.64), "pos": Vector3(0.32, 0.40, 0.0), "mat": m_bin},
+		{"sz": Vector3(0.06, 0.80, 0.64), "pos": Vector3(-0.32, 0.40, 0.0), "mat": m_bin},
+	]:
+		var mi := MeshInstance3D.new(); var bm := BoxMesh.new(); bm.size = bspec["sz"]
+		mi.mesh = bm; mi.material_override = bspec["mat"]; mi.position = bspec["pos"]
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_hopper_node.add_child(mi)
+	_hopper_fill_mesh = MeshInstance3D.new()
+	var fm := BoxMesh.new(); fm.size = Vector3(0.56, 0.68, 0.56)
+	_hopper_fill_mesh.mesh = fm; _hopper_fill_mesh.material_override = m_fill
+	_hopper_fill_mesh.position = Vector3(0.0, 0.06, 0.0)
+	_hopper_fill_mesh.scale = Vector3(1.0, 0.01, 1.0)
+	_hopper_fill_mesh.visible = false
+	_hopper_fill_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_hopper_node.add_child(_hopper_fill_mesh)
+
+	var h_lbl := Label3D.new(); h_lbl.text = "HOPPER"; h_lbl.pixel_size = 0.0024; h_lbl.font_size = 40
+	h_lbl.modulate = Color(0.68, 0.94, 1.0); h_lbl.position = Vector3(-0.18, 1.05, 0.0); h_lbl.rotation_degrees = Vector3(0.0, -90.0, 0.0)
+	_hopper_node.add_child(h_lbl)
+
+	# ISRU Processor beside hopper on Deck 2
+	_processor_node = Node3D.new()
+	_processor_node.name = "Deck2Processor"
+	_processor_node.position = Vector3(1.12, 0.0, 2.95)
+	airlock_deck.add_child(_processor_node)
+	var pbody := MeshInstance3D.new(); var pbm := BoxMesh.new(); pbm.size = Vector3(0.68, 1.45, 0.85)
+	pbody.mesh = pbm; pbody.material_override = m_bin; pbody.position = Vector3(0.0, 0.725, 0.0)
+	pbody.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_processor_node.add_child(pbody)
+	var throat := MeshInstance3D.new(); var tm := BoxMesh.new(); tm.size = Vector3(0.28, 0.24, 0.55)
+	throat.mesh = tm; throat.material_override = m_bin; throat.position = Vector3(0.0, 0.65, 0.62)
+	throat.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_processor_node.add_child(throat)
+
+	_proc_run_light_mat = StandardMaterial3D.new()
+	_proc_run_light_mat.albedo_color = Color(0.18, 0.24, 0.28); _proc_run_light_mat.emission_enabled = true; _proc_run_light_mat.emission = Color(0.12, 0.20, 0.26)
+	var rlight := MeshInstance3D.new(); var rlm := BoxMesh.new(); rlm.size = Vector3(0.06, 0.14, 0.50)
+	rlight.mesh = rlm; rlight.material_override = _proc_run_light_mat; rlight.position = Vector3(-0.35, 1.30, 0.0)
+	rlight.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_processor_node.add_child(rlight)
+
+	var m_bg := StandardMaterial3D.new(); m_bg.albedo_color = Color(0.04, 0.06, 0.09)
+	var gauge_specs := [
+		{"z": 0.22, "col": Color(0.18, 0.56, 1.0)},
+		{"z": 0.0, "col": Color(0.22, 0.90, 0.96)},
+		{"z": -0.22, "col": Color(0.98, 0.65, 0.14)},
+	]
+	for gi in range(3):
+		var bg := MeshInstance3D.new(); var bgm := BoxMesh.new(); bgm.size = Vector3(0.03, 0.72, 0.12)
+		bg.mesh = bgm; bg.material_override = m_bg; bg.position = Vector3(-0.35, 0.76, float(gauge_specs[gi]["z"]))
+		bg.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_processor_node.add_child(bg)
+		var bar := MeshInstance3D.new(); var barm := BoxMesh.new(); barm.size = Vector3(0.04, 0.68, 0.08)
+		var m_bar := StandardMaterial3D.new(); m_bar.albedo_color = gauge_specs[gi]["col"]; m_bar.emission_enabled = true; m_bar.emission = gauge_specs[gi]["col"]; m_bar.emission_energy_multiplier = 1.2
+		bar.mesh = barm; bar.material_override = m_bar; bar.position = Vector3(-0.36, 0.42, float(gauge_specs[gi]["z"]))
+		bar.scale = Vector3(1.0, 0.02, 1.0)
+		bar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_processor_node.add_child(bar)
+		if gi == 0: _proc_gauge_water = bar
+		elif gi == 1: _proc_gauge_o2 = bar
+		else: _proc_gauge_h2 = bar
+
+	var p_lbl := Label3D.new(); p_lbl.text = "ISRU PROCESSOR\nH2O / O2 / H2"; p_lbl.pixel_size = 0.0022; p_lbl.font_size = 36
+	p_lbl.modulate = Color(0.68, 0.94, 1.0); p_lbl.position = Vector3(-0.38, 1.62, 0.0); p_lbl.rotation_degrees = Vector3(0.0, -90.0, 0.0)
+	_processor_node.add_child(p_lbl)
+
+
+func _build_depot_bay() -> void:
+	if not _hls_cargo:
+		return
+	_depot_bay = Node3D.new()
+	_depot_bay.name = "DepotBayAssembly"
+	_hls_cargo.add_child(_depot_bay)
+
+	var m_wall := StandardMaterial3D.new(); m_wall.albedo_color = Color(0.72, 0.75, 0.80); m_wall.metallic = 0.35; m_wall.roughness = 0.48
+	var m_floor := StandardMaterial3D.new(); m_floor.albedo_color = Color(0.14, 0.17, 0.22); m_floor.metallic = 0.4; m_floor.roughness = 0.65
+	var m_accent := StandardMaterial3D.new(); m_accent.albedo_color = Color(0.95, 0.68, 0.18); m_accent.emission_enabled = true; m_accent.emission = Color(0.85, 0.52, 0.12); m_accent.emission_energy_multiplier = 0.9
+
+	# Boarding ramp from lunar ground (local y=-1.8, z=7.4) up to bay threshold (y=0.0, z=3.5)
+	var ramp := MeshInstance3D.new()
+	var rm := BoxMesh.new(); rm.size = Vector3(2.4, 0.14, 4.3)
+	ramp.mesh = rm; ramp.material_override = m_floor
+	ramp.position = Vector3(0.0, -0.90, 5.45)
+	ramp.rotation_degrees = Vector3(24.8, 0.0, 0.0)
+	ramp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_depot_bay.add_child(ramp)
+
+	# Walkable cargo bay interior (6.0 m x 3.2 m x 6.4 m)
+	for bspec in [
+		{"sz": Vector3(6.0, 0.14, 6.4), "pos": Vector3(0.0, -0.07, 0.3), "mat": m_floor},
+		{"sz": Vector3(6.0, 0.14, 6.4), "pos": Vector3(0.0, 3.25, 0.3), "mat": m_wall},
+		{"sz": Vector3(6.0, 3.2, 0.16), "pos": Vector3(0.0, 1.6, -2.9), "mat": m_wall},
+		{"sz": Vector3(0.16, 3.2, 6.4), "pos": Vector3(-3.0, 1.6, 0.3), "mat": m_wall},
+		{"sz": Vector3(0.16, 3.2, 6.4), "pos": Vector3(3.0, 1.6, 0.3), "mat": m_wall},
+		{"sz": Vector3(1.8, 3.2, 0.16), "pos": Vector3(-2.1, 1.6, 3.5), "mat": m_wall},
+		{"sz": Vector3(1.8, 3.2, 0.16), "pos": Vector3(2.1, 1.6, 3.5), "mat": m_wall},
+		{"sz": Vector3(2.4, 0.9, 0.16), "pos": Vector3(0.0, 2.75, 3.5), "mat": m_wall},
+	]:
+		var mi := MeshInstance3D.new(); var bm := BoxMesh.new(); bm.size = bspec["sz"]
+		mi.mesh = bm; mi.material_override = bspec["mat"]; mi.position = bspec["pos"]
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_depot_bay.add_child(mi)
+
+	# Bay hatch door
+	_depot_hatch_door = MeshInstance3D.new()
+	var dm := BoxMesh.new(); dm.size = Vector3(2.36, 2.30, 0.12)
+	_depot_hatch_door.mesh = dm; _depot_hatch_door.material_override = m_accent
+	_depot_hatch_door.position = Vector3(0.0, 1.15, 3.5)
+	_depot_hatch_door.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_depot_bay.add_child(_depot_hatch_door)
+
+	# Deposit cradle inside bay
+	var cradle := MeshInstance3D.new(); var crm := BoxMesh.new(); crm.size = Vector3(0.90, 0.85, 0.70)
+	cradle.mesh = crm; cradle.material_override = m_floor; cradle.position = Vector3(0.0, 0.425, -2.0)
+	cradle.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_depot_bay.add_child(cradle)
+	var c_lbl := Label3D.new(); c_lbl.text = "DEPOSIT CRADLE"; c_lbl.pixel_size = 0.0025; c_lbl.font_size = 40
+	c_lbl.modulate = Color(0.95, 0.82, 0.35); c_lbl.position = Vector3(0.0, 1.12, -2.0)
+	_depot_bay.add_child(c_lbl)
+
+	# Two receiving tanks (WATER / PROPELLANT) with physical fill gauges
+	var m_w := StandardMaterial3D.new(); m_w.albedo_color = Color(0.18, 0.56, 1.0); m_w.emission_enabled = true; m_w.emission = Color(0.18, 0.56, 1.0)
+	var m_h := StandardMaterial3D.new(); m_h.albedo_color = Color(0.98, 0.65, 0.14); m_h.emission_enabled = true; m_h.emission = Color(0.98, 0.65, 0.14)
+	for ti in range(2):
+		var tx := -1.8 if ti == 0 else 1.8
+		var tank := MeshInstance3D.new(); var tkm := CylinderMesh.new(); tkm.top_radius = 0.45; tkm.bottom_radius = 0.45; tkm.height = 2.0; tkm.radial_segments = 12; tkm.rings = 1
+		tank.mesh = tkm; tank.material_override = m_wall; tank.position = Vector3(tx, 1.0, -1.8)
+		tank.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_depot_bay.add_child(tank)
+		var gbar := MeshInstance3D.new(); var gbm := BoxMesh.new(); gbm.size = Vector3(0.14, 1.6, 0.08)
+		gbar.mesh = gbm; gbar.material_override = (m_w if ti == 0 else m_h); gbar.position = Vector3(tx, 0.25, -1.32)
+		gbar.scale = Vector3(1.0, 0.02, 1.0)
+		gbar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_depot_bay.add_child(gbar)
+		if ti == 0: _depot_water_gauge = gbar
+		else: _depot_h2_gauge = gbar
+
+	# Scoreboard BeatPanel inside bay
+	_depot_board_panel = BeatPanel.new()
+	_depot_board_panel.name = "DepotScoreboardPanel"
+	_depot_bay.add_child(_depot_board_panel)
+	_depot_board_panel.build(680, 260, Vector2(2.2, 0.84), "spacex", "depot_scoreboard")
+	_depot_board_panel.position = Vector3(0.0, 2.05, -2.75)
+
+	_depot_hatch_pos = _hls_cargo.to_global(Vector3(0.0, 0.0, 3.5))
+	_depot_cradle_pos = _hls_cargo.to_global(Vector3(0.0, 0.85, -2.0))
+	_refresh_loop_visuals()
+
+
+func _refresh_loop_visuals() -> void:
+	for i in range(_rover_deck_canisters.size()):
+		var c := _rover_deck_canisters[i]
+		if i < _loop.rover_cargo.size():
+			c.visible = true
+			var bmat := c.get_meta("band_mat", null) as StandardMaterial3D
+			if bmat:
+				var col := _kind_color(str(_loop.rover_cargo[i]["kind"]))
+				bmat.albedo_color = col; bmat.emission = col
+		else:
+			c.visible = false
+	if _freight_stack_node:
+		_freight_stack_node.visible = not _loop.freight_cargo.is_empty()
+		for i in range(_freight_canisters.size()):
+			_freight_canisters[i].visible = (i < _loop.freight_cargo.size())
+	if _hopper_fill_mesh:
+		var hf := clampf(_loop.stockpile_kg / 200.0, 0.0, 1.0)
+		_hopper_fill_mesh.visible = (_loop.stockpile_kg > 0.05)
+		_hopper_fill_mesh.scale = Vector3(1.0, maxf(0.03, hf), 1.0)
+		_hopper_fill_mesh.position.y = 0.06 + (0.68 * maxf(0.03, hf)) * 0.5
+	if _proc_gauge_water:
+		var wf := clampf(_loop.tank_water_L / LoopState.TANK_WATER_CAP_L, 0.02, 1.0)
+		_proc_gauge_water.scale = Vector3(1.0, wf, 1.0)
+		_proc_gauge_water.position.y = 0.42 + 0.68 * wf * 0.5
+	if _proc_gauge_o2:
+		var of := clampf(_loop.tank_o2_kg / LoopState.TANK_O2_CAP_KG, 0.02, 1.0)
+		_proc_gauge_o2.scale = Vector3(1.0, of, 1.0)
+		_proc_gauge_o2.position.y = 0.42 + 0.68 * of * 0.5
+	if _proc_gauge_h2:
+		var h2f := clampf(_loop.tank_h2_kg / LoopState.TANK_H2_CAP_KG, 0.02, 1.0)
+		_proc_gauge_h2.scale = Vector3(1.0, h2f, 1.0)
+		_proc_gauge_h2.position.y = 0.42 + 0.68 * h2f * 0.5
+	if _depot_water_gauge:
+		var dwf := clampf(_loop.depot_water_L / 200.0, 0.02, 1.0)
+		_depot_water_gauge.scale = Vector3(1.0, dwf, 1.0)
+		_depot_water_gauge.position.y = 0.25 + 1.6 * dwf * 0.5
+	if _depot_h2_gauge:
+		var dhf := clampf(_loop.depot_h2_kg / 50.0, 0.02, 1.0)
+		_depot_h2_gauge.scale = Vector3(1.0, dhf, 1.0)
+		_depot_h2_gauge.position.y = 0.25 + 1.6 * dhf * 0.5
+	if _depot_board_panel:
+		_depot_board_panel.set_content({
+			"dialect": "spacex",
+			"title": "CARGO DEPOT · SHACKLETON RIM",
+			"subtitle": "SESSION SHIPMENTS BOARD (RESETS ON NEW SESSION)",
+			"badge": "SHIPMENT %d" % _loop.depot_shipments,
+			"status_line": "SHIPMENT %d · WATER %.1f L · PROPELLANT %.1f KG BANKED" % [_loop.depot_shipments, _loop.depot_water_L, _loop.depot_h2_kg],
+			"caption": "RAW REGOLITH DOES NOT SHIP · O2 RESERVED FOR HLS LIFE SUPPORT",
+		})
 
 
 func _build_player_rig() -> void:
 	_head_rig = Node3D.new()
 	_head_rig.name = "EvaHeadRig"
 	add_child(_head_rig)
+
+	_robot = ROBOT_UNIT_SCRIPT.new()
+	_robot.name = "SurfaceRobotUnit"
+	add_child(_robot)
+	_robot.build(false)
 
 	_player_proxy = HATCH_PLAYER_PROXY_SCRIPT.new()
 	_player_proxy.name = "HatchPlayerProxy"
@@ -1295,6 +1650,7 @@ void fragment() {
 	_head_rig.add_child(panel)
 	panel.build(740, 400, Vector2(0.56, 0.30), "spacex", "unit_hud_panel")
 	panel.position = Vector3(-0.34, -0.17, -0.78)
+	_set_layer_recursive(panel, 8)
 	panel.rotation_degrees = Vector3(-3.0, 18.0, 0.0)
 	panel.button_pressed.connect(_on_hud_button)
 	_locked_panel = BeatPanel.new()
@@ -1323,6 +1679,7 @@ void fragment() {
 	var can_band := MeshInstance3D.new()
 	var cbm := CylinderMesh.new(); cbm.top_radius = 0.088; cbm.bottom_radius = 0.088; cbm.height = 0.05; cbm.radial_segments = 12; cbm.rings = 1
 	can_band.mesh = cbm; can_band.material_override = m_ice_band; can_band.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_carry_band_mat = m_ice_band
 	_carry_canister.add_child(can_band)
 
 	# In-place scoop/drill rig used during the real-time extraction beat
@@ -1636,10 +1993,16 @@ func respawn_at_airlock(reason: String = "manual", announce: bool = true) -> voi
 	if announce:
 		_say("respawn_airlock", "Returned to HLS cabin bay. Coolant loop and power cell restored.")
 	_update_head_rig()
+	_update_robot_unit(0.0)
 	_refresh_hud(true)
 
 
+var _elev_step_until_ms: int = 0
+
+
 func call_elevator(end_name: String) -> void:
+	if Time.get_ticks_msec() < _elev_step_until_ms:
+		return
 	if end_name == "top":
 		if elev_y >= ELEVATOR_TOP_Y - 0.8:
 			return
@@ -1717,7 +2080,7 @@ func _complete_top_exit() -> void:
 
 
 func start_elevator(dir: int) -> void:
-	if dir == 0:
+	if dir == 0 or Time.get_ticks_msec() < _elev_step_until_ms:
 		return
 	_elev_arrived_end = ""
 	_cancel_click_move("elevator_start")
@@ -1742,6 +2105,8 @@ func start_elevator(dir: int) -> void:
 func _step_off_elevator() -> void:
 	if elev_y > ELEVATOR_BOTTOM_Y + 0.6:
 		return
+	_elev_step_until_ms = Time.get_ticks_msec() + 800
+	_world_tap_frame = Engine.get_process_frames()
 	_cancel_click_move("step_off")
 	mode = Mode.WALKING
 	elev_dir = 0
@@ -1755,6 +2120,8 @@ func _step_off_elevator() -> void:
 func _step_off_elevator_top() -> void:
 	if elev_y < ELEVATOR_TOP_Y - 0.6:
 		return
+	_elev_step_until_ms = Time.get_ticks_msec() + 800
+	_world_tap_frame = Engine.get_process_frames()
 	_cancel_click_move("step_off_top")
 	mode = Mode.WALKING
 	elev_dir = 0
@@ -1775,8 +2142,13 @@ func toggle_headlights() -> void:
 	_refresh_hud(true)
 
 
+var _rover_exit_until_ms: int = 0
+
+
 func board_rover() -> void:
 	if mode == Mode.DRIVING or not _rover:
+		return
+	if Time.get_ticks_msec() < _rover_exit_until_ms:
 		return
 	_cancel_click_move("board_rover")
 	mode = Mode.DRIVING
@@ -1789,6 +2161,7 @@ func board_rover() -> void:
 			ROVER_CREW_FIT_OFFSET.x, ROVER_CREW_FIT_OFFSET.y, ROVER_CREW_FIT_OFFSET.z
 		])
 	_sync_companion_in_rover()
+	print("[HAUL] DRIVE load=%.1f speed_scale=%.2f" % [_loop.get_rover_cargo_kg(), _loop.get_rover_speed_scale()])
 	_say("rover_board", "Unit coupled to LTV driver station. WASD/stick drives, L toggles headlights.")
 	_refresh_hud(true)
 
@@ -1796,6 +2169,8 @@ func board_rover() -> void:
 func exit_rover() -> void:
 	if mode != Mode.DRIVING or not _rover:
 		return
+	_rover_exit_until_ms = Time.get_ticks_msec() + 500
+	_world_tap_frame = Engine.get_process_frames()
 	mode = Mode.WALKING
 	rover_speed = 0.0
 	_rover.set_speed_mps(0.0)
@@ -1916,6 +2291,59 @@ func _register_actions() -> void:
 		func() -> void: drop_survey_marker()
 	)
 	_registry.register_action("extract_regolith", "EXTRACT REGOLITH", _avail_extract, func() -> String: return "STEP TO MARKED HOTSPOT", _run_extract)
+	_registry.register_action("load_rover", "LOAD ROVER",
+		func() -> bool: return mode == Mode.WALKING and not _on_airlock_deck and _carrying_canister and _rover != null and player_pos.distance_to(rover_pos) <= 4.5 and (_loop.get_rover_cargo_kg() + _load_kg <= LoopState.CARGO_CAPACITY_KG + 0.05),
+		func() -> String:
+			if not _carrying_canister: return "NO CANISTER IN HANDS"
+			if _rover and player_pos.distance_to(rover_pos) > 4.5: return "STEP CLOSER — LTV ROVER"
+			return "ROVER HOLD FULL (200 KG)",
+		_run_load_rover
+	)
+	_registry.register_action("unload_rover", "UNLOAD ROVER",
+		func() -> bool: return mode == Mode.WALKING and not _on_airlock_deck and not _carrying_canister and _rover != null and player_pos.distance_to(rover_pos) <= 4.5 and not _loop.rover_cargo.is_empty(),
+		func() -> String:
+			if _carrying_canister: return "HANDS FULL — UNLOAD FIRST"
+			if _rover and player_pos.distance_to(rover_pos) > 4.5: return "STEP CLOSER — LTV ROVER"
+			return "ROVER HOLD EMPTY",
+		_run_unload_rover
+	)
+	_registry.register_action("freight_up", "FREIGHT UP",
+		func() -> bool:
+			var eb := Vector3(0.0, sample_terrain_y(0.0, ELEVATOR_Z), ELEVATOR_Z)
+			return mode == Mode.WALKING and not _on_airlock_deck and elev_y <= ELEVATOR_BOTTOM_Y + 0.8 and player_pos.distance_to(eb) <= 6.0 and rover_pos.distance_to(eb) <= 14.0 and _loop.get_rover_regolith_count() > 0,
+		func() -> String: return "PARK LOADED ROVER AT ELEVATOR",
+		_run_freight_up
+	)
+	_registry.register_action("deposit_hopper", "DEPOSIT — HOPPER",
+		func() -> bool: return mode == Mode.WALKING and _on_airlock_deck and _player_deck == 2 and _loop.get_freight_kg() > 0.05,
+		func() -> String: return "NO FREIGHT ON ELEVATOR",
+		_run_deposit_hopper
+	)
+	_registry.register_action("process_batch", "PROCESS",
+		func() -> bool: return mode == Mode.WALKING and _on_airlock_deck and _player_deck == 2 and not _loop.processing and _loop.stockpile_kg > 0.05,
+		func() -> String: return "PROCESSING IN PROGRESS" if _loop.processing else "STOCKPILE EMPTY",
+		_run_process_batch
+	)
+	_registry.register_action("fill_water", "FILL CANISTER — WATER",
+		func() -> bool: return mode == Mode.WALKING and _on_airlock_deck and _player_deck == 2 and not _carrying_canister and _loop.tank_water_L > 0.05,
+		func() -> String: return "HANDS FULL" if _carrying_canister else "WATER TANK EMPTY",
+		func() -> void: _run_fill_product("water")
+	)
+	_registry.register_action("fill_propellant", "FILL CANISTER — PROPELLANT",
+		func() -> bool: return mode == Mode.WALKING and _on_airlock_deck and _player_deck == 2 and not _carrying_canister and _loop.tank_h2_kg > 0.05,
+		func() -> String: return "HANDS FULL" if _carrying_canister else "H2 TANK EMPTY",
+		func() -> void: _run_fill_product("propellant")
+	)
+	_registry.register_action("depot_hatch", "BAY HATCH",
+		func() -> bool: return mode == Mode.WALKING and not _on_airlock_deck and player_pos.distance_to(_depot_hatch_pos) <= 3.2,
+		func() -> String: return "STEP TO DEPOT RAMP",
+		_run_depot_hatch
+	)
+	_registry.register_action("deposit_depot", "DEPOSIT — DEPOT",
+		func() -> bool: return mode == Mode.WALKING and not _on_airlock_deck and _carrying_canister and player_pos.distance_to(_depot_cradle_pos) <= 3.2,
+		func() -> String: return "STEP TO DEPOSIT CRADLE" if _carrying_canister else "NO CANISTER IN HANDS",
+		_run_deposit_depot
+	)
 	_registry.register_action("headlights", "HEADLAMP",
 		func() -> bool: return true,
 		func() -> String: return "",
@@ -1965,6 +2393,211 @@ func _run_test_advance() -> void:
 	var p_num := (_objectives.current_idx + 1) if _objectives else 2
 	print("[TEST] PHASE_ADVANCE from=%d to=%d" % [p_num, p_num + 1])
 	_execute_phase_step()
+
+
+func _run_load_rover() -> void:
+	if not _carrying_canister or not _rover:
+		_show_refusal_hint("NO CANISTER IN HANDS")
+		return
+	if player_pos.distance_to(rover_pos) > 4.5:
+		_show_refusal_hint("STEP CLOSER — LTV ROVER")
+		return
+	if _loop.get_rover_cargo_kg() + _load_kg > LoopState.CARGO_CAPACITY_KG + 0.05:
+		print("[HAUL] REFUSED reason=full")
+		_show_refusal_hint("ROVER HOLD FULL (200 KG)")
+		return
+	_loop.rover_cargo.append({"kind": _carry_kind, "kg": _load_kg, "ice_kg": _carry_ice_kg})
+	print("[HAUL] LOAD_ROVER kg=%.1f ice=%.1f total=%.1f canisters=%d" % [_load_kg, _carry_ice_kg, _loop.get_rover_cargo_kg(), _loop.rover_cargo.size()])
+	print("[HAUL] DRIVE load=%.1f speed_scale=%.2f" % [_loop.get_rover_cargo_kg(), _loop.get_rover_speed_scale()])
+	_carrying_canister = false
+	_load_kg = 0.0
+	_carry_ice_kg = 0.0
+	if _carry_canister:
+		_carry_canister.visible = false
+	_refresh_loop_visuals()
+	if _objectives and _objectives.notify_event("haul_loaded_rover"):
+		_update_guide_light()
+	_say("haul_load", "Loaded onto rover deck. Cargo: %.1f / 200 kg." % _loop.get_rover_cargo_kg())
+	_register_interact_points()
+	_refresh_hud(true)
+
+
+func _run_unload_rover() -> void:
+	if _carrying_canister:
+		print("[HAUL] REFUSED reason=hands_full")
+		_show_refusal_hint("HANDS FULL — UNLOAD FIRST")
+		return
+	if not _rover or player_pos.distance_to(rover_pos) > 4.5:
+		_show_refusal_hint("STEP CLOSER — LTV ROVER")
+		return
+	if _loop.rover_cargo.is_empty():
+		_show_refusal_hint("ROVER HOLD EMPTY")
+		return
+	var item: Dictionary = _loop.rover_cargo.pop_back()
+	_carry_kind = str(item["kind"])
+	_load_kg = float(item["kg"])
+	_carry_ice_kg = float(item["ice_kg"])
+	_carrying_canister = true
+	if _carry_band_mat:
+		var col := _kind_color(_carry_kind)
+		_carry_band_mat.albedo_color = col; _carry_band_mat.emission = col
+	if _carry_canister:
+		_carry_canister.visible = true
+	print("[HAUL] UNLOAD_ROVER kind=%s kg=%.1f total=%.1f canisters=%d" % [_carry_kind, _load_kg, _loop.get_rover_cargo_kg(), _loop.rover_cargo.size()])
+	print("[HAUL] DRIVE load=%.1f speed_scale=%.2f" % [_loop.get_rover_cargo_kg(), _loop.get_rover_speed_scale()])
+	_refresh_loop_visuals()
+	_register_interact_points()
+	_refresh_hud(true)
+
+
+func _run_freight_up() -> void:
+	var eb := Vector3(0.0, sample_terrain_y(0.0, ELEVATOR_Z), ELEVATOR_Z)
+	if player_pos.distance_to(eb) > 6.0 or rover_pos.distance_to(eb) > 14.0:
+		_show_refusal_hint("PARK ROVER AT ELEVATOR")
+		return
+	var moved: Array[Dictionary] = []
+	var kept: Array[Dictionary] = []
+	for it in _loop.rover_cargo:
+		if str(it["kind"]) == "regolith":
+			moved.append(it)
+		else:
+			kept.append(it)
+	if moved.is_empty():
+		_show_refusal_hint("NO REGOLITH ON ROVER")
+		return
+	_loop.rover_cargo = kept
+	for m in moved:
+		_loop.freight_cargo.append(m)
+	print("[HAUL] FREIGHT_LOAD kg=%.1f ice=%.1f canisters=%d" % [_loop.get_freight_kg(), _loop.get_freight_ice_kg(), _loop.freight_cargo.size()])
+	print("[HAUL] DRIVE load=%.1f speed_scale=%.2f" % [_loop.get_rover_cargo_kg(), _loop.get_rover_speed_scale()])
+	_refresh_loop_visuals()
+	_say("freight_load", "Freight lashed to elevator platform: %.1f kg." % _loop.get_freight_kg())
+	_register_interact_points()
+	_refresh_hud(true)
+
+
+func _run_deposit_hopper() -> void:
+	var fkg := _loop.get_freight_kg()
+	var fice := _loop.get_freight_ice_kg()
+	if fkg <= 0.05:
+		_show_refusal_hint("NO FREIGHT ON ELEVATOR")
+		return
+	_loop.stockpile_kg = snappedf(_loop.stockpile_kg + fkg, 0.1)
+	_loop.stockpile_ice_kg = snappedf(_loop.stockpile_ice_kg + fice, 0.1)
+	_loop.freight_cargo.clear()
+	print("[HAUL] DEPOSIT kg=%.1f ice=%.1f stockpile=%.1f" % [fkg, fice, _loop.stockpile_kg])
+	_refresh_loop_visuals()
+	if _objectives and _objectives.notify_event("haul_deposited"):
+		_update_guide_light()
+	_say("hopper_deposit", "Deposited %.1f kg into Deck 2 hopper. Stockpile: %.1f kg." % [fkg, _loop.stockpile_kg])
+	_register_interact_points()
+	_refresh_hud(true)
+
+
+func _run_process_batch() -> void:
+	var res := _loop.start_process_batch()
+	if not bool(res.get("ok", false)):
+		var rsn := str(res.get("reason", "empty"))
+		print("[PROCESS] REFUSED reason=%s" % rsn)
+		if rsn == "running":
+			_show_refusal_hint("PROCESSING IN PROGRESS")
+		elif rsn == "tank_full":
+			_show_refusal_hint("TANKS FULL (%s)" % str(res.get("tank", "")).to_upper())
+		else:
+			_show_refusal_hint("STOCKPILE EMPTY")
+		return
+	_refresh_loop_visuals()
+	_say("proc_start", "ISRU processor running: %.1f kg batch." % float(res["raw"]))
+	_refresh_hud(true)
+
+
+func _run_fill_product(prod: String) -> void:
+	if _carrying_canister:
+		print("[DEPOT] REFUSED reason=hands_full")
+		_show_refusal_hint("HANDS FULL — UNLOAD FIRST")
+		return
+	var amt := 0.0
+	var tank_after := 0.0
+	if prod == "water":
+		if _loop.tank_water_L <= 0.05:
+			print("[DEPOT] REFUSED reason=tank_empty")
+			_show_refusal_hint("WATER TANK EMPTY")
+			return
+		amt = snappedf(minf(LoopState.WATER_CANISTER_L, _loop.tank_water_L), 0.1)
+		_loop.tank_water_L = maxf(0.0, snappedf(_loop.tank_water_L - amt, 0.1))
+		tank_after = _loop.tank_water_L
+	else:
+		if _loop.tank_h2_kg <= 0.05:
+			print("[DEPOT] REFUSED reason=tank_empty")
+			_show_refusal_hint("H2 TANK EMPTY")
+			return
+		amt = snappedf(minf(LoopState.PROPELLANT_CANISTER_KG, _loop.tank_h2_kg), 0.1)
+		_loop.tank_h2_kg = maxf(0.0, snappedf(_loop.tank_h2_kg - amt, 0.1))
+		tank_after = _loop.tank_h2_kg
+	_carry_kind = prod
+	_load_kg = amt
+	_carry_ice_kg = 0.0
+	_carrying_canister = true
+	if _carry_band_mat:
+		var col := _kind_color(prod)
+		_carry_band_mat.albedo_color = col; _carry_band_mat.emission = col
+	if _carry_canister:
+		_carry_canister.visible = true
+	print("[DEPOT] FILL product=%s amount=%.1f tank_after=%.1f" % [prod, amt, tank_after])
+	_refresh_loop_visuals()
+	_say("depot_fill", "Filled %s canister: %.1f %s." % [prod, amt, "L" if prod == "water" else "kg"])
+	_register_interact_points()
+	_refresh_hud(true)
+
+
+func _run_depot_hatch() -> void:
+	if player_pos.distance_to(_depot_hatch_pos) > 3.2:
+		print("[DEPOT] REFUSED reason=zone")
+		_show_refusal_hint("STEP TO DEPOT RAMP")
+		return
+	_depot_hatch_open = not _depot_hatch_open
+	if _depot_hatch_door:
+		_depot_hatch_door.position.x = 2.25 if _depot_hatch_open else 0.0
+	print("[DEPOT] HATCH open=%s" % str(_depot_hatch_open))
+	_register_interact_points()
+	_refresh_hud(true)
+
+
+func _run_deposit_depot() -> void:
+	if not _carrying_canister:
+		_show_refusal_hint("NO CANISTER IN HANDS")
+		return
+	if player_pos.distance_to(_depot_cradle_pos) > 3.2:
+		_show_refusal_hint("STEP TO DEPOSIT CRADLE")
+		return
+	if _carry_kind == "regolith":
+		print("[DEPOT] REFUSED reason=wrong_cargo")
+		_show_refusal_hint("RAW REGOLITH DOES NOT SHIP")
+		return
+	if _carry_kind == "water":
+		_loop.depot_water_L = snappedf(_loop.depot_water_L + _load_kg, 0.1)
+	else:
+		_loop.depot_h2_kg = snappedf(_loop.depot_h2_kg + _load_kg, 0.1)
+	_loop.depot_shipments += 1
+	LoopState.session_depot_shipments = _loop.depot_shipments
+	LoopState.session_depot_water_L = _loop.depot_water_L
+	LoopState.session_depot_h2_kg = _loop.depot_h2_kg
+	print("[DEPOT] SHIPMENT n=%d product=%s amount=%.1f depot_water=%.1f depot_h2=%.1f" % [_loop.depot_shipments, _carry_kind, _load_kg, _loop.depot_water_L, _loop.depot_h2_kg])
+	_carrying_canister = false
+	_load_kg = 0.0
+	_carry_ice_kg = 0.0
+	if _carry_canister:
+		_carry_canister.visible = false
+	_refresh_loop_visuals()
+	if _objectives and _objectives.notify_event("depot_shipment"):
+		_update_guide_light()
+	if not _circuit_closed_once:
+		_circuit_closed_once = true
+		_say("loop_closed", "Full loop closed: prospect, extract, haul, process, deliver. Loop remains open.")
+	else:
+		_say("depot_banked", "Shipment #%d banked at Cargo Depot." % _loop.depot_shipments)
+	_register_interact_points()
+	_refresh_hud(true)
 
 
 func _avail_airlock_cycle() -> bool:
@@ -2055,6 +2688,21 @@ func _build_console_state() -> Dictionary:
 		"load_kg": _load_kg,
 		"carrying": _carrying_canister,
 		"extracting": _extracting,
+		"site_remaining_kg": _loop.get_site_remaining(_nearest_hotspot_idx(rover_pos if mode == Mode.DRIVING else player_pos)) if (not _on_airlock_deck and _nearest_hotspot_idx(rover_pos if mode == Mode.DRIVING else player_pos) > 0) else -1.0,
+		"rover_cargo_kg": _loop.get_rover_cargo_kg(),
+		"rover_ice_kg": _loop.get_rover_ice_kg(),
+		"rover_reg_cnt": _loop.get_rover_regolith_count(),
+		"rover_prod_cnt": _loop.get_rover_product_count(),
+		"stockpile_kg": _loop.stockpile_kg,
+		"stockpile_ice_kg": _loop.stockpile_ice_kg,
+		"processing": _loop.processing,
+		"proc_elapsed": _loop.process_timer,
+		"tank_water_L": _loop.tank_water_L,
+		"tank_o2_kg": _loop.tank_o2_kg,
+		"tank_h2_kg": _loop.tank_h2_kg,
+		"depot_shipments": _loop.depot_shipments,
+		"depot_water_L": _loop.depot_water_L,
+		"depot_h2_kg": _loop.depot_h2_kg,
 		"objective": _objectives.get_hud_line(not _on_airlock_deck) if _objectives else "",
 		"voice_status": ("VOICE UNAVAILABLE — USE PALETTE" if not _voice.recognizer_available else ("LISTENING..." if _voice.listening else "PTT READY")),
 		"refusal": _refusal_hint,
@@ -2187,11 +2835,36 @@ func _register_interact_points() -> void:
 	)
 	if _rover:
 		_interact.register_point(
+			"load_rover", "LOAD ROVER", rover_pos, 4.5,
+			func() -> bool: return _registry.is_available("load_rover"),
+			func() -> void: _registry.execute("load_rover")
+		)
+		_interact.register_point(
 			"board_rover", "BOARD LTV ROVER", rover_pos, 4.2,
-			func() -> bool: return _registry.is_available("board_rover"),
+			func() -> bool: return _registry.is_available("board_rover") and not _carrying_canister,
 			func() -> void:
 				_registry.execute("board_rover")
 		)
+	_interact.register_point(
+		"deposit_hopper", "DEPOSIT — HOPPER", Vector3(1.12, ELEVATOR_TOP_Y, 4.10), 2.8,
+		func() -> bool: return _registry.is_available("deposit_hopper"),
+		func() -> void: _registry.execute("deposit_hopper")
+	)
+	_interact.register_point(
+		"process_batch", "PROCESS", Vector3(1.12, ELEVATOR_TOP_Y, 2.95), 2.6,
+		func() -> bool: return _registry.is_available("process_batch"),
+		func() -> void: _registry.execute("process_batch")
+	)
+	_interact.register_point(
+		"depot_hatch", "BAY HATCH", _depot_hatch_pos, 3.2,
+		func() -> bool: return _registry.is_available("depot_hatch"),
+		func() -> void: _registry.execute("depot_hatch")
+	)
+	_interact.register_point(
+		"deposit_depot", "DEPOSIT — DEPOT", _depot_cradle_pos, 3.2,
+		func() -> bool: return _registry.is_available("deposit_depot"),
+		func() -> void: _registry.execute("deposit_depot")
+	)
 	for s in _stops:
 		var sid := str(s["id"])
 		var s_dict: Dictionary = s
@@ -2206,7 +2879,7 @@ func _register_interact_points() -> void:
 		var m_idx := m_i
 		_interact.register_point(
 			"extract_marker_%d" % m_idx, "EXTRACT REGOLITH", m_dict["pos"] as Vector3, 4.5,
-			func() -> bool: return mode == Mode.WALKING and not _on_airlock_deck and not _extracting and not _carrying_canister and not bool(_survey_markers[m_idx].get("extracted", false)),
+			func() -> bool: return mode == Mode.WALKING and not _on_airlock_deck and not _extracting and not _carrying_canister and not _loop.is_site_depleted(int(_survey_markers[m_idx].get("hotspot", 1))),
 			func() -> void:
 				_start_extraction(m_idx)
 		)
@@ -2429,6 +3102,7 @@ func _process(delta: float) -> void:
 			respawn_at_airlock("gamepad_start")
 
 	_tick_airlock(dt)
+	_tick_processor(dt)
 
 	match mode:
 		Mode.ELEVATOR:
@@ -2448,6 +3122,8 @@ func _process(delta: float) -> void:
 	if _guide_light and _guide_light.visible:
 		_guide_light.scale.y = 1.0 + 0.08 * sin(_total_t * 4.0)
 	_update_head_rig()
+	_update_robot_unit(dt)
+	_update_mirrors(dt)
 
 	if (mode == Mode.WALKING or mode == Mode.DRIVING) and _input_log_timer >= INPUT_LOG_SEC:
 		_input_log_timer = 0.0
@@ -2470,6 +3146,91 @@ func _process(delta: float) -> void:
 			c.tick_refresh(0.35, st)
 			if c == _rover_console and _rover:
 				_rover.set_display_texture(_rover_console.get_viewport_texture())
+
+
+func _build_mirror_panels() -> void:
+	var total_tris := 0
+
+	# 1. Cabin (Deck 1) aft bulkhead mirror
+	var m_cabin = MIRROR_PANEL_SCRIPT.new()
+	add_child(m_cabin)
+	m_cabin.build("cabin", Vector2(0.84, 1.04), Vector3(-1.55, DECK1_Y - 0.5, -1.15), Vector3(1.55, DECK1_Y + 2.5, 0.55), 320, 20.0, 3)
+	m_cabin.position = Vector3(0.0, DECK1_Y + 1.38, -1.11)
+	_mirror_panels.append(m_cabin)
+	total_tris += m_cabin.tri_count
+
+	# 2. Airlock (Deck 2) starboard wall mirror
+	var m_airlock = MIRROR_PANEL_SCRIPT.new()
+	add_child(m_airlock)
+	m_airlock.build("airlock", Vector2(0.76, 0.96), Vector3(-1.26, ELEVATOR_TOP_Y - 0.5, 2.72), Vector3(1.26, ELEVATOR_TOP_Y + 2.5, 4.50), 320, 20.0, 3)
+	m_airlock.position = Vector3(1.22, ELEVATOR_TOP_Y + 1.38, 3.60)
+	m_airlock.rotation_degrees = Vector3(0.0, -90.0, 0.0)
+	_mirror_panels.append(m_airlock)
+	total_tris += m_airlock.tri_count
+
+	# 3. Surface hull-side mirror beside elevator (angled clear of HLS hull to reflect unit + lunar horizon + Earth in -Z sky)
+	var m_surface = MIRROR_PANEL_SCRIPT.new()
+	add_child(m_surface)
+	m_surface.build("surface", Vector2(0.96, 1.18), Vector3(4.2, -2.0, 0.8), Vector3(8.2, 4.0, 4.2), 384, 4600.0, 7)
+	m_surface.position = Vector3(6.2, sample_terrain_y(6.2, 3.8) + 1.38, 3.8)
+	m_surface.rotation_degrees = Vector3(0.0, 184.0, 0.0)
+	var post_mesh := BoxMesh.new()
+	post_mesh.size = Vector3(0.08, 1.50, 0.08)
+	var post_mat := StandardMaterial3D.new()
+	post_mat.albedo_color = Color(0.14, 0.16, 0.20)
+	post_mat.metallic = 0.80
+	post_mat.roughness = 0.35
+	var post := MeshInstance3D.new()
+	post.name = "SurfaceMirrorStanchion"
+	post.mesh = post_mesh
+	post.material_override = post_mat
+	post.position = Vector3(0.0, -0.75, -0.06)
+	m_surface.add_child(post)
+	total_tris += m_surface.tri_count + 12
+	_mirror_panels.append(m_surface)
+
+	print("[MIRROR] BUILT count=%d total_tris=%d" % [_mirror_panels.size(), total_tris])
+
+
+func _set_layer_recursive(n: Node, mask: int) -> void:
+	if n is VisualInstance3D:
+		(n as VisualInstance3D).layers = mask
+	for c in n.get_children():
+		_set_layer_recursive(c, mask)
+
+
+func _update_mirrors(dt: float = 0.016) -> void:
+	if _mirror_panels.is_empty():
+		return
+	var cam := get_viewport().get_camera_3d()
+	var active_found := false
+	for m in _mirror_panels:
+		var should_be_active: bool = (not active_found) and m.is_player_in_zone(player_pos)
+		if should_be_active:
+			active_found = true
+		m.set_active(should_be_active)
+		if should_be_active and cam != null:
+			m.update_mirror(cam, dt)
+
+
+func _update_robot_unit(dt: float) -> void:
+	if _robot == null:
+		return
+	var seated := (mode == Mode.DRIVING and _rover != null)
+	_robot.set_seated(seated)
+	var l_active := _xr_left != null and _xr_left.get_is_active()
+	var r_active := _xr_right != null and _xr_right.get_is_active()
+	if seated:
+		var seat_pos := _rover.global_position + Vector3(0.0, 0.35, 0.0)
+		var l_pos := _xr_left.global_position if l_active else seat_pos
+		var r_pos := _xr_right.global_position if r_active else seat_pos
+		_robot.update_pose(dt, seat_pos, rover_yaw, look_pitch, l_pos, r_pos, l_active, r_active, false)
+	else:
+		var fwd_xz := Vector3(-sin(look_yaw), 0.0, -cos(look_yaw))
+		var body_pos := player_pos - fwd_xz * 0.16
+		var l_pos := _xr_left.global_position if l_active else body_pos
+		var r_pos := _xr_right.global_position if r_active else body_pos
+		_robot.update_pose(dt, body_pos, look_yaw, look_pitch, l_pos, r_pos, l_active, r_active, _carrying_canister)
 
 
 func _tick_airlock(dt: float) -> void:
@@ -2509,6 +3270,31 @@ func _tick_airlock(dt: float) -> void:
 	if _bot_call_btn_mat:
 		var bot_ready := (elev_y > ELEVATOR_BOTTOM_Y + 0.8)
 		_bot_call_btn_mat.emission = Color(0.20, 0.82, 0.98) if bot_ready else Color(0.08, 0.18, 0.24)
+
+
+func _tick_processor(dt: float) -> void:
+	if _proc_run_light_mat:
+		if _loop.processing:
+			var p := 0.55 + 0.45 * sin(_total_t * 8.0)
+			_proc_run_light_mat.emission = Color(0.20, 0.92, 0.48) * p
+		else:
+			_proc_run_light_mat.emission = Color(0.12, 0.20, 0.26)
+	if not _loop.processing:
+		return
+	_loop.process_timer += dt
+	if _loop.process_timer >= LoopState.PROCESS_DURATION_SEC * 0.5 and not _loop.process_half_called:
+		_loop.process_half_called = true
+		_say("proc_half", "ISRU processor 50% complete. Meltwater and electrolysis nominal.")
+	if _loop.process_timer >= LoopState.PROCESS_DURATION_SEC:
+		var out := _loop.finish_process_batch()
+		if _audio:
+			_audio.play_chime()
+		_refresh_loop_visuals()
+		if _objectives and _objectives.notify_event("process_done"):
+			_update_guide_light()
+		_say("proc_done", "Processing complete: %.1f L water, %.1f kg O2, %.1f kg H2, %.1f kg residue." % [float(out["water"]), float(out["o2"]), float(out["h2"]), float(out["residue"])])
+		_register_interact_points()
+		_refresh_hud(true)
 
 
 func _tick_elevator(dt: float) -> void:
@@ -2599,16 +3385,37 @@ func _tick_walking(dt: float) -> void:
 			if _scoop_rig:
 				_scoop_rig.visible = false
 			var md: Dictionary = _survey_markers[_extract_marker_idx]
-			md["extracted"] = true
+			var hs_n := int(md.get("hotspot", 1))
 			var conc := float(md.get("conc", 0.0))
-			_load_kg = _compute_extract_yield_kg(conc)
+			var ext_res := _loop.extract_from_site(hs_n, _compute_extract_yield_kg(conc), conc)
+			_load_kg = float(ext_res["extracted_kg"])
+			_carry_ice_kg = float(ext_res["ice_kg"])
+			_carry_kind = "regolith"
+			var rem_kg := float(ext_res["remaining_kg"])
+			if _carry_band_mat:
+				_carry_band_mat.albedo_color = Color(0.22, 0.86, 1.0)
+				_carry_band_mat.emission = Color(0.18, 0.78, 0.96)
+			md["extracted"] = (rem_kg <= 0.001)
+			var pit_n := md.get("pit_mesh", null) as MeshInstance3D
+			if pit_n:
+				var frac := clampf(1.0 - (rem_kg / maxf(_loop.get_site_initial(hs_n), 1.0)), 0.12, 1.0)
+				pit_n.visible = true
+				pit_n.scale = Vector3(0.6 + frac * 0.8, 0.5 + frac * 2.5, 0.6 + frac * 0.8)
+				pit_n.position.y = -0.02 - frac * 0.08
+			if rem_kg <= 0.001:
+				var fmat := md.get("flag_mat", null) as StandardMaterial3D
+				if fmat:
+					fmat.albedo_color = Color(0.45, 0.35, 0.35)
+					fmat.emission = Color(0.35, 0.16, 0.16)
+					fmat.emission_energy_multiplier = 0.5
 			_carrying_canister = true
 			if _carry_canister:
 				_carry_canister.visible = true
 			if _audio:
 				_audio.play_chime()
 			print("[EXTRACT] LOADED kg=%.1f ice=%.1f" % [_load_kg, conc])
-			_say("extract_loaded", "Canister loaded: %.1f kg icy regolith (%.1f%% ice)." % [_load_kg, conc])
+			print("[EXTRACT] DEPLETE site=%d extracted=%.1f remaining=%.1f" % [hs_n, _load_kg, rem_kg])
+			_say("extract_loaded", "Canister loaded: %.1f kg icy regolith (%.1f%% ice). Site remaining: %.1f kg." % [_load_kg, conc, rem_kg])
 			if _objectives and _objectives.notify_event("extract_loaded"):
 				_update_guide_light()
 			_register_interact_points()
@@ -2733,6 +3540,17 @@ func _tick_walking(dt: float) -> void:
 		_bound_warned = false
 
 	var ground_y := sample_terrain_y(player_pos.x, player_pos.z)
+	if _hls_cargo:
+		var cl := _hls_cargo.to_local(player_pos)
+		if absf(cl.x) <= 2.9 and cl.z >= -2.9 and cl.z <= 7.8:
+			if cl.z > 3.5:
+				var rt := clampf((cl.z - 3.5) / 4.0, 0.0, 1.0)
+				ground_y = maxf(ground_y, _hls_cargo.position.y + lerpf(0.0, -1.8, rt))
+			elif _depot_hatch_open or cl.z < 3.5:
+				ground_y = _hls_cargo.position.y
+			else:
+				var pushed := _hls_cargo.to_global(Vector3(cl.x, 0.0, 3.7))
+				player_pos.x = pushed.x; player_pos.z = pushed.z
 	if player_pos.y < ground_y - 4.0:
 		respawn_at_airlock("fall_recovery")
 		return
@@ -2772,13 +3590,16 @@ func _tick_driving(dt: float) -> void:
 		if fwd_test.x > 0.2:
 			throt = 0.0
 
+	var sc := _loop.get_rover_speed_scale()
+	var max_spd := ROVER_MAX_SPEED * sc
+	var acc := ROVER_ACCEL * sc
 	if absf(throt) > 0.05:
-		rover_speed = move_toward(rover_speed, throt * ROVER_MAX_SPEED, ROVER_ACCEL * dt)
+		rover_speed = move_toward(rover_speed, throt * max_spd, acc * dt)
 		if not _rover_drive_logged:
 			_rover_drive_logged = true
-			print("[ROVER] DRIVE_START speed_cap=%.1f" % ROVER_MAX_SPEED)
+			print("[ROVER] DRIVE_START speed_cap=%.2f" % max_spd)
 	else:
-		rover_speed = move_toward(rover_speed, 0.0, ROVER_ACCEL * 1.4 * dt)
+		rover_speed = move_toward(rover_speed, 0.0, acc * 1.4 * dt)
 
 	if absf(rover_speed) > 0.10:
 		rover_yaw = wrapf(rover_yaw - steer * ROVER_TURN_RATE * signf(rover_speed) * dt, -PI, PI)
@@ -2964,13 +3785,34 @@ func _update_guide_light() -> void:
 		var best_p := Vector3(PROSPECT_HOTSPOTS[0]["pos"].x, sample_terrain_y(PROSPECT_HOTSPOTS[0]["pos"].x, PROSPECT_HOTSPOTS[0]["pos"].y), PROSPECT_HOTSPOTS[0]["pos"].y)
 		var best_d := INF
 		for md in _survey_markers:
-			if not bool(md.get("extracted", false)):
+			var hs_id := int(md.get("hotspot", 1))
+			if not _loop.is_site_depleted(hs_id):
 				var mp := md["pos"] as Vector3
 				var d := player_pos.distance_to(mp)
 				if d < best_d:
 					best_d = d; best_p = mp
 		_guide_light.visible = true
 		_guide_light.position = best_p + Vector3(0.0, 0.05, 0.0)
+	elif anc == "rover_load":
+		_guide_light.visible = true
+		_guide_light.position = rover_pos + Vector3(0.0, 0.85, 0.0)
+	elif anc == "hopper_bin":
+		_guide_light.visible = true
+		if _on_airlock_deck:
+			_guide_light.position = Vector3(1.12, ELEVATOR_TOP_Y + 0.85, 4.10)
+		else:
+			_guide_light.position = Vector3(0.0, sample_terrain_y(0.0, ELEVATOR_Z) + 0.25, ELEVATOR_Z)
+	elif anc == "deck2_processor":
+		_guide_light.visible = true
+		_guide_light.position = Vector3(1.12, ELEVATOR_TOP_Y + 0.85, 2.95)
+	elif anc == "depot_target":
+		_guide_light.visible = true
+		if _on_airlock_deck and not _carrying_canister:
+			_guide_light.position = Vector3(1.12, ELEVATOR_TOP_Y + 0.85, 2.95)
+		elif _carrying_canister:
+			_guide_light.position = _depot_cradle_pos if _depot_hatch_open else _depot_hatch_pos
+		else:
+			_guide_light.position = rover_pos + Vector3(0.0, 0.85, 0.0)
 	else:
 		_guide_light.visible = false
 
@@ -3134,6 +3976,11 @@ func _start_extraction(marker_idx: int) -> void:
 	var md: Dictionary = _survey_markers[marker_idx]
 	var mpos := md["pos"] as Vector3
 	var hs_n := int(md.get("hotspot", 1))
+	_loop.ensure_reserve_logged(hs_n)
+	if _loop.is_site_depleted(hs_n):
+		print("[EXTRACT] REFUSED hotspot=%d reason=depleted" % hs_n)
+		_show_refusal_hint("SITE DEPLETED")
+		return
 	if player_pos.distance_to(mpos) > 4.5:
 		print("[EXTRACT] REFUSED hotspot=%d reason=zone" % hs_n)
 		_show_refusal_hint("STEP CLOSER — MARKED HOTSPOT")
@@ -3283,6 +4130,14 @@ func handle_world_tap(ray_orig: Vector3, ray_dir: Vector3) -> bool:
 			var de_top := _ray_aabb_dist(ray_orig, ray_dir, _elevator_group.global_transform, AABB(Vector3(-1.5, -0.3, -1.5), Vector3(3.0, 2.6, 3.0)), 8.0)
 			if de_top < best_d:
 				best_d = de_top; best_kind = "step_off_top"
+		if _hopper_node:
+			var dh := _ray_sphere_dist(ray_orig, ray_dir, _hopper_node.global_position + Vector3(0.0, 0.45, 0.0), 0.75, max_dist)
+			if dh < best_d:
+				best_d = dh; best_kind = "deposit_hopper"
+		if _processor_node:
+			var dp := _ray_sphere_dist(ray_orig, ray_dir, _processor_node.global_position + Vector3(0.0, 0.75, 0.0), 0.85, max_dist)
+			if dp < best_d:
+				best_d = dp; best_kind = "process_batch"
 	else:
 		var db_btn := _ray_sphere_dist(ray_orig, ray_dir, _bot_call_world + Vector3(0.0, 1.10, 0.0), 0.48, max_dist)
 		if db_btn < best_d:
@@ -3295,7 +4150,14 @@ func handle_world_tap(ray_orig: Vector3, ray_dir: Vector3) -> bool:
 		if _rover:
 			var dr := _ray_sphere_dist(ray_orig, ray_dir, rover_pos + Vector3(0.0, 0.95, 0.0), 1.85, max_dist)
 			if dr < best_d:
-				best_d = dr; best_kind = "board_rover"
+				best_d = dr; best_kind = "load_rover" if _carrying_canister else "board_rover"
+		if _hls_cargo:
+			var ddh := _ray_sphere_dist(ray_orig, ray_dir, _depot_hatch_pos + Vector3(0.0, 1.15, 0.0), 1.65, max_dist)
+			if ddh < best_d:
+				best_d = ddh; best_kind = "depot_hatch"
+			var ddc := _ray_sphere_dist(ray_orig, ray_dir, _depot_cradle_pos, 0.95, max_dist)
+			if ddc < best_d:
+				best_d = ddc; best_kind = "deposit_depot"
 		if _at_elev_bottom_arrival() and _elevator_group:
 			var de_bot := _ray_aabb_dist(ray_orig, ray_dir, _elevator_group.global_transform, AABB(Vector3(-1.5, -0.3, -1.5), Vector3(3.0, 2.6, 3.0)), 8.0)
 			if de_bot < best_d:
@@ -3309,6 +4171,16 @@ func handle_world_tap(ray_orig: Vector3, ray_dir: Vector3) -> bool:
 		_step_off_elevator()
 	elif best_kind == "step_off_top":
 		_step_off_elevator_top()
+	elif best_kind == "deposit_hopper":
+		_registry.execute("deposit_hopper")
+	elif best_kind == "process_batch":
+		_registry.execute("process_batch")
+	elif best_kind == "load_rover":
+		_registry.execute("load_rover")
+	elif best_kind == "depot_hatch":
+		_registry.execute("depot_hatch")
+	elif best_kind == "deposit_depot":
+		_registry.execute("deposit_depot")
 	elif best_kind == "call_top":
 		if elev_y >= ELEVATOR_TOP_Y - 0.8 or elev_dir > 0:
 			print("[ELEV] REFUSED ctrl=call_top reason=busy")
@@ -3414,6 +4286,7 @@ func hatch_carry_to(pos: Vector3) -> void:
 	_on_airlock_deck = true
 	_player_deck = 1 if pos.y >= DECK1_Y - 1.5 else 2
 	_update_head_rig()
+	_update_robot_unit(0.0)
 
 
 func hatch_end_carry() -> void:
@@ -3496,22 +4369,27 @@ func _refresh_hud(_force: bool) -> void:
 				]
 
 		var trend_glyph := "▲" if _scan_trend == "RISING" else ("▼" if _scan_trend == "FALLING" else "—")
+		var r_cargo := _loop.get_rover_cargo_kg()
+		var hs_cur := _nearest_hotspot_idx(rover_pos if mode == Mode.DRIVING else player_pos)
+		var rem_cur := _loop.get_site_remaining(hs_cur)
+		var scan_sub := "DEPLETED" if rem_cur <= 0.001 else ("REMAINING %.1f KG" % rem_cur)
 		var metrics_arr: Array = [
 			{"label": "ELEV / ALT", "value": "%.1f M" % (elev_y if mode == Mode.ELEVATOR else player_pos.y)},
-			{"label": "COOLANT", "value": "%.0f%%" % o2_pct},
-			{"label": "LOAD" if _carrying_canister else ("ICE CONC" if scanner_active else "POWER"), "value": ("%.1f KG" % _load_kg) if _carrying_canister else (("%.1f%% %s" % [_scan_conc, trend_glyph]) if scanner_active else ("%.0f%%" % power_pct))},
+			{"label": "ROVER CARGO" if (mode == Mode.DRIVING or r_cargo > 0.05) else "COOLANT", "value": ("%.1f/200 KG" % r_cargo) if (mode == Mode.DRIVING or r_cargo > 0.05) else ("%.0f%%" % o2_pct)},
+			{"label": "CARRY LOAD" if _carrying_canister else ("ICE CONC" if scanner_active else "POWER"), "value": ("%.1f %s" % [_load_kg, "L" if _carry_kind == "water" else "KG"]) if _carrying_canister else (("%.1f%% %s" % [_scan_conc, trend_glyph]) if scanner_active else ("%.0f%%" % power_pct))},
 		]
 		var bars_arr: Array = [
 			{"label": "COOLANT LOOP", "pct": o2_pct, "text": "%.0f%%" % o2_pct, "color_tag": "warn" if o2_pct < 25.0 else "accent"},
-			{"label": "ICE SCAN (%s)" % _scan_trend if scanner_active else "DUST", "pct": _scan_conc if scanner_active else dust_pct, "text": ("%.1f%%" % _scan_conc) if scanner_active else ("%.0f%%" % dust_pct), "color_tag": "accent"},
+			{"label": "ICE SCAN (%s) · %s" % [_scan_trend, scan_sub] if scanner_active else "DUST", "pct": _scan_conc if scanner_active else dust_pct, "text": ("%.1f%%" % _scan_conc) if scanner_active else ("%.0f%%" % dust_pct), "color_tag": "accent"},
 		]
 
 		var obj_line := _objectives.get_hud_line(_on_airlock_deck) if _objectives else "OBJECTIVE — Prospect the shadow"
+		var sub_line := "SHACKLETON RIM · H2O %.1fL · O2 %.1f · H2 %.1f" % [_loop.tank_water_L, _loop.tank_o2_kg, _loop.tank_h2_kg] if _on_airlock_deck else "SHACKLETON RIM · M:%d · S:%d/%d" % [_survey_markers.size(), _completed_stops.size(), _stops.size()]
 		var hud_cap := _refusal_hint if not _refusal_hint.is_empty() else _current_caption
 		panel.set_content({
 			"dialect": "spacex",
 			"title": "OPT-SHK-01 · %s" % mode_lbl,
-			"subtitle": "SHACKLETON RIM · %s · MARKERS %d · STOPS %d/%d" % [LOCK_DATE, _survey_markers.size(), _completed_stops.size(), _stops.size()],
+			"subtitle": sub_line,
 			"badge": "EXTRACTING" if _extracting else (("SCAN %.0f%%" % _scan_conc) if scanner_active else ("SHADOW" if in_shadow else ("LOW COOLANT" if o2_pct < 25.0 else "NOMINAL"))),
 			"metrics": metrics_arr,
 			"bars": bars_arr,

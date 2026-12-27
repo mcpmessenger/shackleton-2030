@@ -78,6 +78,8 @@ var _mat_glove: StandardMaterial3D
 var _hands := {}
 var _snap_cooldown: float = 0.0
 var _desktop_mode := false
+const ROBOT_UNIT_SCRIPT = preload("res://scripts/robot_unit.gd")
+var _robot: Node3D = null
 var _xr_active := false
 var _xr_session_ready := false
 var _xr_recentered := false
@@ -180,8 +182,14 @@ func build(handrail_registry: HandrailRegistry, colliders: Array[Dictionary]) ->
 	camera.position = Vector3(0.0, 1.70, 0.0) # desktop eye height; OpenXR overrides in HMD
 	camera.current = true
 	camera.near = 0.04
-	camera.far = 2800.0 # covers real NASA LOLA terrain + horizon skirt + Earth + stars
+	camera.far = 5000.0 # covers real NASA LOLA terrain + horizon skirt + Earth + stars
+	camera.cull_mask = 1 | 4 # cull RobotUnit head/visor layer (2) from FP camera
 	origin.add_child(camera)
+
+	_robot = ROBOT_UNIT_SCRIPT.new()
+	_robot.name = "CabinRobotUnit"
+	add_child(_robot)
+	_robot.build(false)
 
 	_mat_glove = StandardMaterial3D.new()
 	_mat_glove.albedo_color = Color(0.90, 0.92, 0.95)
@@ -532,6 +540,7 @@ func _make_hand(tracker: String, ring_color: Color) -> Dictionary:
 	gm.size = Vector3(0.068, 0.048, 0.135)
 	glove.mesh = gm
 	glove.material_override = _mat_glove
+	glove.visible = false
 	c.add_child(glove)
 
 	var ring_mat := StandardMaterial3D.new()
@@ -552,6 +561,7 @@ func _make_hand(tracker: String, ring_color: Color) -> Dictionary:
 	ring.material_override = ring_mat
 	ring.rotation_degrees = Vector3(90.0, 0.0, 0.0)
 	ring.position = Vector3(0.0, 0.0, 0.072)
+	ring.visible = false
 	c.add_child(ring)
 
 	var laser := MeshInstance3D.new()
@@ -752,6 +762,22 @@ func _physics_process(delta: float) -> void:
 	var inp := _read_inputs(delta)
 	_step_locomotion(delta, inp)
 	_update_fullscreen_transform()
+	_update_robot_unit(delta)
+
+
+func _update_robot_unit(delta: float) -> void:
+	if _robot == null or camera == null:
+		return
+	var cam_fwd := -camera.global_transform.basis.z
+	var cam_yaw := atan2(-cam_fwd.x, -cam_fwd.z)
+	var cam_pitch := asin(clampf(cam_fwd.y, -0.99, 0.99))
+	var body_pos := camera.global_position - Vector3(0.0, 1.56, 0.0) - Vector3(cam_fwd.x, 0.0, cam_fwd.z).normalized() * 0.16
+	var l_active: bool = bool(_hands["left"]["grabbing"] if _hands.has("left") else false) or (left_ctrl != null and left_ctrl.get_is_active())
+	var r_active: bool = bool(_hands["right"]["grabbing"] if _hands.has("right") else false) or (right_ctrl != null and right_ctrl.get_is_active())
+	var l_pos := left_ctrl.global_position if left_ctrl != null else body_pos
+	var r_pos := right_ctrl.global_position if right_ctrl != null else body_pos
+	_robot.set_seated(is_seated)
+	_robot.update_pose(delta, body_pos, cam_yaw, cam_pitch, l_pos, r_pos, l_active, r_active, false)
 
 
 func _read_inputs(delta: float) -> Dictionary:

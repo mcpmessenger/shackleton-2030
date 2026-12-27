@@ -123,7 +123,8 @@ func _build_menu_rig() -> void:
 	menu_cam = XRCamera3D.new()
 	menu_cam.name = "MenuXRCamera"
 	menu_cam.near = 0.08
-	menu_cam.far = 3600.0
+	menu_cam.far = 5000.0
+	menu_cam.cull_mask = 1 | 4 | 8
 	menu_origin.add_child(menu_cam)
 
 	menu_left = XRController3D.new()
