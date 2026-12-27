@@ -145,7 +145,9 @@ class ConsoleCanvas extends Control:
 				_draw_bar(Rect2(x, y + 28, w * 0.48, 28), "O2 / COOLANT", o2, o2 < 40.0, o2 < 25.0)
 				_draw_bar(Rect2(x + w * 0.52, y + 28, w * 0.48, 28), "POWER CELL", pwr, pwr < 40.0, pwr < 25.0)
 				_draw_bar(Rect2(x, y + 68, w * 0.48, 28), "REGOLITH DUST", dust, dust > 60.0, dust > 85.0)
-				_t(Vector2(x + w * 0.52, y + 72), "HEADLAMP: %s" % ("ON" if bool(state.get("headlights", false)) else "OFF"), 14, Color(0.75, 0.90, 1.0))
+				_t(Vector2(x + w * 0.52, y + 66), "HEADLAMP: %s" % ("ON" if bool(state.get("headlights", false)) else "OFF"), 13, Color(0.75, 0.90, 1.0))
+				_t(Vector2(x, y + 98), "TANKS — WATER %.1f L · O2 %.1f KG · H2 %.1f KG" % [float(state.get("tank_water_L", 0.0)), float(state.get("tank_o2_kg", 0.0)), float(state.get("tank_h2_kg", 0.0))], 12, Color(0.45, 0.92, 1.0))
+				_t(Vector2(x, y + 116), "DEPOT — SHIPMENT %d · WATER %.1f L · PROPELLANT %.1f KG" % [int(state.get("depot_shipments", 0)), float(state.get("depot_water_L", 0.0)), float(state.get("depot_h2_kg", 0.0))], 12, Color(0.95, 0.78, 0.30))
 				var by := y + h - 40.0
 				var bw := (w - 18.0) / 4.0
 				_reg_btn("headlights", "LIGHTS", Rect2(x, by, bw, 36), bool(state.get("headlights", false)))
@@ -173,18 +175,20 @@ class ConsoleCanvas extends Control:
 				var by := y + h - 40.0
 				var at_end := bool(state.get("at_elev_bottom", false)) or bool(state.get("at_elev_top", false))
 				if at_end:
-					var bw := (w - 24.0) / 5.0
+					var bw := (w - 30.0) / 6.0
 					_reg_btn("step_off_elevator", "STEP OFF", Rect2(x, by, bw, 36), true)
+					_reg_btn("freight_up", "FREIGHT UP", Rect2(x + bw + 6, by, bw, 36))
+					_reg_btn("call_top", "CALL TOP", Rect2(x + (bw + 6) * 2, by, bw, 36))
+					_reg_btn("call_bottom", "CALL SURF", Rect2(x + (bw + 6) * 3, by, bw, 36))
+					_reg_btn("elev_down", "RIDE DOWN", Rect2(x + (bw + 6) * 4, by, bw, 36), false)
+					_reg_btn("elev_up", "RIDE UP", Rect2(x + (bw + 6) * 5, by, bw, 36), false)
+				else:
+					var bw := (w - 24.0) / 5.0
+					_reg_btn("freight_up", "FREIGHT UP", Rect2(x, by, bw, 36))
 					_reg_btn("call_top", "CALL TOP", Rect2(x + bw + 6, by, bw, 36))
 					_reg_btn("call_bottom", "CALL SURF", Rect2(x + (bw + 6) * 2, by, bw, 36))
-					_reg_btn("elev_down", "RIDE DOWN", Rect2(x + (bw + 6) * 3, by, bw, 36), false)
-					_reg_btn("elev_up", "RIDE UP", Rect2(x + (bw + 6) * 4, by, bw, 36), false)
-				else:
-					var bw := (w - 18.0) / 4.0
-					_reg_btn("call_top", "CALL TOP", Rect2(x, by, bw, 36))
-					_reg_btn("call_bottom", "CALL SURFACE", Rect2(x + bw + 6, by, bw, 36))
-					_reg_btn("elev_down", "RIDE DOWN", Rect2(x + (bw + 6) * 2, by, bw, 36), true)
-					_reg_btn("elev_up", "RIDE UP", Rect2(x + (bw + 6) * 3, by, bw, 36), true)
+					_reg_btn("elev_down", "RIDE DOWN", Rect2(x + (bw + 6) * 3, by, bw, 36), true)
+					_reg_btn("elev_up", "RIDE UP", Rect2(x + (bw + 6) * 4, by, bw, 36), true)
 			"MAP":
 				var mr := Rect2(x, y, w, h - 4.0)
 				draw_rect(mr, Color(0.02, 0.035, 0.055, 1.0))
@@ -223,18 +227,34 @@ class ConsoleCanvas extends Control:
 				var trend := str(state.get("scan_trend", "STEADY"))
 				var m_cnt := int(state.get("marker_count", 0))
 				var load_kg := float(state.get("load_kg", 0.0))
-				var ext_s := "EXTRACTING" if bool(state.get("extracting", false)) else ("LOADED %.1f KG" % load_kg if bool(state.get("carrying", false)) else "IDLE")
-				_t(Vector2(x, y + 4), "SCANNER: %s   ICE: %.1f%% (%s)" % ["ACTIVE" if scan_on else "STANDBY", conc, trend], 15, STATUS_NOMINAL if scan_on else Color(0.75, 0.85, 0.95))
-				_t(Vector2(x, y + 32), "MARKERS: %d   CARGO RIG: %s" % [m_cnt, ext_s], 15, Color(0.84, 0.94, 1.0))
-				var by := y + h - 40.0
-				var bw := (w - 18.0) / 4.0
-				_reg_btn("toggle_scanner", "SCAN (%s)" % ("ON" if scan_on else "OFF"), Rect2(x, by, bw, 36), scan_on)
-				_reg_btn("drop_marker", "DROP MARKER", Rect2(x + bw + 6, by, bw, 36))
-				_reg_btn("extract_regolith", "EXTRACT", Rect2(x + (bw + 6) * 2, by, bw, 36), true)
+				var site_rem := float(state.get("site_remaining_kg", -1.0))
+				var site_str := ("DEPLETED" if site_rem <= 0.001 else "REMAINING %.1f KG" % site_rem) if site_rem >= 0.0 else ""
+				var r_kg := float(state.get("rover_cargo_kg", 0.0))
+				var r_ice := float(state.get("rover_ice_kg", 0.0))
+				var r_reg := int(state.get("rover_reg_cnt", 0))
+				var r_prod := int(state.get("rover_prod_cnt", 0))
+				var sp_kg := float(state.get("stockpile_kg", 0.0))
+				var sp_ice := float(state.get("stockpile_ice_kg", 0.0))
+				_t(Vector2(x, y + 2), "SCANNER: %s · ICE: %.1f%% (%s) %s" % ["ACTIVE" if scan_on else "STANDBY", conc, trend, site_str], 13, STATUS_NOMINAL if scan_on else Color(0.75, 0.85, 0.95))
+				_t(Vector2(x, y + 20), "CARGO %.1f / 200 KG · %d CANISTERS (REG %d / PROD %d) · ICE %.1f KG" % [r_kg, r_reg + r_prod, r_reg, r_prod, r_ice], 12, Color(0.95, 0.82, 0.35))
+				_t(Vector2(x, y + 38), "STOCKPILE %.1f KG · ICE %.1f KG   (O2 RESERVED FOR HLS)" % [sp_kg, sp_ice], 12, Color(0.55, 0.90, 1.0))
+				_t(Vector2(x, y + 56), "CARRY: %s   PROC: %s" % [("LOADED %.1f KG" % load_kg if bool(state.get("carrying", false)) else "EMPTY"), ("RUNNING %.0fs" % float(state.get("proc_elapsed", 0.0)) if bool(state.get("processing", false)) else "IDLE")], 12, Color(0.84, 0.94, 1.0))
+				var by1 := y + h - 76.0
+				var by2 := y + h - 38.0
+				var bw := (w - 24.0) / 5.0
+				_reg_btn("toggle_scanner", "SCAN (%s)" % ("ON" if scan_on else "OFF"), Rect2(x, by1, bw, 32), scan_on)
+				_reg_btn("drop_marker", "MARKER", Rect2(x + bw + 6, by1, bw, 32))
+				_reg_btn("extract_regolith", "EXTRACT", Rect2(x + (bw + 6) * 2, by1, bw, 32), true)
+				_reg_btn("load_rover", "LOAD ROVER", Rect2(x + (bw + 6) * 3, by1, bw, 32))
+				_reg_btn("unload_rover", "UNLOAD", Rect2(x + (bw + 6) * 4, by1, bw, 32))
+				_reg_btn("deposit_hopper", "DEP HOPPER", Rect2(x, by2, bw, 32))
+				_reg_btn("process_batch", "PROCESS", Rect2(x + bw + 6, by2, bw, 32), true)
+				_reg_btn("fill_water", "FILL H2O", Rect2(x + (bw + 6) * 2, by2, bw, 32))
+				_reg_btn("fill_propellant", "FILL H2", Rect2(x + (bw + 6) * 3, by2, bw, 32))
 				if str(state.get("mode_label", "")).find("DRIVE") != -1:
-					_reg_btn("exit_rover", "STEP DOWN", Rect2(x + (bw + 6) * 3, by, bw, 36))
+					_reg_btn("exit_rover", "STEP DOWN", Rect2(x + (bw + 6) * 4, by2, bw, 32))
 				else:
-					_reg_btn("board_rover", "BOARD ROVER", Rect2(x + (bw + 6) * 3, by, bw, 36))
+					_reg_btn("deposit_depot", "DEP DEPOT", Rect2(x + (bw + 6) * 4, by2, bw, 32))
 			"COMMS":
 				_t(Vector2(x, y + 2), str(state.get("objective", "OBJECTIVE — Nominal")), 13, ACCENT, HORIZONTAL_ALIGNMENT_LEFT, w)
 				var v_msg := str(state.get("voice_status", "VOICE PALETTE READY"))
@@ -252,18 +272,24 @@ class ConsoleCanvas extends Control:
 					["toggle_scanner", "SCAN"],
 					["drop_marker", "MARKER"],
 					["extract_regolith", "EXTRACT"],
+					["load_rover", "LOAD ROVER"],
+					["freight_up", "FREIGHT UP"],
+					["deposit_hopper", "DEP HOPPER"],
+					["process_batch", "PROCESS"],
+					["fill_water", "FILL H2O"],
+					["fill_propellant", "FILL H2"],
+					["deposit_depot", "DEP DEPOT"],
 					["stop_move", "STOP"],
-					["headlights", "LIGHTS"],
 					["status_callout", "STATUS"],
 				]
-				var cols := 4
-				var cw := (w - float(cols - 1) * 5.0) / float(cols)
-				var ch := 24.0
+				var cols := 5
+				var cw := (w - float(cols - 1) * 4.0) / float(cols)
+				var ch := 23.0
 				var sy := y + 46.0
 				for i in range(cmds.size()):
 					var r := i / cols
 					var c := i % cols
-					var rect := Rect2(x + float(c) * (cw + 5.0), sy + float(r) * (ch + 5.0), cw, ch)
+					var rect := Rect2(x + float(c) * (cw + 4.0), sy + float(r) * (ch + 4.0), cw, ch)
 					_reg_btn(cmds[i][0], cmds[i][1], rect)
 			"DEV":
 				_t(Vector2(x, y + 4), "DEV PHASE CONTROLS (DEBUG BUILD ONLY)", 14, STATUS_CAUTION)

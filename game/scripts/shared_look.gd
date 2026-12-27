@@ -29,6 +29,16 @@ func is_lmb_drag() -> bool:
 	return _lmb_dragged
 
 
+func is_dragging() -> bool:
+	return _mouse_dragging or _lmb_dragged
+
+
+func release_lock() -> void:
+	_mouse_dragging = false
+	_lmb_down = false
+	_lmb_dragged = false
+
+
 func handle_mouse_event(event: InputEvent, pointer_locked: bool = false) -> bool:
 	if event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton

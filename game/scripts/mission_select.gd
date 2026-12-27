@@ -85,14 +85,15 @@ func _refresh_panel() -> void:
 		{"id": "descent", "label": "7  ·  POWERED DESCENT  (1,000 M → SHACKLETON RIM)", "sub": "Raptor profile → 100 m methox ring handover → dust sheet → landing", "rect": Rect2(26, 386, 446, 80), "accent": true},
 		{"id": "surface", "label": "8  ·  SURFACE / EVA  (AIRLOCK → ROVER)", "sub": "Walkable airlock cycle, 35 m elevator, EVA-1 & LTV rover", "rect": Rect2(488, 386, 446, 80), "accent": true},
 	]
+	var depot_s := "DEPOT (SESSION) — SHIPMENT %d · WATER %.1f L · PROPELLANT %.1f KG" % [LoopState.session_depot_shipments, LoopState.session_depot_water_L, LoopState.session_depot_h2_kg]
 	panel.set_content({
 		"dialect": "spacex",
 		"title": "SHACKLETON 2030  ·  MISSION SELECT",
 		"subtitle": "ACTIVE SPINE: HLS CABIN → DESCENT → SURFACE",
 		"badge": _computer_status,
-		"status_line": "SELECT WITH RAY + TRIGGER / LMB / GAMEPAD A  ·  OR KEYS 0, 1, 4–8",
+		"status_line": depot_s,
 		"credit": "EARTH: NASA GIBS (RECENT)  ·  MOON: NASA LOLA",
-		"caption": "NEW GAME starts in the HLS cabin. Prologue entries (1, 4, 5) remain available.",
+		"caption": "SELECT WITH RAY + TRIGGER / LMB / GAMEPAD A  ·  OR KEYS 0, 1, 4–8",
 		"buttons": btns,
 	})
 

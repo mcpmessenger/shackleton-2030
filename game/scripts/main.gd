@@ -434,8 +434,8 @@ func _enter_cabin(from_beat5: bool) -> void:
 		_cabin_console.name = "FloatCabinConsole"
 		cabin_root.add_child(_cabin_console)
 		_cabin_console.build(640, 320, Vector2(0.84, 0.42), "float_cabin_console", "FLOAT CABIN · SHACKLETON 2030", "COMMS", _cabin_registry, false)
-		_cabin_console.position = Vector3(-0.68, 1.52, -0.95)
-		_cabin_console.look_at(Vector3(0.0, 1.65, 1.85), Vector3.UP)
+		_cabin_console.position = Vector3(-2.65, 1.82, 2.35)
+		_cabin_console.look_at(Vector3(0.0, 1.82, 0.0), Vector3.UP)
 		_cabin_console.rotate_object_local(Vector3.UP, PI)
 		_cabin_console.action_requested.connect(func(aid: String) -> void:
 			if _cabin_registry: _cabin_registry.execute(aid)
@@ -458,7 +458,7 @@ func _enter_cabin(from_beat5: bool) -> void:
 		all_monitors.append_array(orion_tunnel.get_orion_monitors())
 	rig.set_displays(all_monitors)
 	if _cabin_console:
-		rig.shared_interact.register_display_anchor("float_cabin_console", Vector3(-0.45, 1.38, 0.72), _cabin_console.global_position, "float_cabin")
+		rig.shared_interact.register_display_anchor("float_cabin_console", Vector3(-1.65, 1.82, 1.45), _cabin_console.global_position, "float_cabin")
 	for d in displays:
 		var d_pos := (d as Node3D).global_position
 		var to_center := (Vector3(0.0, d_pos.y, 0.0) - d_pos).normalized()

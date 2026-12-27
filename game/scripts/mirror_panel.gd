@@ -9,6 +9,9 @@ var panel_id: String = ""
 var is_active: bool = false
 var zone_min: Vector3 = Vector3.ZERO
 var zone_max: Vector3 = Vector3.ZERO
+var use_cyl_zone: bool = false
+var zone_cyl_center: Vector2 = Vector2.ZERO
+var zone_cyl_radius: float = 0.0
 var panel_size: Vector2 = Vector2(0.84, 1.04)
 var tri_count: int = 0
 
@@ -104,12 +107,23 @@ void fragment() {
 		tri_count += 12
 
 
+func set_cyl_zone(center_xz: Vector2, radius: float) -> void:
+	use_cyl_zone = true
+	zone_cyl_center = center_xz
+	zone_cyl_radius = radius
+
+
 func is_player_in_zone(pos: Vector3) -> bool:
-	return (
+	var in_box := (
 		pos.x >= zone_min.x and pos.x <= zone_max.x and
 		pos.y >= zone_min.y and pos.y <= zone_max.y and
 		pos.z >= zone_min.z and pos.z <= zone_max.z
 	)
+	if not in_box:
+		return false
+	if use_cyl_zone:
+		return Vector2(pos.x - zone_cyl_center.x, pos.z - zone_cyl_center.y).length() <= zone_cyl_radius
+	return true
 
 
 func set_active(active: bool) -> void:
