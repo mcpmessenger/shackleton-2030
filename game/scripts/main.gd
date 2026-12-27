@@ -57,6 +57,12 @@ var _controls_hint_cleared := false
 var _unit_boot_elapsed := 0.0
 var _unit_boot_stage := 0
 var _unit_boot_done := false
+var _seated_wakeup_active := false
+var _has_unbuckled_once := false
+var _belt_animating := false
+var _belt_anim_t := 0.0
+var _belt_hint_timer := 0.0
+var _belt_hint_text := ""
 var _lmb_down := false
 var _lmb_dragged := false
 var _lmb_press_pos := Vector2.ZERO
@@ -228,6 +234,12 @@ func _enter_mode(mode: String, is_full_run: bool, from_beat5: bool = false) -> v
 	_unit_boot_elapsed = 0.0
 	_unit_boot_stage = 0
 	_unit_boot_done = false
+	_seated_wakeup_active = false
+	_has_unbuckled_once = false
+	_belt_animating = false
+	_belt_anim_t = 0.0
+	_belt_hint_timer = 0.0
+	_belt_hint_text = ""
 	_verify_fired_probes.clear()
 	_verify_menu_opened = false
 	_verify_menu_tapped = false
@@ -411,6 +423,9 @@ func _enter_cabin(from_beat5: bool) -> void:
 
 	if not bool(_verify_cfg.get("no_comms_ui", false)):
 		_cabin_registry = ActionRegistry.new()
+		_cabin_registry.register_action("unbuckle_seatbelt", "UNBUCKLE SEATBELT", func() -> bool: return rig != null and rig.is_belted, func() -> String: return "SEATBELT ALREADY RELEASED", func() -> void:
+			_execute_unbuckle()
+		)
 		_cabin_registry.register_action("status_callout", "STATUS", func() -> bool: return true, func() -> String: return "", func() -> void:
 			if computer: computer.speak_line("cabin_status", "on_first_spawn", "Cabin nominal. %.1f kPa, power %.0f%%." % [ship_state.cabin_pressure_kpa, ship_state.batt1_pct], "CABIN NOMINAL")
 		)
@@ -471,11 +486,11 @@ func _enter_cabin(from_beat5: bool) -> void:
 		if cid == "seat_port" or cid == "seat_stbd":
 			var xf: Transform3D = col["transform"]
 			var fwd := -xf.basis.z.normalized()
-			var eye_w := xf.origin + Vector3(0.0, 0.44, -0.02)
+			var eye_w := xf.origin + Vector3(0.0, 0.56, 0.0) + fwd * 0.14
 			if cabin.seat_anchors.has(cid):
 				var anc_m := cabin.seat_anchors[cid] as Marker3D
 				if anc_m:
-					eye_w = anc_m.global_position + Vector3(0.0, 0.09 + 0.44, -0.02)
+					eye_w = anc_m.global_position + Vector3(0.0, 0.80, 0.0) + fwd * 0.14
 			seat_list.append({
 				"id": cid,
 				"occupied": false,
@@ -487,6 +502,23 @@ func _enter_cabin(from_beat5: bool) -> void:
 	if orion_tunnel and orion_tunnel.has_method("get_capsule_seat_targets"):
 		seat_list.append_array(orion_tunnel.get_capsule_seat_targets())
 	rig.set_seat_targets(seat_list)
+
+	if full_run and not from_beat5:
+		for s in seat_list:
+			if str(s.get("id", "")) == "seat_port":
+				_seated_wakeup_active = true
+				objectives.set_briefing_active(true)
+				rig.occupy_seat_belted(s)
+				rig.set_buckle_target(cabin.get_buckle_world_pos(), 0.28)
+				cabin.set_seatbelt_visible(true)
+				if rig._robot and rig._robot.has_method("start_wakeup"):
+					rig._robot.call("start_wakeup")
+				break
+	rig.buckle_clicked.connect(func():
+		if _cabin_registry and rig and rig.is_belted:
+			_cabin_registry.execute("unbuckle_seatbelt")
+	)
+	rig.movement_blocked_by_belt.connect(_on_belt_movement_blocked)
 
 	# Spawn blue (Pilot) companion in HLS cabin in "float" pose, raised 12 cm above floor, clear of spawn/tunnel/displays
 	var astro_scene := preload("res://crew/astronaut.tscn")
@@ -902,27 +934,50 @@ func _process(delta: float) -> void:
 			_verify_fired_probes[i] = true
 			computer.ask_question(str(pr.get("question", "")), str(pr.get("via", "probe")))
 
-	# Daily 0 unit boot sequence + Wave 1 callouts (muted on Orion side until unit enters HLS bay)
+	if _belt_animating and cabin:
+		_belt_anim_t = minf(_belt_anim_t + delta / 0.45, 1.0)
+		cabin.animate_unbuckle(_belt_anim_t)
+		if _belt_anim_t >= 1.0:
+			_belt_animating = false
+	if _belt_hint_timer > 0.0:
+		_belt_hint_timer = maxf(0.0, _belt_hint_timer - delta)
+		if _belt_hint_timer <= 0.0:
+			_belt_hint_text = ""
+
+	# Wake-up sequence (0..7s on NEW GAME seated start) + boot lines + directives
 	var in_hls_cabin := (orion_tunnel == null or orion_tunnel.first_cabin_arrival)
 	if in_hls_cabin and not _unit_boot_done:
 		_unit_boot_elapsed += delta
-		const BOOT_LINES := [
-			"OPT-SHK-01 BOOT · POWER BUS 28.4 V NOMINAL",
-			"COOLANT LOOP 100% · THERMAL RADIATORS NOMINAL",
-			"ACTUATORS CALIBRATED · 1/6-G + ZERO-G SERVO LIMITS LOADED",
-			"OPTICS ONLINE · STATION: SHACKLETON RIM · PERMANENT POSTING (ONE-WAY)",
+		const WAKE_LINES := [
+			"OPT-SHK-01 · STANDBY · POWER BUS INITIALIZING...",
+			"POWER BUS 28.4 V NOMINAL · COOLANT LOOP 100% · THERMAL NOMINAL",
+			"ACTUATORS CALIBRATED · 1/6-G + ZERO-G SERVO LIMITS LOADED · OPTICS ONLINE",
+			"UNIT DIRECTIVES — SHACKLETON STATION\n1. EXTRACT WATER ICE from the permanently shadowed field.\n2. HAUL it to the lander. PROCESS it. BANK the product in the cargo Starship.\nThe ledger is the record. Begin.",
 		]
-		var next_stage := mini(4, int(_unit_boot_elapsed / 0.75) + 1)
+		var next_stage := 1
+		if _unit_boot_elapsed >= 4.0:
+			next_stage = 4
+		elif _unit_boot_elapsed >= 2.6:
+			next_stage = 3
+		elif _unit_boot_elapsed >= 1.5:
+			next_stage = 2
 		while _unit_boot_stage < next_stage:
-			var msg: String = BOOT_LINES[_unit_boot_stage]
+			var msg: String = WAKE_LINES[_unit_boot_stage]
+			var cap_hdr := "UNIT DIRECTIVES · SHACKLETON STATION" if _unit_boot_stage == 3 else "UNIT OPT-SHK-01 · BOOT"
 			for d in displays:
-				d.set_caption("UNIT OPT-SHK-01 · BOOT", msg, true)
-			print("[UNIT] BOOT_STEP idx=%d line=\"%s\"" % [_unit_boot_stage + 1, msg])
+				d.set_caption(cap_hdr, msg, true)
+			print("[UNIT] BOOT_STEP idx=%d line=\"%s\"" % [_unit_boot_stage + 1, msg.replace("\n", " | ")])
 			_unit_boot_stage += 1
-		if _unit_boot_elapsed >= 3.0:
+		if _unit_boot_stage == 4 and _belt_hint_text.is_empty():
+			for d in displays:
+				if d._canvas and d._canvas.caption_id != "UNIT DIRECTIVES · SHACKLETON STATION":
+					d.set_caption("UNIT DIRECTIVES · SHACKLETON STATION", "1. EXTRACT WATER ICE from the permanently shadowed field. 2. HAUL it to the lander. PROCESS it. BANK the product in the cargo Starship. The ledger is the record. Begin.", true)
+		if _unit_boot_elapsed >= 7.0:
 			_unit_boot_done = true
+			objectives.set_briefing_active(false)
 			print("[UNIT] SYSTEMS_NOMINAL unit=OPT-SHK-01")
-	if _verify_probes.is_empty() and in_hls_cabin and _unit_boot_done:
+			print("[OBJECTIVE] MINING_LOOP_ADOPTED chain=\"prospect -> extract -> haul -> process -> bank\"")
+	if _verify_probes.is_empty() and in_hls_cabin and _unit_boot_done and not (rig and rig.is_belted):
 		if _elapsed >= SPAWN_CALLOUT_DELAY + 2.4 and not computer.has_fired("on_first_spawn"):
 			computer.trigger_event("on_first_spawn")
 		var dist_to_window := head_pos.distance_to(cabin.window_center_world)
@@ -938,14 +993,21 @@ func _process(delta: float) -> void:
 			_cabin_console_timer += delta
 			if _cabin_console_timer >= 0.35:
 				_cabin_console_timer = 0.0
+				var foot_txt := objectives.get_hud_line(true) if objectives else ""
+				if not _belt_hint_text.is_empty():
+					foot_txt = _belt_hint_text
+				elif not _unit_boot_done and _unit_boot_stage >= 4:
+					foot_txt = "1. EXTRACT WATER ICE · 2. HAUL · PROCESS · BANK · The ledger is the record."
 				_cabin_console.update_state_now({
 					"clock": "T+00:%02d:%02d" % [int(_mode_elapsed) / 60, int(_mode_elapsed) % 60],
 					"o2_pct": ship_state.cabin_pressure_kpa,
 					"power_pct": ship_state.batt1_pct,
 					"dust_pct": 0.0,
-					"mode_label": "FLOAT CABIN",
+					"mode_label": "SEATED · BELTED" if (rig and rig.is_belted) else "FLOAT CABIN",
 					"objective": objectives.get_hud_line(true) if objectives else "",
-					"status_level": "nominal",
+					"refusal": _belt_hint_text,
+					"footer_note": foot_txt,
+					"status_level": "caution" if (rig and rig.is_belted) else "nominal",
 				})
 
 	if _perf_timer >= PERF_LOG_SEC:
@@ -961,3 +1023,25 @@ func _process(delta: float) -> void:
 		])
 		_frames_in_window = 0
 		_perf_timer = 0.0
+
+
+func _execute_unbuckle() -> void:
+	if _has_unbuckled_once or rig == null or not rig.is_belted:
+		return
+	_has_unbuckled_once = true
+	_belt_animating = true
+	_belt_anim_t = 0.0
+	_belt_hint_text = ""
+	_belt_hint_timer = 0.0
+	rig.unbuckle_and_release()
+	for d in displays:
+		d.set_controls_hint(objectives.get_hud_line(true))
+		d.set_caption("SEATBELT RELEASED", "Float control active — grab rails or drift to the floor hatch.", true)
+
+
+func _on_belt_movement_blocked() -> void:
+	_belt_hint_text = "SEATBELT FASTENED — UNBUCKLE TO MOVE"
+	_belt_hint_timer = 2.4
+	print("[START] MOVEMENT_LOCKED hint=\"SEATBELT FASTENED — UNBUCKLE TO MOVE\"")
+	for d in displays:
+		d.set_caption("SEATBELT FASTENED", _belt_hint_text, true)

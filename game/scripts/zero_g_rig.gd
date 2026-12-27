@@ -63,7 +63,11 @@ var displays: Array[Node] = []
 var velocity: Vector3 = Vector3.ZERO
 var frictionless_drift := false
 var is_seated := false                # seated = anchored (no ambient drift, no bounce)
+var is_belted := false                # seated start seatbelt lock (look free, translation blocked)
 var active_rail_label := "NO RAIL"
+
+signal movement_blocked_by_belt
+signal buckle_clicked
 
 var _left_visual: MeshInstance3D
 var _right_visual: MeshInstance3D
@@ -123,6 +127,9 @@ var _seat_eye_world := Vector3.ZERO
 var _seat_forward := Vector3.FORWARD
 var _seat_glide_start := Vector3.ZERO
 var _seat_glide_t: float = 1.0
+var _belt_hint_cd := 0.0
+var _buckle_world := Vector3.ZERO
+var _buckle_radius := 0.28
 var _tunnel_max_speed := 0.0
 var _was_in_tunnel := false
 var _tunnel_pose_timer := 0.0
@@ -407,6 +414,16 @@ func on_xr_session_begun() -> void:
 
 
 func recenter_to_spawn() -> void:
+	if is_belted or is_seated:
+		var seat_yaw := atan2(-_seat_forward.x, -_seat_forward.z)
+		_look_yaw = seat_yaw
+		_look_pitch = -0.05
+		shared_look.set_angles(_look_yaw, _look_pitch)
+		origin.rotation = Vector3(0.0, _look_yaw, 0.0)
+		origin.position = _seat_eye_world - (origin.basis * camera.position)
+		velocity = Vector3.ZERO
+		frictionless_drift = false
+		return
 	var hmd_fwd := -camera.basis.z
 	var hmd_yaw := 0.0
 	if Vector2(hmd_fwd.x, hmd_fwd.z).length_squared() > 0.001:
@@ -1405,12 +1422,17 @@ func _step_locomotion(delta: float, inp: Dictionary) -> void:
 				var d_node: Node = d_hit["display"]
 				var did := str(d_node.get("display_id"))
 				var anc := shared_interact.get_display_anchor(did)
-				if not anc.is_empty() and camera.global_position.distance_to(anc["stand_pos"] as Vector3) > 1.45:
+				if not is_belted and not anc.is_empty() and camera.global_position.distance_to(anc["stand_pos"] as Vector3) > 1.45:
 					_glide_display = d_node
 					shared_carry.start_glide(anc["stand_pos"] as Vector3, 1.55, did, anc["look_target"] as Vector3)
 				else:
-					_open_fullscreen_display(d_node, via)
-					d_node.handle_tap(d_hit["uv"], false)
+					if d_node is ConsoleKit:
+						var cres: Dictionary = (d_node as ConsoleKit).handle_tap(d_hit["uv"], true)
+						if str(cres.get("ctrl", "")).is_empty() or str(cres.get("ctrl", "")) == "fullscreen_toggle":
+							_open_fullscreen_display(d_node, via)
+					else:
+						_open_fullscreen_display(d_node, via)
+						d_node.handle_tap(d_hit["uv"], false)
 				consumed = true
 		if not consumed and tunnel_bounds_enabled and not _in_tunnel_zone(camera.global_position.y) and not _tunnel_inserting and registry != null:
 			var t_hit := registry.raycast_rail(c_orig, c_dir, 5.8, 0.22)
@@ -1441,14 +1463,27 @@ func _step_locomotion(delta: float, inp: Dictionary) -> void:
 					_capsule_ref.call("press_control", cid)
 					_held_capsule_ctrl = cid
 					consumed = true
+		if not consumed and is_belted:
+			var oc := c_orig - _buckle_world
+			var b_ray := oc.dot(c_dir)
+			var c_ray := oc.dot(oc) - _buckle_radius * _buckle_radius
+			var disc := b_ray * b_ray - c_ray
+			if disc >= 0.0:
+				var t_b := -b_ray - sqrt(disc)
+				if t_b >= 0.05 and t_b <= 2.5:
+					buckle_clicked.emit()
+					consumed = true
 		if not consumed and not seat_targets.is_empty():
 			var s_hit := _raycast_seats(c_orig, c_dir, 4.5)
 			if bool(s_hit.get("hit", false)):
 				if not bool(s_hit.get("occupied", false)):
 					var sid := str(s_hit["id"])
 					if is_seated and seated_id == sid:
-						_release_seat("toggle")
-					else:
+						if is_belted:
+							buckle_clicked.emit()
+						else:
+							_release_seat("toggle")
+					elif not is_belted:
 						_occupy_seat(s_hit)
 				consumed = true
 		if consumed:
@@ -1736,8 +1771,20 @@ func _step_locomotion(delta: float, inp: Dictionary) -> void:
 		else:
 			_glide_display = null
 
+	if _belt_hint_cd > 0.0:
+		_belt_hint_cd = maxf(0.0, _belt_hint_cd - delta)
 	if is_seated:
-		if stick.length() > STICK_DEADZONE or absf(vert) > STICK_DEADZONE:
+		if is_belted:
+			if stick.length() > STICK_DEADZONE or absf(vert) > STICK_DEADZONE:
+				if _belt_hint_cd <= 0.0:
+					_belt_hint_cd = 1.5
+					movement_blocked_by_belt.emit()
+			_seat_glide_t = 1.0
+			origin.position += (_seat_eye_world - camera.global_position)
+			velocity = Vector3.ZERO
+			frictionless_drift = false
+			_ambient_stall_timer = 0.0
+		elif stick.length() > STICK_DEADZONE or absf(vert) > STICK_DEADZONE:
 			_release_seat("thrust_input")
 		else:
 			_seat_glide_t = minf(_seat_glide_t + delta / 0.45, 1.0)
@@ -1876,6 +1923,46 @@ func _raycast_seats(ray_origin: Vector3, ray_dir: Vector3, max_dist: float = 4.5
 			best["hit"] = true
 			best["dist"] = t_min
 	return best
+
+
+func set_buckle_target(pos: Vector3, radius: float = 0.28) -> void:
+	_buckle_world = pos
+	_buckle_radius = radius
+
+
+func occupy_seat_belted(seat: Dictionary) -> void:
+	for side in ["left", "right"]:
+		var h: Dictionary = _hands[side]
+		h["grabbing"] = false
+		h["grab_id"] = ""
+	is_seated = true
+	is_belted = true
+	seated_id = str(seat["id"])
+	_seat_eye_world = seat["eye_world"]
+	_seat_forward = seat["forward"]
+	_seat_glide_start = _seat_eye_world
+	_seat_glide_t = 1.0
+	var fwd := _seat_forward
+	_look_yaw = atan2(-fwd.x, -fwd.z)
+	_look_pitch = -0.05
+	shared_look.set_angles(_look_yaw, _look_pitch)
+	origin.rotation.y = _look_yaw
+	origin.position += (_seat_eye_world - camera.global_position)
+	velocity = Vector3.ZERO
+	frictionless_drift = false
+	_ambient_stall_timer = 0.0
+	_ambient_drift_suppressed = true
+	print("[START] SEATED_BELTED seat=%s eye=(%.2f,%.2f,%.2f)" % [
+		seated_id, _seat_eye_world.x, _seat_eye_world.y, _seat_eye_world.z
+	])
+
+
+func unbuckle_and_release() -> void:
+	if not is_belted and not is_seated:
+		return
+	is_belted = false
+	print("[START] UNBUCKLED")
+	_release_seat("unbuckle")
 
 
 func _occupy_seat(seat: Dictionary) -> void:

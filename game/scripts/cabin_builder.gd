@@ -18,6 +18,14 @@ var seat_keepouts: Array[Dictionary] = []
 var fixture_colliders: Array[Dictionary] = []
 var seat_anchors: Dictionary = {}
 var window_center_world := Vector3(0.0, 2.00, -CABIN_RADIUS)
+var belt_tri_count: int = 0
+
+var _belt_root: Node3D = null
+var _belt_left: MeshInstance3D = null
+var _belt_right: MeshInstance3D = null
+var _belt_lap: MeshInstance3D = null
+var _buckle_node: Node3D = null
+var _buckle_latch_mat: StandardMaterial3D = null
 
 # Shared materials (placeholder PBR tuned for GL Compatibility / ANGLE)
 var _mat_white: Material
@@ -667,6 +675,8 @@ func _build_crew_seats() -> void:
 		var sit_anc := s.get_node_or_null("SitAnchor") as Marker3D
 		if sit_anc:
 			seat_anchors[seat_id] = sit_anc
+		if seat_id == "seat_port":
+			_build_seatbelt_rig(s)
 		var seat_basis := Basis.from_euler(Vector3(0.0, deg_to_rad(float(cfg["yaw"])), 0.0))
 		var seat_center: Vector3 = cfg["pos"] + seat_basis * Vector3(0.0, 0.72, 0.02)
 		fixture_colliders.append({
@@ -675,6 +685,110 @@ func _build_crew_seats() -> void:
 			"transform": Transform3D(seat_basis, seat_center),
 			"half_extents": Vector3(0.35, 0.72, 0.39),
 		})
+
+
+func _build_seatbelt_rig(chair: Node3D) -> void:
+	_belt_root = Node3D.new()
+	_belt_root.name = "SeatbeltRig"
+	chair.add_child(_belt_root)
+	_belt_root.visible = false
+	belt_tri_count = 0
+
+	var m_strap := StandardMaterial3D.new()
+	m_strap.albedo_color = Color(0.10, 0.12, 0.16)
+	m_strap.roughness = 0.78
+	m_strap.metallic = 0.15
+
+	var m_buckle := StandardMaterial3D.new()
+	m_buckle.albedo_color = Color(0.24, 0.28, 0.34)
+	m_buckle.roughness = 0.35
+	m_buckle.metallic = 0.72
+
+	_buckle_latch_mat = StandardMaterial3D.new()
+	_buckle_latch_mat.albedo_color = Color(0.95, 0.56, 0.14)
+	_buckle_latch_mat.emission_enabled = true
+	_buckle_latch_mat.emission = Color(0.95, 0.56, 0.14)
+	_buckle_latch_mat.emission_energy_multiplier = 1.6
+
+	# Diagonal shoulder harness straps + lap strap + clickable center buckle (60 tris total)
+	_belt_left = MeshInstance3D.new()
+	var blm := BoxMesh.new(); blm.size = Vector3(0.055, 0.54, 0.022)
+	_belt_left.mesh = blm; _belt_left.material_override = m_strap
+	_belt_left.position = Vector3(-0.09, 0.76, -0.15)
+	_belt_left.rotation_degrees = Vector3(14.0, 0.0, -22.0)
+	_belt_left.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_belt_root.add_child(_belt_left)
+	belt_tri_count += 12
+
+	_belt_right = MeshInstance3D.new()
+	var brm := BoxMesh.new(); brm.size = Vector3(0.055, 0.54, 0.022)
+	_belt_right.mesh = brm; _belt_right.material_override = m_strap
+	_belt_right.position = Vector3(0.09, 0.76, -0.15)
+	_belt_right.rotation_degrees = Vector3(14.0, 0.0, 22.0)
+	_belt_right.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_belt_root.add_child(_belt_right)
+	belt_tri_count += 12
+
+	_belt_lap = MeshInstance3D.new()
+	var lpm := BoxMesh.new(); lpm.size = Vector3(0.42, 0.055, 0.028)
+	_belt_lap.mesh = lpm; _belt_lap.material_override = m_strap
+	_belt_lap.position = Vector3(0.0, 0.53, -0.17)
+	_belt_lap.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_belt_root.add_child(_belt_lap)
+	belt_tri_count += 12
+
+	_buckle_node = Node3D.new()
+	_buckle_node.name = "SeatbeltBuckle"
+	_buckle_node.position = Vector3(0.0, 0.54, -0.20)
+	_belt_root.add_child(_buckle_node)
+
+	var b_body := MeshInstance3D.new()
+	var bbm := BoxMesh.new(); bbm.size = Vector3(0.11, 0.08, 0.042)
+	b_body.mesh = bbm; b_body.material_override = m_buckle
+	b_body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_buckle_node.add_child(b_body)
+	belt_tri_count += 12
+
+	var b_latch := MeshInstance3D.new()
+	var bltm := BoxMesh.new(); bltm.size = Vector3(0.064, 0.042, 0.048)
+	b_latch.mesh = bltm; b_latch.material_override = _buckle_latch_mat
+	b_latch.position = Vector3(0.0, 0.0, -0.005)
+	b_latch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_buckle_node.add_child(b_latch)
+	belt_tri_count += 12
+
+
+func set_seatbelt_visible(vis: bool) -> void:
+	if _belt_root:
+		_belt_root.visible = vis
+
+
+func get_buckle_world_pos() -> Vector3:
+	if _buckle_node and is_instance_valid(_buckle_node):
+		return _buckle_node.global_position
+	return Vector3(-1.82, 0.54, 0.85)
+
+
+func animate_unbuckle(t: float) -> void:
+	if not _belt_root:
+		return
+	var u := clampf(t, 0.0, 1.0)
+	var ease_u := smoothstep(0.0, 1.0, u)
+	if _belt_left:
+		_belt_left.position = Vector3(lerpf(-0.09, -0.28, ease_u), lerpf(0.76, 0.68, ease_u), lerpf(-0.15, -0.02, ease_u))
+		_belt_left.rotation_degrees = Vector3(lerpf(14.0, 4.0, ease_u), 0.0, lerpf(-22.0, -6.0, ease_u))
+	if _belt_right:
+		_belt_right.position = Vector3(lerpf(0.09, 0.28, ease_u), lerpf(0.76, 0.68, ease_u), lerpf(-0.15, -0.02, ease_u))
+		_belt_right.rotation_degrees = Vector3(lerpf(14.0, 4.0, ease_u), 0.0, lerpf(22.0, 6.0, ease_u))
+	if _belt_lap:
+		_belt_lap.position = Vector3(0.0, lerpf(0.53, 0.44, ease_u), lerpf(-0.17, 0.02, ease_u))
+		_belt_lap.scale = Vector3(lerpf(1.0, 0.35, ease_u), 1.0, 1.0)
+		_belt_lap.visible = u < 0.85
+	if _buckle_node:
+		_buckle_node.position = Vector3(lerpf(0.0, 0.26, ease_u), lerpf(0.54, 0.46, ease_u), lerpf(-0.20, -0.02, ease_u))
+		_buckle_node.scale = Vector3.ONE * lerpf(1.0, 0.65, ease_u)
+	if _buckle_latch_mat:
+		_buckle_latch_mat.emission_energy_multiplier = lerpf(1.6, 0.15, ease_u)
 
 
 func _build_orion_hatch() -> void:

@@ -3,7 +3,7 @@ class_name ObjectiveSystem
 extends RefCounted
 
 const DEFAULT_STEPS := [
-	{"id": "descend_to_surface", "text": "Descend to the surface", "anchor": "float_descent_hatch", "event": "descent_started"},
+	{"id": "descend_to_surface", "text": "Descend to the surface (prospect -> extract -> haul -> process -> bank)", "anchor": "float_descent_hatch", "event": "descent_started"},
 	{"id": "take_floor_hatch", "text": "Take the floor hatch down to the airlock deck", "anchor": "deck1_floor_hatch", "event": "deck_transit_airlock"},
 	{"id": "cycle_airlock_out", "text": "Enter the airlock and cycle out", "anchor": "airlock_inner_door", "event": "airlock_cycle_out_done"},
 	{"id": "ride_elevator_down", "text": "Board the elevator and ride it down", "anchor": "elevator_platform", "event": "elevator_bottom_exit"},
@@ -15,6 +15,7 @@ const DEFAULT_STEPS := [
 var steps: Array[Dictionary] = []
 var current_idx: int = 0
 var thread_complete: bool = false
+var briefing_active: bool = false
 
 
 func _init() -> void:
@@ -50,7 +51,13 @@ func notify_event(ev_id: String) -> bool:
 	return true
 
 
+func set_briefing_active(active: bool) -> void:
+	briefing_active = active
+
+
 func get_hud_line(in_ship: bool = true) -> String:
+	if briefing_active:
+		return "UNIT DIRECTIVES — EXTRACT WATER ICE · HAUL · PROCESS · BANK"
 	if thread_complete or current_idx >= steps.size():
 		return "OBJECTIVE — Return via the elevator and airlock" if in_ship else "OBJECTIVE — Prospect the shadow — mark rich ground"
 	return "OBJECTIVE — %s" % str(steps[current_idx]["text"])

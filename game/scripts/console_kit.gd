@@ -282,6 +282,8 @@ class ConsoleCanvas extends Control:
 					["stop_move", "STOP"],
 					["status_callout", "STATUS"],
 				]
+				if registry != null and registry.is_available("unbuckle_seatbelt"):
+					cmds[18] = ["unbuckle_seatbelt", "UNBUCKLE"]
 				var cols := 5
 				var cw := (w - float(cols - 1) * 4.0) / float(cols)
 				var ch := 23.0

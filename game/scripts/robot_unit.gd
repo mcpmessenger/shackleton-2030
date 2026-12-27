@@ -35,6 +35,11 @@ var _r_knee: Node3D
 var _idle_t: float = 0.0
 var _seated: bool = false
 var _head_layer_mask: int = LAYER_HEAD
+var _wakeup_active: bool = false
+var _wakeup_t: float = 0.0
+const WAKEUP_DUR := 7.0
+var _visor_sweep: MeshInstance3D = null
+var _visor_sweep_mat: StandardMaterial3D = null
 
 
 func build(show_head_in_main: bool = false) -> void:
@@ -99,6 +104,12 @@ func build(show_head_in_main: bool = false) -> void:
 	# Single glossy black visor faceplate across the front (-Z)
 	var visor := _add_sphere(_head_pivot, 0.088, 18, 10, Vector3(0.0, 0.105, -0.025), _mat_visor, _head_layer_mask)
 	visor.scale = Vector3(0.86, 0.82, 0.78)
+
+	_visor_sweep_mat = StandardMaterial3D.new()
+	_visor_sweep_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_visor_sweep_mat.albedo_color = Color(0.24, 0.88, 1.0)
+	_visor_sweep = _add_box(_head_pivot, Vector3(0.014, 0.095, 0.018), Vector3(-0.055, 0.105, -0.088), _visor_sweep_mat, _head_layer_mask)
+	_visor_sweep.visible = false
 
 	# Arms (left = -X, right = +X)
 	var l_arm := _build_arm("LeftArm", Vector3(-0.22, 0.27, 0.0))
@@ -203,6 +214,22 @@ func set_seated(seated: bool) -> void:
 		_root_body.position.y = 0.0
 
 
+func start_wakeup() -> void:
+	_wakeup_active = true
+	_wakeup_t = 0.0
+	if _mat_visor:
+		_mat_visor.emission_enabled = true
+		_mat_visor.emission = Color(0.14, 0.72, 0.98)
+		_mat_visor.emission_energy_multiplier = 0.0
+	if _visor_sweep:
+		_visor_sweep.visible = false
+	print("[ROBOT] WAKEUP_START dur=%.1fs" % WAKEUP_DUR)
+
+
+func is_waking() -> bool:
+	return _wakeup_active
+
+
 func update_pose(
 	delta: float,
 	body_world_pos: Vector3,
@@ -217,6 +244,63 @@ func update_pose(
 	_idle_t += delta
 	global_position = body_world_pos
 	rotation = Vector3(0.0, body_yaw_rad, 0.0)
+
+	if _wakeup_active:
+		_wakeup_t += delta
+		var idle_blend := clampf((_wakeup_t - 5.8) / 1.2, 0.0, 1.0)
+		var sway_x := sin(_idle_t * 1.15) * 0.008 * idle_blend
+		var bob_y := sin(_idle_t * 2.30) * 0.004 * idle_blend
+		var head_lift := 0.0
+		if _wakeup_t < 1.5:
+			# Beat 1: Dark — visor off, head bowed, arms slumped
+			if _mat_visor:
+				_mat_visor.emission_energy_multiplier = 0.0
+			if _visor_sweep:
+				_visor_sweep.visible = false
+			head_lift = -0.38
+			_l_shoulder.rotation_degrees = Vector3(-10.0, 0.0, -5.0)
+			_l_elbow.rotation_degrees = Vector3(32.0, 0.0, 0.0)
+			_l_hand.rotation_degrees = Vector3.ZERO
+			_r_shoulder.rotation_degrees = Vector3(-10.0, 0.0, 5.0)
+			_r_elbow.rotation_degrees = Vector3(32.0, 0.0, 0.0)
+			_r_hand.rotation_degrees = Vector3.ZERO
+		elif _wakeup_t < 3.8:
+			# Beat 2: Waking — visor light sweep + head lifts smoothly
+			var u := clampf((_wakeup_t - 1.5) / 2.3, 0.0, 1.0)
+			var su := smoothstep(0.0, 1.0, u)
+			if _mat_visor:
+				_mat_visor.emission_energy_multiplier = lerpf(0.0, 1.85, sin(su * PI) * 0.85 + su * 0.45)
+			if _visor_sweep:
+				_visor_sweep.visible = u < 0.85
+				_visor_sweep.position.x = lerpf(-0.055, 0.055, su)
+			head_lift = lerpf(-0.38, 0.0, su)
+			_l_shoulder.rotation_degrees = Vector3(lerpf(-10.0, 8.0, su), 0.0, -6.0)
+			_l_elbow.rotation_degrees = Vector3(lerpf(32.0, 44.0, su), 0.0, 0.0)
+			_r_shoulder.rotation_degrees = Vector3(lerpf(-10.0, 8.0, su), 0.0, 6.0)
+			_r_elbow.rotation_degrees = Vector3(lerpf(32.0, 44.0, su), 0.0, 0.0)
+		else:
+			# Beat 3: Arms stir & hands/fingers flex in FP view, then settle into servo idle
+			var u2 := clampf((_wakeup_t - 3.8) / 2.7, 0.0, 1.0)
+			var stir := sin(u2 * PI)
+			if _visor_sweep:
+				_visor_sweep.visible = false
+			if _mat_visor:
+				_mat_visor.emission_energy_multiplier = lerpf(1.2, 0.45, u2)
+			_l_shoulder.rotation_degrees = Vector3(lerpf(8.0, 16.0, u2) + stir * 22.0, 0.0, -7.0)
+			_l_elbow.rotation_degrees = Vector3(lerpf(44.0, 38.0, u2) + stir * 34.0, 0.0, 0.0)
+			_l_hand.rotation_degrees = Vector3(sin(u2 * TAU * 1.5) * 24.0 * stir, 0.0, 0.0)
+			_r_shoulder.rotation_degrees = Vector3(lerpf(8.0, 16.0, u2) + stir * 22.0, 0.0, 7.0)
+			_r_elbow.rotation_degrees = Vector3(lerpf(44.0, 38.0, u2) + stir * 34.0, 0.0, 0.0)
+			_r_hand.rotation_degrees = Vector3(cos(u2 * TAU * 1.5) * 24.0 * stir, 0.0, 0.0)
+		_torso.position = Vector3(sway_x, 1.12 + bob_y, 0.0)
+		_torso.rotation = Vector3(lerpf(-0.08, 0.0, clampf(_wakeup_t / 3.5, 0.0, 1.0)), 0.0, -sway_x * 1.5)
+		_head_pivot.rotation = Vector3(clampf(head_pitch_rad * 0.55 + head_lift, -0.55, 0.55), 0.0, 0.0)
+		if _wakeup_t >= WAKEUP_DUR:
+			_wakeup_active = false
+			_l_hand.rotation_degrees = Vector3.ZERO
+			_r_hand.rotation_degrees = Vector3.ZERO
+			print("[ROBOT] WAKEUP_DONE")
+		return
 
 	# Subtle servo idle: slow weight sway, small periodic head/visor settle, quiet micro-motion
 	var sway_x := sin(_idle_t * 1.15) * 0.008
