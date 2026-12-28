@@ -1,30 +1,73 @@
 # Shackleton 2030
 
-Godot VR game for the PICO Space Program hackathon.
+A true-3D Starship HLS game in Godot 4.8 for the PICO Space Program hackathon
+(submission deadline Feb 1, 2027). You are an Optimus-class humanoid robot
+stationed at Shackleton Crater, on the Moon's south pole. There is no operator
+and no return leg: the game is an endless, stat-tracked mining loop — prospect
+icy regolith in permanent shadow, extract it, haul it, process it into water,
+oxygen, and propellant, and bank it in the cargo Starship. The ledger is the
+score.
 
-## Status: Wave 1 (Vertical Slice)
+Current build: **0.18.0** (versionCode 52), package `com.shackleton2030.game`.
 
-Wave 1 builds the vertical slice inside the HLS crew cabin:
-- One-deck HLS cabin (`7.8 m` diameter, `4.2 m` height) with panoramic observation window, handrails, stowage lockers, two crew seats, Orion docking tunnel hatch, and 3 live crew displays
-- Zero-g float movement (thumbstick drift, dual-hand handrail/surface grab-push, frictionless drift, brake, snap-turn, soft cabin collision)
-- Window view of the Moon below and Earth in the distance (Wave 1 placeholder shaders)
-- Data-driven scripted ship's computer (`res://data/callouts_wave1.json`) with offline TTS placeholder audio and live crew-display captions
+## The loop
 
-Results and evidence are in [`WAVE1-REPORT.md`](WAVE1-REPORT.md).
+1. Wake belted into the seat in the landed HLS cabin and ride the descent —
+   you stay in the chair until touchdown.
+2. Cross **Deck 1** (berths, main monitor) and take the floor hatch down the
+   shaft to **Deck 2**.
+3. Cycle the **Deck 2 airlock** — a cylindrical pressure vessel that sits in a
+   fairing on the hull — and ride the elevator 35 m down to the surface.
+4. On the surface: prospect the shadowed crater floor, scan for ice, extract,
+   haul by rover, process, and bank the yield in the Starship depot.
+
+The front half of the mission — Mission Control, Orion, launch, transfer — is
+built but **parked**: it is a prologue, off the main path. The playable game
+starts in the Starship.
+
+## The spaces
+
+- **Float cabin** — the orbital zero-g cabin (parked prologue): handrails,
+  lockers, crew seats, docking hatch, live displays.
+- **Deck 1 berths** — the landed living deck: two-tier berths, desk, and the
+  main monitor (ship computer, map, descent control).
+- **Deck 2 airlock** — the transfer deck: cabin bay, the airlock cylinder,
+  and the surface elevator.
+
+## Input
+
+On PICO hardware the game plays on the XR controllers (thumbsticks, trigger,
+A button). In the PICO emulator a physical keyboard delivers no input to the
+game, so the emulator build is fully playable by mouse clicks and drags
+alone — every transfer, including every hatch, works by clicking the physical
+hatch or door in the world.
+
+## Grounding
+
+The setting follows NASA's Moon Base Update (Dec 21, 2026): a base on the
+Shackleton Connecting Ridge, robots first in Phase One. Terrain is baked from
+LOLA elevation data; the reactor yard is modeled on NASA's published
+fission-surface-power concept renders (Kilopower lineage — no Lunar
+Reactor-1 design exists yet). Mission date is locked to 2030-06-24T12:00Z.
 
 ## Layout
 
-| Path | Owner | Purpose |
-|---|---|---|
-| `game/` | Antigravity (game builder) | The Godot 4.8 project |
-| `assets/` | Codex (asset factory) | Manifest-driven generated assets |
-| `pipeline/` | Muse (orchestrator) | `manifest.json`, gates, work orders |
-| `evidence/` | Gates | Screenshots and logs used as gate evidence |
+| Path | Purpose |
+|---|---|
+| `game/` | The Godot 4.8 project (scenes, scripts, data) |
+| `game/optimus_player/` | The player character package (Optimus-class robot) |
+| `assets/` | Generated asset pipeline output |
+| `*-REPORT.md` | Per-build reports: what changed, how it was verified |
+
+Build evidence (screenshots, logs) is kept locally under `evidence/` and is
+not tracked in this repo.
 
 ## Building the APK
 
-Requirements: Godot 4.8-stable with Android export templates, JDK 17, Android SDK (build-tools 34+, platform 35+).
-The Godot editor settings must point at the JDK and SDK (`export/android/java_sdk_path`, `export/android/android_sdk_path`).
+Requirements: Godot 4.8-stable with Android export templates, JDK 17,
+Android SDK (build-tools 34+, platform 35+). The Godot editor settings must
+point at the JDK and SDK (`export/android/java_sdk_path`,
+`export/android/android_sdk_path`).
 
 ```
 cd game
@@ -32,12 +75,14 @@ godot --headless --path . --import
 godot --headless --path . --export-debug "PICO OpenXR arm64" build/shackleton-wave1.apk
 ```
 
-The export uses a Gradle build (`game/android/build`, from the 4.8 template) and the
-GodotVR **OpenXR Vendors** plugin 5.2.1 (`game/addons/godotopenxrvendors`) with the PICO vendor
-enabled. That plugin supplies the Khronos OpenXR loader and PICO manifest metadata (`pvr.app.type=vr`).
-The prebuilt (non-Gradle) template produces an APK with **no** OpenXR loader, so don't use it.
+(The export path is the preset's configured name; the APK it produces is the
+current build.) The export uses a Gradle build (`game/android/build`, from
+the 4.8 template) and the GodotVR **OpenXR Vendors** plugin 5.2.1
+(`game/addons/godotopenxrvendors`) with the PICO vendor enabled. That plugin
+supplies the Khronos OpenXR loader and PICO manifest metadata
+(`pvr.app.type=vr`). The prebuilt (non-Gradle) template produces an APK with
+**no** OpenXR loader, so don't use it.
 
-`game/tools/make_action_map.gd` regenerates `openxr_action_map.tres` (Godot's default map,
-which includes `trigger`, `grip`, `ax_button`, `by_button`, and the `primary` thumbstick/click on both hands for the PICO 4 controller profile).
+`game/tools/make_action_map.gd` regenerates `openxr_action_map.tres`.
 
 Desktop preview (no headset): `godot --path game --xr-mode off`.
