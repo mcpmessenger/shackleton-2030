@@ -2370,6 +2370,7 @@ func call_elevator(end_name: String) -> void:
 	if end_name == "top":
 		if elev_y >= ELEVATOR_TOP_Y - 0.8:
 			return
+		print("[ELEV] BUTTON_PRESS action=call_top elev_y=%.1f" % elev_y)
 		elev_dir = 1
 		_elev_call_target = "top"
 		_audio.set_elevator(true)
@@ -2378,6 +2379,7 @@ func call_elevator(end_name: String) -> void:
 	elif end_name == "bottom":
 		if elev_y <= ELEVATOR_BOTTOM_Y + 0.8:
 			return
+		print("[ELEV] BUTTON_PRESS action=call_bottom elev_y=%.1f" % elev_y)
 		elev_dir = -1
 		_elev_call_target = "bottom"
 		_audio.set_elevator(true)
@@ -2449,9 +2451,9 @@ func start_elevator(dir: int) -> void:
 	_elev_arrived_end = ""
 	_cancel_click_move("elevator_start")
 	if mode != Mode.ELEVATOR:
-		# Allow boarding from either end when standing on or right beside the platform
-		var at_top := (elev_y >= ELEVATOR_TOP_Y - 0.8 and (_is_on_platform_footprint(player_pos) or _is_on_airlock_deck_footprint(player_pos)))
-		var at_bot := (elev_y <= ELEVATOR_BOTTOM_Y + 0.8 and player_pos.distance_to(Vector3(0.0, sample_terrain_y(0.0, ELEVATOR_Z), ELEVATOR_Z)) <= 4.5)
+		# Button-only actuation: player must be standing on the platform
+		var at_top := (elev_y >= ELEVATOR_TOP_Y - 0.8 and _on_airlock_deck and _is_on_platform_footprint(player_pos))
+		var at_bot := (elev_y <= ELEVATOR_BOTTOM_Y + 0.8 and not _on_airlock_deck and _is_on_platform_footprint(player_pos))
 		if dir < 0 and not at_top:
 			return
 		if dir > 0 and not at_bot:
@@ -2459,6 +2461,7 @@ func start_elevator(dir: int) -> void:
 		mode = Mode.ELEVATOR
 		elev_y = ELEVATOR_TOP_Y if dir < 0 else ELEVATOR_BOTTOM_Y
 		_on_airlock_deck = false
+	print("[ELEV] BUTTON_PRESS action=elev_%s elev_y=%.1f" % ["down" if dir < 0 else "up", elev_y])
 	elev_dir = dir
 	elev_ride_timer = 0.0
 	_audio.set_elevator(true)
@@ -2472,6 +2475,7 @@ func _step_off_elevator() -> void:
 	_elev_step_until_ms = Time.get_ticks_msec() + 800
 	_world_tap_frame = Engine.get_process_frames()
 	_cancel_click_move("step_off")
+	_carry.cancel("step_off")
 	mode = Mode.WALKING
 	elev_dir = 0
 	_on_airlock_deck = false
@@ -2495,6 +2499,7 @@ func _step_off_elevator_top() -> void:
 	_elev_step_until_ms = Time.get_ticks_msec() + 800
 	_world_tap_frame = Engine.get_process_frames()
 	_cancel_click_move("step_off_top")
+	_carry.cancel("step_off_top")
 	mode = Mode.WALKING
 	elev_dir = 0
 	_on_airlock_deck = true
@@ -2643,7 +2648,7 @@ func _register_actions() -> void:
 		func() -> bool:
 			if _player_deck == 0 and _flight_stage == FlightStage.ORBIT_HOLD:
 				return not _wake_active
-			return mode == Mode.WALKING and _on_airlock_deck and _player_deck == 2 and elev_y >= ELEVATOR_TOP_Y - 0.8 and (player_pos.z >= 4.65 or (_outer_door_open and player_pos.z >= 4.40)),
+			return mode == Mode.WALKING and _on_airlock_deck and _player_deck == 2 and elev_dir == 0 and elev_y >= ELEVATOR_TOP_Y - 0.8 and _is_on_platform_footprint(player_pos),
 		func() -> String:
 			if _player_deck == 0 and _flight_stage != FlightStage.ORBIT_HOLD:
 				return "ALREADY LANDED"
@@ -2663,7 +2668,7 @@ func _register_actions() -> void:
 			unbuckle_cabin_seat()
 	)
 	_registry.register_action("elev_up", "RIDE UP — AIRLOCK DECK",
-		func() -> bool: return mode == Mode.WALKING and not _on_airlock_deck and elev_y <= ELEVATOR_BOTTOM_Y + 0.8 and player_pos.distance_to(Vector3(0.0, sample_terrain_y(0.0, ELEVATOR_Z), ELEVATOR_Z)) <= 3.2,
+		func() -> bool: return mode == Mode.WALKING and not _on_airlock_deck and elev_dir == 0 and elev_y <= ELEVATOR_BOTTOM_Y + 0.8 and _is_on_platform_footprint(player_pos),
 		func() -> String: return "STEP ONTO ELEVATOR PLATFORM",
 		func() -> void: start_elevator(1)
 	)
@@ -3233,7 +3238,7 @@ func _register_interact_points() -> void:
 	)
 	_interact.register_point(
 		"elev_down", "RIDE DOWN — SURFACE", Vector3(0.0, ELEVATOR_TOP_Y, ELEVATOR_Z), 2.6,
-		func() -> bool: return mode == Mode.WALKING and _on_airlock_deck and _player_deck == 2 and elev_y >= ELEVATOR_TOP_Y - 0.8 and not _at_elev_top_arrival() and (player_pos.z >= 4.65 or (_outer_door_open and player_pos.z >= 4.40)),
+		func() -> bool: return mode == Mode.WALKING and _on_airlock_deck and _player_deck == 2 and elev_dir == 0 and elev_y >= ELEVATOR_TOP_Y - 0.8 and not _at_elev_top_arrival() and _is_on_platform_footprint(player_pos),
 		func() -> void:
 			start_elevator(-1)
 	)
@@ -3245,7 +3250,7 @@ func _register_interact_points() -> void:
 	)
 	_interact.register_point(
 		"elev_up", "RIDE UP — AIRLOCK DECK", Vector3(0.0, sample_terrain_y(0.0, ELEVATOR_Z), ELEVATOR_Z), 2.6,
-		func() -> bool: return mode == Mode.WALKING and not _on_airlock_deck and elev_y <= ELEVATOR_BOTTOM_Y + 0.8 and not _at_elev_bottom_arrival(),
+		func() -> bool: return mode == Mode.WALKING and not _on_airlock_deck and elev_dir == 0 and elev_y <= ELEVATOR_BOTTOM_Y + 0.8 and not _at_elev_bottom_arrival() and _is_on_platform_footprint(player_pos),
 		func() -> void:
 			start_elevator(1)
 	)
@@ -3873,6 +3878,7 @@ func _tick_elevator(dt: float) -> void:
 			if mode == Mode.ELEVATOR:
 				mode = Mode.WALKING
 				_on_airlock_deck = true
+				_player_deck = 2
 				_was_on_platform = true
 				_elev_arrived_end = "top"
 				_outer_door_open = true
@@ -4798,11 +4804,11 @@ func handle_world_tap(ray_orig: Vector3, ray_dir: Vector3) -> bool:
 		var dt_btn := _ray_sphere_dist(ray_orig, ray_dir, Vector3(-1.14, ELEVATOR_TOP_Y + 1.14, 4.70), 0.38, max_dist)
 		if dt_btn < best_d:
 			best_d = dt_btn; best_kind = "call_top"
-		if _elevator_group and (_at_elev_top_arrival() or _registry.is_available("elev_down")):
+		if _elevator_group and elev_dir == 0 and elev_y >= ELEVATOR_TOP_Y - 0.8:
 			var de_top := _ray_aabb_dist(ray_orig, ray_dir, _elevator_group.global_transform, AABB(Vector3(-1.35, -0.35, -1.35), Vector3(2.70, 0.55, 2.70)), 8.0)
 			if de_top < best_d:
 				best_d = de_top
-				best_kind = "step_off_top" if _at_elev_top_arrival() else "elev_down"
+				best_kind = "step_off_top" if _at_elev_top_arrival() else ("board_elev_top" if not _is_on_platform_footprint(player_pos) else "")
 		if _hopper_node:
 			var dh := _ray_sphere_dist(ray_orig, ray_dir, _hopper_node.global_position + Vector3(0.0, 0.45, 0.0), 0.75, max_dist)
 			if dh < best_d:
@@ -4812,7 +4818,7 @@ func handle_world_tap(ray_orig: Vector3, ray_dir: Vector3) -> bool:
 			if dp < best_d:
 				best_d = dp; best_kind = "process_batch"
 	else:
-		var db_btn := _ray_sphere_dist(ray_orig, ray_dir, _bot_call_world + Vector3(0.0, 1.10, 0.0), 0.48, max_dist)
+		var db_btn := _ray_sphere_dist(ray_orig, ray_dir, _bot_call_world + Vector3(0.0, 1.10, 0.0), 0.65, max_dist)
 		if db_btn < best_d:
 			best_d = db_btn; best_kind = "call_bottom"
 		for m_i in range(_survey_markers.size()):
@@ -4831,11 +4837,11 @@ func handle_world_tap(ray_orig: Vector3, ray_dir: Vector3) -> bool:
 			var ddc := _ray_sphere_dist(ray_orig, ray_dir, _depot_cradle_pos, 0.95, max_dist)
 			if ddc < best_d:
 				best_d = ddc; best_kind = "deposit_depot"
-		if _elevator_group and (_at_elev_bottom_arrival() or _registry.is_available("elev_up")):
+		if _elevator_group and elev_dir == 0 and elev_y <= ELEVATOR_BOTTOM_Y + 0.8:
 			var de_bot := _ray_aabb_dist(ray_orig, ray_dir, _elevator_group.global_transform, AABB(Vector3(-1.35, -0.35, -1.35), Vector3(2.70, 0.55, 2.70)), 8.0)
 			if de_bot < best_d:
 				best_d = de_bot
-				best_kind = "step_off_bottom" if _at_elev_bottom_arrival() else "elev_up"
+				best_kind = "step_off_bottom" if _at_elev_bottom_arrival() else ("board_elev_bottom" if not _is_on_platform_footprint(player_pos) else "")
 
 	if _companion:
 		var dcomp := _ray_sphere_dist(ray_orig, ray_dir, _companion.global_position + Vector3(0.0, 1.05, 0.0), 0.48, 10.0)
@@ -4866,6 +4872,10 @@ func handle_world_tap(ray_orig: Vector3, ray_dir: Vector3) -> bool:
 		_step_off_elevator()
 	elif best_kind == "step_off_top":
 		_step_off_elevator_top()
+	elif best_kind == "board_elev_top":
+		_carry.start_glide(Vector3(0.0, ELEVATOR_TOP_Y, ELEVATOR_Z), WALK_SPEED, "board_elevator_top", Vector3(0.0, ELEVATOR_TOP_Y + 1.4, ELEVATOR_Z + 0.9))
+	elif best_kind == "board_elev_bottom":
+		_carry.start_glide(Vector3(0.0, sample_terrain_y(0.0, ELEVATOR_Z), ELEVATOR_Z), WALK_SPEED, "board_elevator_bottom", Vector3(0.0, ELEVATOR_BOTTOM_Y + 1.4, ELEVATOR_Z + 0.9))
 	elif best_kind == "elev_down":
 		_registry.execute("elev_down")
 	elif best_kind == "elev_up":
