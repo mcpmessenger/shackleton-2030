@@ -1,0 +1,57 @@
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+-- geometry
+PASS  triangle count 8068 (budget 12000)
+PASS  feet on the floor (lowest point -0.0000 m)
+PASS  height 1.730 m (target 1.73)
+PASS  4 shared materials, 24 surfaces (draw calls)
+PASS  all vertices finite, all normals unit length
+PASS  standing eye height 1.620 m
+-- first person
+PASS  head and faceplate hidden from the player camera
+PASS  neck hidden from the player camera
+PASS  a mirror camera still sees the head
+PASS  torso, arms, legs and feet visible to the player camera
+PASS  looking down 60 deg: both knees and both toes clear of the chest (4/4)
+PASS  third person restores the head and the camera cull mask
+-- idle
+PASS  weight shift sways the hips 24.0 mm
+PASS  feet stay planted while idle
+-- walk
+PASS  0.5 m/s: legs stride 0.38 m
+PASS  0.5 m/s: planted foot slides 0.0 mm
+PASS  0.5 m/s: soles stay above the floor (min -0.8 mm)
+PASS  0.5 m/s: arms counter-swing against the legs
+PASS  1.4 m/s: legs stride 0.55 m
+PASS  1.4 m/s: planted foot slides 0.3 mm
+PASS  1.4 m/s: soles stay above the floor (min -0.8 mm)
+PASS  1.4 m/s: arms counter-swing against the legs
+PASS  2.2 m/s: legs stride 0.64 m
+PASS  2.2 m/s: planted foot slides 0.8 mm
+PASS  2.2 m/s: soles stay above the floor (min -0.8 mm)
+PASS  2.2 m/s: arms counter-swing against the legs
+PASS  -0.8 m/s: legs stride 0.44 m
+PASS  -0.8 m/s: planted foot slides 0.2 mm
+PASS  -0.8 m/s: soles stay above the floor (min -0.8 mm)
+PASS  -0.8 m/s: arms counter-swing against the legs
+PASS  eases to idle without popping (largest frame step 33.5 mm)
+-- look pitch
+PASS  head follows +0.40 rad (got 0.40)
+PASS  head follows -0.50 rad (got -0.50)
+PASS  neck limit holds looking down (-0.75 rad)
+PASS  neck limit holds looking up (0.55 rad)
+-- seated
+PASS  sit transition completes
+PASS  feet never sink while sitting down
+PASS  seated eye height 1.248 m (head top 1.362 m)
+PASS  thighs rest on the 0.46 m seat (underside 0.450 m)
+PASS  L knee bent to 98 deg
+PASS  L foot flat on the floor
+PASS  L forearm rests forward (hand underside 0.586 m, thigh top 0.612 m)
+PASS  R knee bent to 98 deg
+PASS  R foot flat on the floor
+PASS  R forearm rests forward (hand underside 0.586 m, thigh top 0.612 m)
+PASS  seated first person still hides the head
+PASS  stands back up to 1.62 m
+PASS  standing height restored
+RESULT: 48 passed, 0 failed

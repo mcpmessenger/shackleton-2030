@@ -237,7 +237,7 @@ var _total_t := 0.0
 var _input_log_timer := 0.0
 var _xr_left: XRController3D = null
 var _xr_right: XRController3D = null
-const ROBOT_UNIT_SCRIPT = preload("res://scripts/robot_unit.gd")
+const OPTIMUS_PLAYER_SCRIPT = preload("res://optimus_player/optimus_player.gd")
 # MirrorPanels removed in 0.16.0 (replaced by screen-space VisorSheen)
 const HLS_SHELL_KIT = preload("res://scripts/hls_shell_kit.gd")
 const REACTOR_YARD_SCENE = preload("res://reactor_yard/reactor_yard.tscn")
@@ -1734,10 +1734,10 @@ func _build_player_rig() -> void:
 	_head_rig.name = "EvaHeadRig"
 	add_child(_head_rig)
 
-	_robot = ROBOT_UNIT_SCRIPT.new()
-	_robot.name = "SurfaceRobotUnit"
+	_robot = OPTIMUS_PLAYER_SCRIPT.new()
+	_robot.name = "SurfaceOptimusPlayer"
 	add_child(_robot)
-	_robot.build(false)
+	_robot.set_first_person(true)
 
 	_player_proxy = HATCH_PLAYER_PROXY_SCRIPT.new()
 	_player_proxy.name = "HatchPlayerProxy"
@@ -3140,10 +3140,21 @@ func _complete_stop(s: Dictionary) -> void:
 
 
 func _input(event: InputEvent) -> void:
+	var prev_yaw := _look.yaw
 	if _look.handle_mouse_event(event):
 		look_yaw = _look.yaw
 		look_pitch = _look.pitch
+		if absf(look_yaw - prev_yaw) > 0.001:
+			print("[SURF_DRAG_DIAG] ev=%s yaw_deg=%.1f->%.1f pitch_deg=%.1f" % [
+				event.get_class(), rad_to_deg(prev_yaw), rad_to_deg(look_yaw), rad_to_deg(look_pitch)
+			])
 		return
+	if event is InputEventMouseButton:
+		var mb := event as InputEventMouseButton
+		if mb.button_index == MOUSE_BUTTON_LEFT:
+			print("[SURF_DRAG_DIAG] lmb pressed=%s pos=(%.0f,%.0f) yaw_deg=%.1f" % [
+				str(mb.pressed), mb.position.x, mb.position.y, rad_to_deg(look_yaw)
+			])
 	if event is InputEventKey and (event as InputEventKey).pressed and not (event as InputEventKey).echo:
 		var kc := (event as InputEventKey).keycode
 		if kc == KEY_F:
@@ -3400,24 +3411,32 @@ func _update_mirrors(dt: float = 0.016) -> void:
 		_floor_hatch_pivot.rotation_degrees.y = lerpf(_floor_hatch_pivot.rotation_degrees.y, -92.0 if fh_open else 0.0, clampf(dt * 8.0, 0.0, 1.0))
 
 
-func _update_robot_unit(dt: float) -> void:
+func set_first_person_camera(cam: Camera3D) -> void:
+	if _robot and cam:
+		_robot.first_person_camera = cam
+		_robot.set_first_person(true)
+
+
+func _update_robot_unit(_dt: float) -> void:
 	if _robot == null:
 		return
 	var seated := (mode == Mode.DRIVING and _rover != null)
+	_robot.set_first_person(true)
 	_robot.set_seated(seated)
-	var l_active := _xr_left != null and _xr_left.get_is_active()
-	var r_active := _xr_right != null and _xr_right.get_is_active()
 	if seated:
-		var seat_pos := _rover.global_position + Vector3(0.0, 0.35, 0.0)
-		var l_pos := _xr_left.global_position if l_active else seat_pos
-		var r_pos := _xr_right.global_position if r_active else seat_pos
-		_robot.update_pose(dt, seat_pos, rover_yaw, look_pitch, l_pos, r_pos, l_active, r_active, false)
+		var seat_base: Vector3 = _rover.to_global(Vector3(-0.35, 0.0, 0.35))
+		var rover_fwd := -_rover.global_basis.z.normalized()
+		_robot.global_position = seat_base + rover_fwd * 0.43
+		_robot.global_rotation = Vector3(0.0, rover_yaw, 0.0)
+		_robot.set_move_speed(0.0)
+		_robot.set_look_pitch(look_pitch)
 	else:
 		var fwd_xz := Vector3(-sin(look_yaw), 0.0, -cos(look_yaw))
-		var body_pos := player_pos - fwd_xz * 0.16
-		var l_pos := _xr_left.global_position if l_active else body_pos
-		var r_pos := _xr_right.global_position if r_active else body_pos
-		_robot.update_pose(dt, body_pos, look_yaw, look_pitch, l_pos, r_pos, l_active, r_active, _carrying_canister)
+		var signed_fwd := Vector3(player_vel.x, 0.0, player_vel.z).dot(fwd_xz)
+		_robot.global_position = player_pos
+		_robot.global_rotation = Vector3(0.0, look_yaw, 0.0)
+		_robot.set_move_speed(signed_fwd)
+		_robot.set_look_pitch(look_pitch)
 
 
 func _tick_airlock(dt: float) -> void:
@@ -3964,9 +3983,7 @@ func _update_head_rig() -> void:
 		camera_look_at = _script_cam_look
 		return
 
-	var bob := sin(walk_bob_phase) * 0.055 if mode == Mode.WALKING else 0.0
-	var eye_h := 0.75 if mode == Mode.DRIVING else 1.65
-	var eye_pos := player_pos + Vector3(0.0, eye_h + bob, 0.0)
+	var eye_pos := _robot.to_global(_robot.get_eye_position(look_pitch)) if _robot != null else (player_pos + Vector3(0.0, 0.75 if mode == Mode.DRIVING else 1.65, 0.0))
 	var yaw_tot := rover_yaw if mode == Mode.DRIVING else 0.0
 	var b := _look.get_basis(yaw_tot)
 	_head_rig.global_transform = Transform3D(b, eye_pos)
@@ -4352,15 +4369,15 @@ func handle_world_tap(ray_orig: Vector3, ray_dir: Vector3) -> bool:
 	var best_kind := ""
 
 	if _on_airlock_deck:
-		if _floor_hatch_asm and (_player_deck == 1 or ray_dir.y > -0.20):
-			var f_box := AABB(Vector3(-0.90, -0.45, -0.90), Vector3(1.80, 0.90, 1.80)) if _player_deck == 1 else AABB(Vector3(-0.65, -1.80, -0.70), Vector3(1.30, 2.25, 1.05))
+		if _floor_hatch_asm and (_player_deck == 1 or ray_dir.y > 0.12):
+			var f_box := AABB(Vector3(-0.90, -0.45, -0.90), Vector3(1.80, 0.90, 1.80)) if _player_deck == 1 else AABB(Vector3(-0.62, -0.95, -0.68), Vector3(1.24, 1.10, 1.36))
 			var df := _ray_aabb_dist(ray_orig, ray_dir, _floor_hatch_asm.global_transform, f_box, max_dist)
 			print("[HATCH_DIAG] tap orig=%s dir=%s fh_pos=%s df=%.2f" % [str(ray_orig), str(ray_dir), str(_floor_hatch_asm.global_position), df])
 			if df < best_d:
 				best_d = df; best_kind = "deck1_floor"
 		if _inner_hatch_asm:
 			var di := _ray_aabb_dist(ray_orig, ray_dir, _inner_hatch_asm.global_transform, AABB(Vector3(-0.80, 0.0, -0.25), Vector3(2.40, 1.90, 0.50)), max_dist)
-			if di < best_d:
+			if di < max_dist and (di < best_d or (_player_deck == 2 and player_pos.z < AIRLOCK_INNER_Z and ray_dir.y < 0.25)):
 				best_d = di; best_kind = "airlock_inner"
 		if _outer_hatch_asm:
 			var do_ := _ray_aabb_dist(ray_orig, ray_dir, _outer_hatch_asm.global_transform, AABB(Vector3(-0.80, 0.0, -0.25), Vector3(2.40, 1.90, 0.50)), max_dist)

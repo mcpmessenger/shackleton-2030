@@ -85,7 +85,7 @@ var _mat_glove: StandardMaterial3D
 var _hands := {}
 var _snap_cooldown: float = 0.0
 var _desktop_mode := false
-const ROBOT_UNIT_SCRIPT = preload("res://scripts/robot_unit.gd")
+const OPTIMUS_PLAYER_SCRIPT = preload("res://optimus_player/optimus_player.gd")
 var _robot: Node3D = null
 var _xr_active := false
 var _xr_session_ready := false
@@ -132,6 +132,7 @@ var _held_capsule_ctrl := ""
 var seat_targets: Array[Dictionary] = []
 var seated_id := ""
 var _seat_eye_world := Vector3.ZERO
+var _seat_robot_pos := Vector3.ZERO
 var _seat_forward := Vector3.FORWARD
 var _seat_glide_start := Vector3.ZERO
 var _seat_glide_t: float = 1.0
@@ -199,16 +200,17 @@ func build(handrail_registry: HandrailRegistry, colliders: Array[Dictionary]) ->
 	camera.name = "XRCamera3D"
 	camera.position = Vector3(0.0, 1.70, 0.0) # desktop eye height; OpenXR overrides in HMD
 	camera.current = true
-	camera.near = 0.04
+	camera.near = 0.05
 	camera.far = 5000.0 # covers real NASA LOLA terrain + horizon skirt + Earth + stars
-	camera.cull_mask = 1 | 4 # cull RobotUnit head/visor layer (2) from FP camera
+	camera.cull_mask = 1048575 # OptimusPlayer moves head/neck to layer 20 and culls it from FP camera
 	origin.add_child(camera)
 	preload("res://scripts/visor_sheen.gd").attach(camera, 1)
 
-	_robot = ROBOT_UNIT_SCRIPT.new()
-	_robot.name = "CabinRobotUnit"
+	_robot = OPTIMUS_PLAYER_SCRIPT.new()
+	_robot.name = "CabinOptimusPlayer"
 	add_child(_robot)
-	_robot.build(false)
+	_robot.first_person_camera = camera
+	_robot.set_first_person(true)
 
 	_mat_glove = StandardMaterial3D.new()
 	_mat_glove.albedo_color = Color(0.90, 0.92, 0.95)
@@ -844,19 +846,35 @@ func _physics_process(delta: float) -> void:
 	_update_robot_unit(delta)
 
 
-func _update_robot_unit(delta: float) -> void:
+func _update_robot_unit(_delta: float) -> void:
 	if _robot == null or camera == null:
 		return
 	var cam_fwd := -camera.global_transform.basis.z
-	var cam_yaw := atan2(-cam_fwd.x, -cam_fwd.z)
+	var fwd_xz := Vector3(cam_fwd.x, 0.0, cam_fwd.z)
+	if fwd_xz.length_squared() < 0.0001:
+		fwd_xz = Vector3.FORWARD
+	else:
+		fwd_xz = fwd_xz.normalized()
+	var cam_yaw := atan2(-fwd_xz.x, -fwd_xz.z)
 	var cam_pitch := asin(clampf(cam_fwd.y, -0.99, 0.99))
-	var body_pos := camera.global_position - Vector3(0.0, 1.56, 0.0) - Vector3(cam_fwd.x, 0.0, cam_fwd.z).normalized() * 0.16
-	var l_active: bool = bool(_hands["left"]["grabbing"] if _hands.has("left") else false) or (left_ctrl != null and left_ctrl.get_is_active())
-	var r_active: bool = bool(_hands["right"]["grabbing"] if _hands.has("right") else false) or (right_ctrl != null and right_ctrl.get_is_active())
-	var l_pos := left_ctrl.global_position if left_ctrl != null else body_pos
-	var r_pos := right_ctrl.global_position if right_ctrl != null else body_pos
-	_robot.set_seated(is_seated)
-	_robot.update_pose(delta, body_pos, cam_yaw, cam_pitch, l_pos, r_pos, l_active, r_active, false)
+	_robot.set_first_person(true)
+	if is_seated:
+		_robot.global_position = _seat_robot_pos
+		_robot.global_rotation = Vector3(0.0, _seat_yaw, 0.0)
+		_robot.set_seated(true)
+		_robot.set_move_speed(0.0)
+		_robot.set_look_pitch(cam_pitch)
+		if _desktop_mode or not _xr_active:
+			var target_eye: Vector3 = _robot.to_global(_robot.get_eye_position(cam_pitch))
+			origin.position += (target_eye - camera.global_position)
+	else:
+		var eye_h: float = _robot.get_eye_height()
+		var body_pos := Vector3(camera.global_position.x, camera.global_position.y - eye_h, camera.global_position.z) - fwd_xz * 0.11
+		_robot.global_position = body_pos
+		_robot.global_rotation = Vector3(0.0, cam_yaw, 0.0)
+		_robot.set_seated(false)
+		_robot.set_move_speed(velocity.dot(fwd_xz))
+		_robot.set_look_pitch(cam_pitch)
 
 
 func _read_inputs(delta: float) -> Dictionary:
@@ -2048,14 +2066,24 @@ func occupy_seat_belted(seat: Dictionary) -> void:
 	is_seated = true
 	is_belted = true
 	seated_id = str(seat["id"])
-	_seat_eye_world = seat["eye_world"]
 	_seat_forward = seat["forward"]
-	_seat_glide_start = _seat_eye_world
-	_seat_glide_t = 1.0
 	var fwd := _seat_forward
 	_seat_yaw = atan2(-fwd.x, -fwd.z)
+	var seat_base: Vector3 = seat["seat_base"] if seat.has("seat_base") else (Vector3(seat["eye_world"].x, 0.0, seat["eye_world"].z) - fwd * 0.14)
+	_seat_robot_pos = seat_base + fwd * 0.43
 	_belted_yaw_off = 0.0
 	_belted_pitch_off = -0.05
+	if _robot:
+		_robot.global_position = _seat_robot_pos
+		_robot.global_rotation = Vector3(0.0, _seat_yaw, 0.0)
+		_robot.set_seated(true)
+		_robot.advance(1.2)
+		_robot.set_look_pitch(_belted_pitch_off)
+		_seat_eye_world = _robot.to_global(_robot.get_eye_position(_belted_pitch_off))
+	else:
+		_seat_eye_world = seat["eye_world"]
+	_seat_glide_start = _seat_eye_world
+	_seat_glide_t = 1.0
 	_look_yaw = _seat_yaw
 	_look_pitch = _belted_pitch_off
 	shared_look.set_angles(_look_yaw, _look_pitch)

@@ -79,32 +79,43 @@ func handle_mouse_event(event: InputEvent, pointer_locked: bool = false) -> bool
 			yaw = wrapf(yaw - d.x * LOOK_SENS, -PI, PI)
 			pitch = clampf(pitch - d.y * LOOK_SENS, PITCH_MIN, PITCH_MAX)
 			return true
-		elif _lmb_down:
+		elif _lmb_down or (mm.button_mask & MOUSE_BUTTON_MASK_LEFT) != 0:
+			if not _lmb_down:
+				_lmb_down = true
+				_lmb_press_pos = mm.position - mm.relative
+				_last_mouse_pos = mm.position - mm.relative
 			if not _lmb_dragged:
-				if mm.position.distance_to(_lmb_press_pos) <= DRAG_THRESHOLD_PX:
+				if mm.position.distance_to(_lmb_press_pos) <= DRAG_THRESHOLD_PX and mm.relative.length() <= DRAG_THRESHOLD_PX:
 					return false
 				_lmb_dragged = true
 				_last_mouse_pos = mm.position
 				return true
 			var dl := mm.position - _last_mouse_pos
+			if dl.length_squared() < 0.0001 and mm.relative.length_squared() > 0.0001:
+				dl = mm.relative
 			_last_mouse_pos = mm.position
 			yaw = wrapf(yaw - dl.x * LOOK_SENS, -PI, PI)
 			pitch = clampf(pitch - dl.y * LOOK_SENS, PITCH_MIN, PITCH_MAX)
 			return true
 	elif event is InputEventScreenDrag:
 		var sd := event as InputEventScreenDrag
-		if _lmb_down:
-			if not _lmb_dragged:
-				if sd.position.distance_to(_lmb_press_pos) <= DRAG_THRESHOLD_PX:
-					return false
-				_lmb_dragged = true
-				_last_mouse_pos = sd.position
-				return true
-			var ds := sd.position - _last_mouse_pos
+		if not _lmb_down:
+			_lmb_down = true
+			_lmb_press_pos = sd.position - sd.relative
+			_last_mouse_pos = sd.position - sd.relative
+		if not _lmb_dragged:
+			if sd.position.distance_to(_lmb_press_pos) <= DRAG_THRESHOLD_PX and sd.relative.length() <= DRAG_THRESHOLD_PX:
+				return false
+			_lmb_dragged = true
 			_last_mouse_pos = sd.position
-			yaw = wrapf(yaw - ds.x * LOOK_SENS, -PI, PI)
-			pitch = clampf(pitch - ds.y * LOOK_SENS, PITCH_MIN, PITCH_MAX)
 			return true
+		var ds := sd.position - _last_mouse_pos
+		if ds.length_squared() < 0.0001 and sd.relative.length_squared() > 0.0001:
+			ds = sd.relative
+		_last_mouse_pos = sd.position
+		yaw = wrapf(yaw - ds.x * LOOK_SENS, -PI, PI)
+		pitch = clampf(pitch - ds.y * LOOK_SENS, PITCH_MIN, PITCH_MAX)
+		return true
 	return false
 
 

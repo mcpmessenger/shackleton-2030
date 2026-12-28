@@ -301,6 +301,7 @@ func _enter_mode(mode: String, is_full_run: bool, from_beat5: bool = false) -> v
 		add_child(menu_origin)
 	menu_origin.visible = true
 	menu_cam.current = true
+	menu_cam.near = 0.05
 	menu_cam.far = 18500.0 if (mode == "descent" or mode == "surface") else 3600.0
 	if _menu_visor_sheen:
 		_menu_visor_sheen.visible = (mode == "descent")
@@ -372,6 +373,7 @@ func _enter_mode(mode: String, is_full_run: bool, from_beat5: bool = false) -> v
 		ds.set_objective_system(objectives)
 		ds.set_xr_controllers(menu_left, menu_right)
 		ds.build(_verify_cfg)
+		ds.set_first_person_camera(menu_cam)
 		ds.menu_requested.connect(func(): _enter_mode("mission_select", false))
 		ds.airlock_ready.connect(func():
 			print("[DESCENT] AIRLOCK_READY wave=3b_front_door")
@@ -387,6 +389,7 @@ func _enter_mode(mode: String, is_full_run: bool, from_beat5: bool = false) -> v
 		sf.set_objective_system(objectives)
 		sf.set_xr_controllers(menu_left, menu_right)
 		sf.build(_verify_cfg)
+		sf.set_first_person_camera(menu_cam)
 		sf.menu_requested.connect(func(): _enter_mode("mission_select", false))
 		active_scene = sf
 		sf.sync_camera_origin(menu_origin, menu_cam)
@@ -536,6 +539,7 @@ func _enter_cabin(from_beat5: bool) -> void:
 				"occupied": false,
 				"transform": xf,
 				"half_extents": col["half_extents"],
+				"seat_base": Vector3(xf.origin.x, 0.0, xf.origin.z),
 				"eye_world": eye_w,
 				"forward": fwd,
 			})
@@ -669,6 +673,16 @@ func _refresh_displays(all_now: bool = false) -> void:
 func _begin_descent(via: String) -> void:
 	if active_mode != "cabin":
 		return
+	if rig and not rig.is_belted:
+		for s in rig.seat_targets:
+			if str(s.get("id", "")) == "seat_port":
+				rig.occupy_seat_belted(s)
+				if cabin:
+					cabin.set_seatbelt_visible(true, "seat_port")
+				break
+	print("[DESCENT] SEATED_BEFORE_DESCENT via=%s seated=%s eye_h=%.3f" % [
+		via, str(rig.is_belted if rig else true), rig._robot.get_eye_height() if (rig and rig._robot) else 1.248
+	])
 	print("[UX] DESCENT_VIA %s" % via)
 	objectives.notify_event("descent_started")
 	_enter_mode("descent", full_run)
@@ -949,6 +963,8 @@ func _process(delta: float) -> void:
 
 	# --- Wave 1 HLS Cabin loop (identical behavior + §A6B Comms panel + verify probes) ---
 	_process_cabin_hatch_click()
+	if active_mode != "cabin" or rig == null:
+		return
 	_display_timer += delta
 	_companion_look_timer += delta
 	var head_pos := rig.get_head_position()
@@ -1258,16 +1274,10 @@ func _ray_hits_cabin_floor_hatch(ray_orig: Vector3, ray_dir: Vector3) -> bool:
 func _start_cabin_hatch_descent() -> void:
 	if active_mode != "cabin" or _hatch_sink_active:
 		return
-	_hatch_sink_active = true
-	_hatch_sink_t = 0.0
 	if cabin:
 		cabin.open_floor_hatch()
-	if rig:
-		rig.external_sink_active = true
-		rig.velocity = Vector3.ZERO
-		if rig._hud_banner_lbl:
-			rig._hud_banner_lbl.visible = false
-	print("[UX] CABIN_FLOOR_HATCH_OPENED sinking_into_shaft")
+	print("[UX] CABIN_FLOOR_HATCH_OPENED seating_for_descent")
+	_begin_descent("hatch")
 
 
 func _on_seat_belted(seat: Dictionary) -> void:

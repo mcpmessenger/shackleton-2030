@@ -91,6 +91,9 @@ var _dust_sheet_mat: ShaderMaterial
 var _dust_streaks: MultiMeshInstance3D
 var _dust_streak_data: Array = []
 var _ship_rig: Node3D
+const OPTIMUS_PLAYER_SCRIPT = preload("res://optimus_player/optimus_player.gd")
+var _robot: Node3D = null
+var _real_cabin: CabinBuilder = null
 var _cabin_group: Node3D
 var _cabin_fill_light: OmniLight3D
 var _cabin_key_light: DirectionalLight3D
@@ -805,6 +808,22 @@ func _build_ship_cabin_and_hud() -> void:
 	real_cabin.position = Vector3(0.0, -1.85, 0.0)
 	_cabin_group.add_child(real_cabin)
 	real_cabin.build(descent_hr)
+	_real_cabin = real_cabin
+	real_cabin.set_seatbelt_visible(true, "seat_port")
+	if real_cabin._buckle_node:
+		real_cabin._buckle_node.visible = false
+
+	_robot = OPTIMUS_PLAYER_SCRIPT.new()
+	_robot.name = "DescentOptimusPlayer"
+	real_cabin.add_child(_robot)
+	var seat_yaw_rad := deg_to_rad(-10.0)
+	var seat_fwd := Basis.from_euler(Vector3(0.0, seat_yaw_rad, 0.0)) * Vector3.FORWARD
+	_robot.position = Vector3(-1.82, 0.0, 1.05) + seat_fwd * 0.43
+	_robot.rotation = Vector3(0.0, seat_yaw_rad, 0.0)
+	_robot.set_seated(true)
+	_robot.advance(1.2)
+	_robot.set_first_person(true)
+	print("[DESCENT] SEATED_HELD phase=RAIL seated=%s eye_h=%.3f" % [str(_robot.is_seated()), _robot.get_eye_height()])
 
 	_emergency_mat = StandardMaterial3D.new()
 	_emergency_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -862,6 +881,12 @@ func _box(sz: Vector3, pos: Vector3, mat: Material) -> MeshInstance3D:
 	return mi
 
 
+func set_first_person_camera(cam: Camera3D) -> void:
+	if _robot and cam:
+		_robot.first_person_camera = cam
+		_robot.set_first_person(true)
+
+
 func _on_hud_button(btn_id: String) -> void:
 	if btn_id == "reset_ride":
 		_reset_to_rail_start()
@@ -869,7 +894,8 @@ func _on_hud_button(btn_id: String) -> void:
 		reset_to_handover()
 	elif btn_id == "menu":
 		menu_requested.emit()
-	elif btn_id == "airlock":
+	elif btn_id == "airlock" and phase == Phase.LANDED:
+		print("[DESCENT] UNBUCKLED_AFTER_TOUCHDOWN seated_was=%s" % str(_robot.is_seated() if _robot else false))
 		airlock_ready.emit()
 
 
@@ -963,8 +989,14 @@ func _process(delta: float) -> void:
 	_process_script_events()
 
 	_look.tick_controllers(dt, _xr_right)
+	_look.yaw = clampf(_look.yaw, deg_to_rad(-120.0), deg_to_rad(120.0))
+	_look.pitch = clampf(_look.pitch, deg_to_rad(-60.0), deg_to_rad(60.0))
 	look_yaw = _look.yaw
 	look_pitch = _look.pitch
+	if _robot:
+		_robot.set_seated(true)
+		_robot.set_move_speed(0.0)
+		_robot.set_look_pitch(look_pitch)
 
 	for joy in Input.get_connected_joypads():
 		if Input.is_joy_button_pressed(joy, JOY_BUTTON_START):
@@ -1188,7 +1220,12 @@ func _evaluate_contact() -> void:
 		look_yaw = 0.0
 		look_pitch = 0.02  # frames lit rim + black crater + low upside-down Earth!
 		_audio.start_post_landing_silence()
-		_say("contact", "Shackleton, the ship is down.")
+		if _real_cabin and _real_cabin._buckle_node:
+			_real_cabin._buckle_node.visible = true
+		_say("contact", "Shackleton, the ship is down. Click UNBUCKLE to exit to Deck 1.")
+		print("[DESCENT] SEATED_HELD phase=LANDED seated=%s eye_h=%.3f unbuckle_available=true" % [
+			str(_robot.is_seated() if _robot else true), _robot.get_eye_height() if _robot else 1.248
+		])
 		print("[DESCENT] CONTACT vspeed=%.2f tilt=%.2f dist=%.1f" % [vs, tilt, dist])
 	else:
 		phase = Phase.CRASHED
@@ -1272,8 +1309,8 @@ func _update_ship_transform() -> void:
 func sync_camera_origin(menu_origin: XROrigin3D, menu_cam: XRCamera3D) -> void:
 	if not _cabin_group or not menu_origin or not menu_cam:
 		return
-	var eye_world := _cabin_group.global_position
-	var body_basis := _ship_rig.global_basis
+	var eye_world := _robot.to_global(_robot.get_eye_position(look_pitch)) if _robot else _cabin_group.global_position
+	var body_basis := _robot.global_basis if _robot else _ship_rig.global_basis
 	var head_rot := _look.get_basis()
 	menu_origin.global_basis = body_basis * head_rot
 	menu_origin.global_position = eye_world - (menu_origin.global_basis * menu_cam.position)
@@ -1323,7 +1360,7 @@ func _refresh_hud(_force: bool) -> void:
 		]
 	elif is_landed:
 		btns = [
-			{"id": "airlock", "label": "AIRLOCK READY · WAVE 3B FRONT DOOR", "rect": Rect2(26, 162, 728, 72), "accent": true},
+			{"id": "airlock", "label": "UNBUCKLE · EXIT TO CABIN DECK", "rect": Rect2(26, 162, 728, 72), "accent": true},
 			{"id": "reset_ride", "label": "R · RESTART DESCENT (1,000 M)", "rect": Rect2(26, 248, 356, 56)},
 			{"id": "menu", "label": "M · MISSION SELECT", "rect": Rect2(398, 248, 356, 56)},
 		]
