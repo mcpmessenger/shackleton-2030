@@ -169,6 +169,7 @@ func _build_menu_rig() -> void:
 	_menu_visor_sheen.visible = false
 	_tour_fps_label = Label3D.new()
 	_tour_fps_label.name = "TourDebugFpsLabel"
+	_tour_fps_label.double_sided = false
 	_tour_fps_label.text = "FPS: --"
 	_tour_fps_label.pixel_size = 0.0008
 	_tour_fps_label.font_size = 28

@@ -322,6 +322,7 @@ func _build_fullscreen_overlay() -> void:
 	_fs_overlay.build(camera)
 	_hud_banner_lbl = Label3D.new()
 	_hud_banner_lbl.name = "RigGlassHudPrompt"
+	_hud_banner_lbl.double_sided = false
 	_hud_banner_lbl.pixel_size = 0.0014
 	_hud_banner_lbl.font_size = 24
 	_hud_banner_lbl.modulate = Color(0.86, 0.94, 1.0, 0.96)

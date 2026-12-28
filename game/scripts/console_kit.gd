@@ -148,6 +148,8 @@ class ConsoleCanvas extends Control:
 				_t(Vector2(x + w * 0.52, y + 66), "HEADLAMP: %s" % ("ON" if bool(state.get("headlights", false)) else "OFF"), 13, Color(0.75, 0.90, 1.0))
 				_t(Vector2(x, y + 98), "TANKS — WATER %.1f L · O2 %.1f KG · H2 %.1f KG" % [float(state.get("tank_water_L", 0.0)), float(state.get("tank_o2_kg", 0.0)), float(state.get("tank_h2_kg", 0.0))], 12, Color(0.45, 0.92, 1.0))
 				_t(Vector2(x, y + 116), "DEPOT — SHIPMENT %d · WATER %.1f L · PROPELLANT %.1f KG" % [int(state.get("depot_shipments", 0)), float(state.get("depot_water_L", 0.0)), float(state.get("depot_h2_kg", 0.0))], 12, Color(0.95, 0.78, 0.30))
+				var rx_on := bool(state.get("reactor_online", false))
+				_t(Vector2(x, y + 134), "REACTOR 20.0 KW — ONLINE" if rx_on else "REACTOR — OFFLINE", 12, STATUS_NOMINAL if rx_on else STATUS_CAUTION)
 				var by := y + h - 40.0
 				var bw := (w - 18.0) / 4.0
 				_reg_btn("headlights", "LIGHTS", Rect2(x, by, bw, 36), bool(state.get("headlights", false)))

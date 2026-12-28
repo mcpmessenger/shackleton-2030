@@ -57,6 +57,7 @@ func build(cam: Camera3D) -> void:
 
 	_close_pill = Label3D.new()
 	_close_pill.name = "ExternalClosePill"
+	_close_pill.double_sided = false
 	_close_pill.text = "[ X CLOSE ]"
 	_close_pill.pixel_size = 0.00095
 	_close_pill.font_size = 24

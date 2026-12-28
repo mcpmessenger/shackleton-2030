@@ -240,12 +240,16 @@ var _xr_right: XRController3D = null
 const ROBOT_UNIT_SCRIPT = preload("res://scripts/robot_unit.gd")
 # MirrorPanels removed in 0.16.0 (replaced by screen-space VisorSheen)
 const HLS_SHELL_KIT = preload("res://scripts/hls_shell_kit.gd")
+const REACTOR_YARD_SCENE = preload("res://reactor_yard/reactor_yard.tscn")
+const VIPER_ROVER_SCENE = preload("res://viper_rover/viper_rover.tscn")
 const DECK_DISC_RADIUS := 4.22
 const AIRLOCK_CYL_RADIUS := 1.30
 const AIRLOCK_CYL_HEIGHT := 2.45
 const AIRLOCK_CYL_CENTER_Z := 3.585
 var _robot: Node3D = null
 var _visor_sheen: MeshInstance3D = null
+var _reactor_yard: Node3D = null
+var _viper_rover: Node3D = null
 var _inner_hatch_pivot: Node3D = null
 var _outer_hatch_pivot: Node3D = null
 var _floor_hatch_pivot: Node3D = null
@@ -311,6 +315,7 @@ func build(verify_cfg: Dictionary = {}) -> void:
 	_load_and_build_terrain()
 	_build_earth_viirs()
 	_build_landed_ships()
+	_build_reactor_and_viper()
 	_build_elevator()
 	_build_rover_and_crew()
 	_build_player_rig()
@@ -843,6 +848,26 @@ void fragment() {
 	_earth_mesh.add_child(atmo_shell)
 
 
+func _build_reactor_and_viper() -> void:
+	_reactor_yard = REACTOR_YARD_SCENE.instantiate() as Node3D
+	_reactor_yard.name = "ReactorYard"
+	_reactor_yard.position = Vector3(-82.0, sample_terrain_y(-82.0, -195.0), -195.0)
+	_reactor_yard.rotation_degrees = Vector3(0.0, 90.0, 0.0)
+	add_child(_reactor_yard)
+	_reactor_yard.call("set_power_output_kw", 0.0)
+	_reactor_yard.call("set_night_mode", false)
+	_set_layer_recursive(_reactor_yard, 4)
+
+	_viper_rover = VIPER_ROVER_SCENE.instantiate() as Node3D
+	_viper_rover.name = "ViperRover"
+	var vp := Vector3(258.0, sample_terrain_y(258.0, 22.0), 22.0)
+	_viper_rover.position = vp
+	add_child(_viper_rover)
+	_viper_rover.look_at(Vector3(268.0, sample_terrain_y(268.0, 18.0), 18.0), Vector3.UP)
+	_viper_rover.call("set_headlights", true)
+	_set_layer_recursive(_viper_rover, 4)
+
+
 func _build_landed_ships() -> void:
 	# Main crewed Starship HLS at LZ (0, 0, 0) with legs deployed
 	_hls_main = SpacecraftModels.build_hls_starship(true, false)
@@ -1047,6 +1072,7 @@ func _build_elevator() -> void:
 	]:
 		var lbl := Label3D.new()
 		lbl.text = sspec["txt"]
+		lbl.double_sided = false
 		lbl.pixel_size = 0.0026
 		lbl.font_size = 44
 		lbl.modulate = Color(0.68, 0.94, 1.0)
@@ -1055,6 +1081,24 @@ func _build_elevator() -> void:
 		lbl.position = sspec["pos"]
 		lbl.rotation_degrees = Vector3(0.0, sspec["yaw"], 0.0)
 		airlock_deck.add_child(lbl)
+
+	# Airlock interior + exterior signs (back-to-back single-sided; never mirrored)
+	for aspec in [
+		{"txt": "AIRLOCK", "pos": Vector3(0.0, 2.08, 4.38), "yaw": 180.0},
+		{"txt": "AIRLOCK", "pos": Vector3(0.0, 2.08, 4.65), "yaw": 0.0},
+		{"txt": "AIRLOCK", "pos": Vector3(0.0, 2.08, 2.78), "yaw": 0.0},
+	]:
+		var albl := Label3D.new()
+		albl.text = aspec["txt"]
+		albl.double_sided = false
+		albl.pixel_size = 0.0026
+		albl.font_size = 44
+		albl.modulate = Color(0.68, 0.94, 1.0)
+		albl.outline_size = 6
+		albl.outline_modulate = Color(0.04, 0.08, 0.14)
+		albl.position = aspec["pos"]
+		albl.rotation_degrees = Vector3(0.0, aspec["yaw"], 0.0)
+		airlock_deck.add_child(albl)
 
 	# Deck 2 Cabin-bay ConsoleKit (opens on AIRLOCK)
 	_cabin_deck_panel = ConsoleKit.new()
@@ -1201,6 +1245,7 @@ func _build_elevator() -> void:
 	]:
 		var d1lbl := Label3D.new()
 		d1lbl.text = d1s["txt"]
+		d1lbl.double_sided = false
 		d1lbl.pixel_size = 0.0028
 		d1lbl.font_size = d1s["sz"]
 		d1lbl.modulate = Color(0.68, 0.94, 1.0)
@@ -1259,15 +1304,18 @@ func _build_elevator() -> void:
 		bmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		bot_ped.add_child(bmi)
 
-	var bot_lbl := Label3D.new()
-	bot_lbl.text = "ELEVATOR"
-	bot_lbl.pixel_size = 0.0026
-	bot_lbl.font_size = 42
-	bot_lbl.modulate = Color(0.68, 0.94, 1.0)
-	bot_lbl.outline_size = 6
-	bot_lbl.outline_modulate = Color(0.04, 0.08, 0.14)
-	bot_lbl.position = Vector3(0.0, 1.54, 0.0)
-	bot_ped.add_child(bot_lbl)
+	for byaw in [0.0, 180.0]:
+		var bot_lbl := Label3D.new()
+		bot_lbl.text = "ELEVATOR"
+		bot_lbl.double_sided = false
+		bot_lbl.pixel_size = 0.0026
+		bot_lbl.font_size = 42
+		bot_lbl.modulate = Color(0.68, 0.94, 1.0)
+		bot_lbl.outline_size = 6
+		bot_lbl.outline_modulate = Color(0.04, 0.08, 0.14)
+		bot_lbl.position = Vector3(0.0, 1.54, 0.0)
+		bot_lbl.rotation_degrees = Vector3(0.0, byaw, 0.0)
+		bot_ped.add_child(bot_lbl)
 
 	_elevator_group = Node3D.new()
 	_elevator_group.name = "HlsElevatorPlatform"
@@ -1464,7 +1512,7 @@ func _build_deck2_hopper_and_processor(airlock_deck: Node3D) -> void:
 	_hopper_fill_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_hopper_node.add_child(_hopper_fill_mesh)
 
-	var h_lbl := Label3D.new(); h_lbl.text = "HOPPER"; h_lbl.pixel_size = 0.0024; h_lbl.font_size = 40
+	var h_lbl := Label3D.new(); h_lbl.text = "HOPPER"; h_lbl.double_sided = false; h_lbl.pixel_size = 0.0024; h_lbl.font_size = 40
 	h_lbl.modulate = Color(0.68, 0.94, 1.0); h_lbl.position = Vector3(-0.18, 1.05, 0.0); h_lbl.rotation_degrees = Vector3(0.0, -90.0, 0.0)
 	_hopper_node.add_child(h_lbl)
 
@@ -1510,7 +1558,7 @@ func _build_deck2_hopper_and_processor(airlock_deck: Node3D) -> void:
 		elif gi == 1: _proc_gauge_o2 = bar
 		else: _proc_gauge_h2 = bar
 
-	var p_lbl := Label3D.new(); p_lbl.text = "ISRU PROCESSOR\nH2O / O2 / H2"; p_lbl.pixel_size = 0.0022; p_lbl.font_size = 36
+	var p_lbl := Label3D.new(); p_lbl.text = "ISRU PROCESSOR\nH2O / O2 / H2"; p_lbl.double_sided = false; p_lbl.pixel_size = 0.0022; p_lbl.font_size = 36
 	p_lbl.modulate = Color(0.68, 0.94, 1.0); p_lbl.position = Vector3(-0.38, 1.62, 0.0); p_lbl.rotation_degrees = Vector3(0.0, -90.0, 0.0)
 	_processor_node.add_child(p_lbl)
 
@@ -1567,7 +1615,7 @@ func _build_depot_bay() -> void:
 	cradle.mesh = crm; cradle.material_override = m_floor; cradle.position = Vector3(0.0, 0.425, -2.0)
 	cradle.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_depot_bay.add_child(cradle)
-	var c_lbl := Label3D.new(); c_lbl.text = "DEPOSIT CRADLE"; c_lbl.pixel_size = 0.0025; c_lbl.font_size = 40
+	var c_lbl := Label3D.new(); c_lbl.text = "DEPOSIT CRADLE"; c_lbl.double_sided = false; c_lbl.pixel_size = 0.0025; c_lbl.font_size = 40
 	c_lbl.modulate = Color(0.95, 0.82, 0.35); c_lbl.position = Vector3(0.0, 1.12, -2.0)
 	_depot_bay.add_child(c_lbl)
 
@@ -2756,6 +2804,7 @@ func _build_console_state() -> Dictionary:
 		"stockpile_kg": _loop.stockpile_kg,
 		"stockpile_ice_kg": _loop.stockpile_ice_kg,
 		"processing": _loop.processing,
+		"reactor_online": _loop.processing,
 		"proc_elapsed": _loop.process_timer,
 		"tank_water_L": _loop.tank_water_L,
 		"tank_o2_kg": _loop.tank_o2_kg,
@@ -3184,6 +3233,8 @@ func _process(delta: float) -> void:
 	_update_head_rig()
 	_update_robot_unit(dt)
 	_update_mirrors(dt)
+	if _viper_rover:
+		_viper_rover.call("set_mast_pan", sin(_total_t * 0.65) * 60.0)
 
 	if (mode == Mode.WALKING or mode == Mode.DRIVING) and _input_log_timer >= INPUT_LOG_SEC:
 		_input_log_timer = 0.0
@@ -3312,6 +3363,11 @@ func _tick_airlock(dt: float) -> void:
 
 
 func _tick_processor(dt: float) -> void:
+	if _reactor_yard:
+		var want_on: bool = _loop.processing
+		if bool(_reactor_yard.call("is_online")) != want_on:
+			_reactor_yard.call("set_power_output_kw", 20.0 if want_on else 0.0)
+			_reactor_yard.call("set_night_mode", want_on)
 	if _proc_run_light_mat:
 		if _loop.processing:
 			var p := 0.55 + 0.45 * sin(_total_t * 8.0)
