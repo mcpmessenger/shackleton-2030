@@ -791,72 +791,41 @@ func _build_ship_cabin_and_hud() -> void:
 	add_child(_ship_rig)
 
 	_cabin_group = Node3D.new()
-	_cabin_group.name = "DescentStationShell"
+	_cabin_group.name = "HlsDescentCabin"
 	_cabin_group.position = Vector3(0.0, CABIN_EYE_HEIGHT_M, 0.0)
 	_ship_rig.add_child(_cabin_group)
 
-	_cabin_wall_mat = StandardMaterial3D.new()
-	_cabin_wall_mat.albedo_color = Color(0.14, 0.16, 0.20)
-	_cabin_wall_mat.roughness = 0.72
-	_cabin_wall_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-
-	_cabin_trim_mat = StandardMaterial3D.new()
-	_cabin_trim_mat.albedo_color = Color(0.07, 0.09, 0.12)
-	_cabin_trim_mat.roughness = 0.52
+	# Item 2 (Dec 27 playtest fix): Ride descent inside the REAL main HLS cabin (CabinBuilder),
+	# removing the duplicate DescentStationShell box-cupola geometry while keeping descent HUD & callouts.
+	var descent_hr := HandrailRegistry.new()
+	descent_hr.name = "DescentHandrailRegistry"
+	_cabin_group.add_child(descent_hr)
+	var real_cabin := CabinBuilder.new()
+	real_cabin.name = "HlsCabinShell"
+	real_cabin.position = Vector3(0.0, -1.85, 0.0)
+	_cabin_group.add_child(real_cabin)
+	real_cabin.build(descent_hr)
 
 	_emergency_mat = StandardMaterial3D.new()
 	_emergency_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_emergency_mat.albedo_color = Color(0.95, 0.18, 0.08)
-	_emergency_strip = _box(Vector3(6.0, 0.08, 0.08), Vector3(0.0, 1.02, -2.86), _emergency_mat)
+	_emergency_strip = _box(Vector3(5.6, 0.08, 0.08), Vector3(0.0, 1.05, -3.72), _emergency_mat)
 	_emergency_strip.name = "EmergencyBulkheadStrip"
 	_emergency_strip.visible = false
-
-	# Sleek SpaceX panoramic cupola frame with full closed bulkheads (unobstructed central bay!)
-	var sill := _box(Vector3(7.2, 0.16, 0.28), Vector3(0.0, -0.88, -2.95), _cabin_trim_mat)
-	sill.name = "WindowSill"
-	var header := _box(Vector3(7.2, 0.20, 0.30), Vector3(0.0, 1.14, -2.95), _cabin_trim_mat)
-	header.name = "WindowHeader"
-	_box(Vector3(9.6, 2.8, 0.26), Vector3(0.0, -2.32, -2.95), _cabin_wall_mat)    # Lower forward bulkhead apron
-	_box(Vector3(9.6, 2.8, 0.26), Vector3(0.0, 2.60, -2.95), _cabin_wall_mat)     # Upper forward bulkhead header
-	_box(Vector3(1.8, 6.0, 0.26), Vector3(-3.95, 0.12, -2.95), _cabin_wall_mat)   # Port bulkhead wing
-	_box(Vector3(1.8, 6.0, 0.26), Vector3(3.95, 0.12, -2.95), _cabin_wall_mat)    # Stbd bulkhead wing
-	_box(Vector3(7.0, 0.12, 0.65), Vector3(0.0, -0.96, -2.65), _cabin_wall_mat)   # Compact sill console lip
-	_box(Vector3(7.0, 0.12, 0.65), Vector3(0.0, 1.24, -2.65), _cabin_wall_mat)    # Compact ceiling brow
-	_box(Vector3(0.22, 6.0, 0.28), Vector3(-3.00, 0.12, -2.90), _cabin_trim_mat)  # Port pillar
-	_box(Vector3(0.22, 6.0, 0.28), Vector3(3.00, 0.12, -2.90), _cabin_trim_mat)   # Stbd pillar
-	_box(Vector3(0.045, 2.02, 0.08), Vector3(-1.42, 0.12, -2.92), _cabin_trim_mat) # Thin port mullion
-	_box(Vector3(0.045, 2.02, 0.08), Vector3(1.42, 0.12, -2.92), _cabin_trim_mat)  # Thin stbd mullion
-
-	# Standing descent-station horizontal handhold rail just under the window sill
-	var rail_mat := StandardMaterial3D.new()
-	rail_mat.albedo_color = Color(0.58, 0.68, 0.78)
-	rail_mat.metallic = 0.55
-	rail_mat.roughness = 0.30
-	var rail_m := CylinderMesh.new()
-	rail_m.top_radius = 0.022
-	rail_m.bottom_radius = 0.022
-	rail_m.height = 3.2
-	var rail := MeshInstance3D.new()
-	rail.mesh = rail_m
-	rail.rotation_degrees = Vector3(0.0, 0.0, 90.0)
-	rail.position = Vector3(0.0, -0.72, -2.55)
-	rail.material_override = rail_mat
-	rail.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_cabin_group.add_child(rail)
 
 	# Mid-body methox ring glow strips outside window bay edges (subtle cue when ring ignites!)
 	_ring_glow_mat = StandardMaterial3D.new()
 	_ring_glow_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_ring_glow_mat.albedo_color = Color(0.45, 0.72, 1.0, 0.0)
 	_ring_glow_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_ring_glow_left = _box(Vector3(0.45, 0.12, 0.85), Vector3(-3.35, -0.92, -3.55), _ring_glow_mat)
-	_ring_glow_right = _box(Vector3(0.45, 0.12, 0.85), Vector3(3.35, -0.92, -3.55), _ring_glow_mat)
+	_ring_glow_left = _box(Vector3(0.45, 0.12, 0.85), Vector3(-3.35, -0.55, -4.45), _ring_glow_mat)
+	_ring_glow_right = _box(Vector3(0.45, 0.12, 0.85), Vector3(3.35, -0.55, -4.45), _ring_glow_mat)
 
 	# Subtle cabin fill light (switches to red/amber emergency mode on crash)
 	_cabin_fill_light = OmniLight3D.new()
 	_cabin_fill_light.position = Vector3(0.0, 0.95, -0.6)
 	_cabin_fill_light.light_color = Color(0.90, 0.94, 1.0)
-	_cabin_fill_light.light_energy = 1.0
+	_cabin_fill_light.light_energy = 0.65
 	_cabin_fill_light.omni_range = 8.0
 	_cabin_fill_light.shadow_enabled = false
 	_cabin_group.add_child(_cabin_fill_light)
@@ -866,7 +835,7 @@ func _build_ship_cabin_and_hud() -> void:
 	panel.name = "DescentHudLeft"
 	_cabin_group.add_child(panel)
 	panel.build(780, 440, Vector2(0.96, 0.54), "spacex", "descent_hud_left")
-	panel.position = Vector3(-1.12, -0.62, -2.08)
+	panel.position = Vector3(-1.12, -0.52, -2.18)
 	panel.rotation_degrees = Vector3(-14.0, 22.0, 0.0)
 	panel.button_pressed.connect(_on_hud_button)
 
@@ -875,7 +844,7 @@ func _build_ship_cabin_and_hud() -> void:
 	_panel_right.name = "DescentHudRight"
 	_cabin_group.add_child(_panel_right)
 	_panel_right.build(780, 440, Vector2(0.96, 0.54), "spacex", "descent_hud_right")
-	_panel_right.position = Vector3(1.12, -0.62, -2.08)
+	_panel_right.position = Vector3(1.12, -0.52, -2.18)
 	_panel_right.rotation_degrees = Vector3(-14.0, -22.0, 0.0)
 	_panel_right.button_pressed.connect(_on_hud_button)
 	extra_monitors = [_panel_right]
@@ -1306,8 +1275,7 @@ func sync_camera_origin(menu_origin: XROrigin3D, menu_cam: XRCamera3D) -> void:
 	var eye_world := _cabin_group.global_position
 	var body_basis := _ship_rig.global_basis
 	var head_rot := _look.get_basis()
-	var target_basis := body_basis * head_rot
-	menu_origin.global_basis = target_basis * menu_cam.basis.inverse()
+	menu_origin.global_basis = body_basis * head_rot
 	menu_origin.global_position = eye_world - (menu_origin.global_basis * menu_cam.position)
 
 

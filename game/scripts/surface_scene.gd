@@ -2187,7 +2187,7 @@ func _step_off_elevator_top() -> void:
 	_on_airlock_deck = true
 	_player_deck = 2
 	_audio.set_elevator(false)
-	player_pos = Vector3(0.0, ELEVATOR_TOP_Y, 4.45)
+	player_pos = Vector3(0.0, ELEVATOR_TOP_Y, 4.72)
 	_complete_top_exit()
 
 
@@ -4257,10 +4257,11 @@ func handle_world_tap(ray_orig: Vector3, ray_dir: Vector3) -> bool:
 		var dt_btn := _ray_sphere_dist(ray_orig, ray_dir, Vector3(-1.14, ELEVATOR_TOP_Y + 1.14, 4.70), 0.38, max_dist)
 		if dt_btn < best_d:
 			best_d = dt_btn; best_kind = "call_top"
-		if _at_elev_top_arrival() and _elevator_group:
+		if _elevator_group and (_at_elev_top_arrival() or _registry.is_available("elev_down")):
 			var de_top := _ray_aabb_dist(ray_orig, ray_dir, _elevator_group.global_transform, AABB(Vector3(-1.5, -0.3, -1.5), Vector3(3.0, 2.6, 3.0)), 8.0)
 			if de_top < best_d:
-				best_d = de_top; best_kind = "step_off_top"
+				best_d = de_top
+				best_kind = "step_off_top" if _at_elev_top_arrival() else "elev_down"
 		if _hopper_node:
 			var dh := _ray_sphere_dist(ray_orig, ray_dir, _hopper_node.global_position + Vector3(0.0, 0.45, 0.0), 0.75, max_dist)
 			if dh < best_d:
@@ -4289,10 +4290,11 @@ func handle_world_tap(ray_orig: Vector3, ray_dir: Vector3) -> bool:
 			var ddc := _ray_sphere_dist(ray_orig, ray_dir, _depot_cradle_pos, 0.95, max_dist)
 			if ddc < best_d:
 				best_d = ddc; best_kind = "deposit_depot"
-		if _at_elev_bottom_arrival() and _elevator_group:
+		if _elevator_group and (_at_elev_bottom_arrival() or _registry.is_available("elev_up")):
 			var de_bot := _ray_aabb_dist(ray_orig, ray_dir, _elevator_group.global_transform, AABB(Vector3(-1.5, -0.3, -1.5), Vector3(3.0, 2.6, 3.0)), 8.0)
 			if de_bot < best_d:
-				best_d = de_bot; best_kind = "step_off_bottom"
+				best_d = de_bot
+				best_kind = "step_off_bottom" if _at_elev_bottom_arrival() else "elev_up"
 
 	if best_kind.is_empty():
 		return _try_ground_click_move(ray_orig, ray_dir)
@@ -4302,6 +4304,10 @@ func handle_world_tap(ray_orig: Vector3, ray_dir: Vector3) -> bool:
 		_step_off_elevator()
 	elif best_kind == "step_off_top":
 		_step_off_elevator_top()
+	elif best_kind == "elev_down":
+		_registry.execute("elev_down")
+	elif best_kind == "elev_up":
+		_registry.execute("elev_up")
 	elif best_kind == "deposit_hopper":
 		_registry.execute("deposit_hopper")
 	elif best_kind == "process_batch":

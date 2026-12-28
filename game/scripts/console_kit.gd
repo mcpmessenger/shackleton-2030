@@ -266,7 +266,7 @@ class ConsoleCanvas extends Control:
 					["open_outer_door", "OUTER DOOR"],
 					["call_elevator", "CALL ELEV"],
 					["step_off_elevator", "STEP OFF"],
-					["elev_down", "RIDE DOWN"],
+					["elev_down", ""],
 					["elev_up", "RIDE UP"],
 					["board_rover", "BOARD ROVER"],
 					["toggle_scanner", "SCAN"],

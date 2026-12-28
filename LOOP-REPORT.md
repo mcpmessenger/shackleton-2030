@@ -45,3 +45,32 @@
 - **Descent View (`descent_scene.gd`):** Confirmed `DescentStationShell` (`descent_scene.gd`) retains its original panoramic cupola bulkhead, window mullions, handhold rail, and `DESCENT` / `OPT-SHK-01 · GUIDANCE` HUD panels looking out at Shackleton Rim (`F2`).
 - **No Cabin-Feed Monitors (`F3`):** Audited all `SubViewport` / `Camera3D` / `get_texture()` usages across `game/scripts/*.gd`; only Part 6 `MirrorPanel`s (`cabin`, `airlock`, `surface`) render live room reflections, while all data consoles and windows render telemetry/exterior views.
 - **Verification (`PICO Emulator - 6.3.0`):** Captured `monfix_cabin_fixed.png` (clean side-by-side `CABIN OPS` + `GUIDANCE` + unobstructed Earth/Moon window) and `monfix_descent.png` (original `DescentStationShell` + Shackleton Rim) with `0` `SCRIPT ERROR` lines (`F1–F5`).
+
+
+## Dec 27 Playtest Fixes (`shackleton-playtest-fixes-dec27.md`)
+
+### Cabin Monitor Inventory (Before -> After Consolidation)
+- **Removed:** `disp_mid_port` (`CrewDisplay`, `CABIN OPS`, `(-1.18, 1.82, -0.55)`, `1.36 x 0.85 m`)
+- **Removed:** `disp_win_stbd` (`CrewDisplay`, `GUIDANCE`, `(2.15, 1.82, -2.65)`, `1.40 x 0.88 m`)
+- **Removed:** `disp_aft_hatch` (`CrewDisplay`, `SYSTEMS`, `(2.55, 1.85, 2.75)`, `1.36 x 0.85 m`)
+- **Kept & Consolidated (Sole Main Monitor):** `_cabin_console` (`FloatCabinConsole` / `ConsoleKit`, `SHACKLETON 2030 · MAIN CONSOLE`, `780 x 390` px, `1.24 x 0.62 m`), moved from `(-2.65, 1.82, 2.35)` to the forward-port hull arc `(-3.25, 1.68, -1.35)` facing `(-0.4, 1.68, 0.4)` — clear of the panoramic window and legible from both `CrewSeatPort` and standing. Wired with live ship state (`cabin_pressure_kpa`, `cabin_o2_pct`, `batt1_pct`, `lox_pct`, `ch4_pct`), `0.15.0` wake-up/belt status, objective text, and Action Registry actions (`DESCEND TO SURFACE`, `UNBUCKLE`, `STATUS`, `OBJECTIVES`, `MENU`).
+- **Untouched:** Part 6 `MirrorPanel`s (`cabin` `320x320`, `airlock`, `surface`).
+
+### Changes Implemented
+1. **Item 1 — Elevator Boarding, Riding & Exit (`game/scripts/surface_scene.gd`):**
+   - Fixed `_step_off_elevator_top()` landing `player_pos.z` from `4.45` (inside closed outer hatch clamping zone `<= 4.52`) to `4.72` on the exterior apron clear of the closed outer hatch.
+   - Added `elev_down` and `elev_up` world-tap handling on `_elevator_group` in `handle_world_tap()` alongside `step_off_top` / `step_off_bottom` so clicking the elevator platform rides down/up or steps off cleanly at both ends.
+2. **Item 2 — Real HLS Cabin for Powered Descent (`game/scripts/descent_scene.gd`):**
+   - Removed the duplicate `DescentStationShell` box-cupola geometry in `_build_ship_cabin_and_hud()` and mounted the real `CabinBuilder` (`HlsCabinShell`) inside `HlsDescentCabin` at `CABIN_EYE_HEIGHT_M` while keeping `DescentHudLeft` (`DESCENT`), `DescentHudRight` (`OPT-SHK-01 · GUIDANCE`), callouts, timing, and landing intact.
+   - Removed `* menu_cam.basis.inverse()` in `sync_camera_origin()` so OpenXR HMD look and desktop look work freely during descent.
+3. **Item 3 — One Main Monitor (`game/scripts/main.gd`, `game/scripts/console_kit.gd`):**
+   - Emptied `_build_displays()` (`displays.clear()`) so no side `CrewDisplay`s spawn in the cabin.
+   - Updated `console_kit.gd` `elev_down` button label override to `""` so `_cabin_console` displays `"DESCEND TO SURFACE"` in cabin and `"RIDE DOWN — SURFACE"` on surface.
+
+### Verification Evidence (`PICO Emulator - 6.3.0`, `xr=stereo`)
+- **Headless check:** `Godot_v4.8-stable_win64_console.exe --headless --path game --quit` exited `0`.
+- **Single APK export & install:** `Godot_v4.8-stable_win64_console.exe --headless --path game --export-debug "PICO OpenXR arm64" game/build/shackleton-wave1.apk` succeeded; `adb -s emulator-5554 install -r` succeeded.
+- **Cabin (`verify_02_cabin.png`):** Panoramic window completely unobstructed, `0.15.0` wake-up sequence fired (`[UNIT] BOOT_STEP idx=2..4`, `[UNIT] SYSTEMS_NOMINAL`), `58–60 fps`, draw calls dropped from `435` to `171–300` without side monitors.
+- **Powered Descent (`verify_03_descent.png`):** Renders inside the real `CabinBuilder` HLS cabin (`DESCENT` + `OPT-SHK-01 · GUIDANCE` HUDs + Shackleton Rim DEM visible through the panoramic windows) at `56.4–60.0 fps`.
+- **Surface / EVA (`logcat`):** `beat=surface` running at `54.8–60.7 fps` with `[MIRROR] ACTIVE panel=cabin res=320x320`.
+- **Logcat errors:** `0` `SCRIPT ERROR`, `Parse Error`, `Invalid access`, or `Null` errors across Mission Select, Cabin, Descent, and Surface.

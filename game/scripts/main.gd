@@ -448,9 +448,11 @@ func _enter_cabin(from_beat5: bool) -> void:
 		_cabin_console = ConsoleKit.new()
 		_cabin_console.name = "FloatCabinConsole"
 		cabin_root.add_child(_cabin_console)
-		_cabin_console.build(640, 320, Vector2(0.84, 0.42), "float_cabin_console", "FLOAT CABIN · SHACKLETON 2030", "COMMS", _cabin_registry, false)
-		_cabin_console.position = Vector3(-2.65, 1.82, 2.35)
-		_cabin_console.look_at(Vector3(0.0, 1.82, 0.0), Vector3.UP)
+		# Item 3 (Dec 27 playtest fix): Single central main monitor on the hull arc,
+		# clear of the panoramic window and readable from both CrewSeatPort and standing.
+		_cabin_console.build(780, 390, Vector2(1.24, 0.62), "float_cabin_console", "SHACKLETON 2030 · MAIN CONSOLE", "COMMS", _cabin_registry, false)
+		_cabin_console.position = Vector3(-3.25, 1.68, -1.35)
+		_cabin_console.look_at(Vector3(-0.4, 1.68, 0.4), Vector3.UP)
 		_cabin_console.rotate_object_local(Vector3.UP, PI)
 		_cabin_console.action_requested.connect(func(aid: String) -> void:
 			if _cabin_registry: _cabin_registry.execute(aid)
@@ -473,7 +475,7 @@ func _enter_cabin(from_beat5: bool) -> void:
 		all_monitors.append_array(orion_tunnel.get_orion_monitors())
 	rig.set_displays(all_monitors)
 	if _cabin_console:
-		rig.shared_interact.register_display_anchor("float_cabin_console", Vector3(-1.65, 1.82, 1.45), _cabin_console.global_position, "float_cabin")
+		rig.shared_interact.register_display_anchor("float_cabin_console", Vector3(-2.15, 1.68, -0.75), _cabin_console.global_position, "float_cabin")
 	for d in displays:
 		var d_pos := (d as Node3D).global_position
 		var to_center := (Vector3(0.0, d_pos.y, 0.0) - d_pos).normalized()
@@ -561,19 +563,10 @@ func _enter_cabin(from_beat5: bool) -> void:
 
 
 func _build_displays() -> void:
-	var specs := [
-		{"id": "disp_mid_port", "role": "CABIN OPS", "pos": Vector3(-1.18, 1.82, -0.55), "look_at": Vector3(0.0, 1.82, 1.85), "size": Vector2(1.36, 0.85)},
-		{"id": "disp_win_stbd", "role": "GUIDANCE", "pos": Vector3(2.15, 1.82, -2.65), "look_at": Vector3(0.0, 1.82, -1.00), "size": Vector2(1.40, 0.88)},
-		{"id": "disp_aft_hatch", "role": "SYSTEMS", "pos": Vector3(2.55, 1.85, 2.75), "look_at": Vector3(0.0, 1.85, 0.50), "size": Vector2(1.36, 0.85)},
-	]
-	for sp in specs:
-		var d := CrewDisplay.new()
-		cabin_root.add_child(d)
-		d.build(sp["id"], sp["role"], sp["size"])
-		d.global_position = sp["pos"]
-		d.look_at(sp["look_at"], Vector3.UP)
-		d.rotate_object_local(Vector3.UP, PI)
-		displays.append(d)
+	# Item 3 (Dec 27 playtest fix): Side informational CrewDisplays
+	# (disp_mid_port, disp_win_stbd, disp_aft_hatch) removed so the cabin has
+	# ONE main monitor (_cabin_console) and an unobstructed panoramic window.
+	displays.clear()
 
 
 func _on_rail_grabbed(_id: String, _kind: String) -> void:
@@ -998,6 +991,17 @@ func _process(delta: float) -> void:
 					foot_txt = _belt_hint_text
 				elif not _unit_boot_done and _unit_boot_stage >= 4:
 					foot_txt = "1. EXTRACT WATER ICE · 2. HAUL · PROCESS · BANK · The ledger is the record."
+				var v_status := "CABIN %.1f kPa · O2 %.1f%% · BATT %.0f%% · LOX %.0f%% · CH4 %.0f%%" % [
+					ship_state.cabin_pressure_kpa,
+					ship_state.cabin_o2_pct,
+					ship_state.batt1_pct,
+					ship_state.lox_pct,
+					ship_state.ch4_pct,
+				]
+				if not _belt_hint_text.is_empty():
+					v_status = _belt_hint_text
+				elif not _unit_boot_done and _unit_boot_stage >= 1:
+					v_status = "OPT-SHK-01 ONLINE · SHACKLETON 2030 · UNBUCKLE & DESCEND"
 				_cabin_console.update_state_now({
 					"clock": "T+00:%02d:%02d" % [int(_mode_elapsed) / 60, int(_mode_elapsed) % 60],
 					"o2_pct": ship_state.cabin_pressure_kpa,
@@ -1005,6 +1009,13 @@ func _process(delta: float) -> void:
 					"dust_pct": 0.0,
 					"mode_label": "SEATED · BELTED" if (rig and rig.is_belted) else "FLOAT CABIN",
 					"objective": objectives.get_hud_line(true) if objectives else "",
+					"voice_status": v_status,
+					"tank_water_L": 0.0,
+					"tank_o2_kg": 0.0,
+					"tank_h2_kg": 0.0,
+					"depot_shipments": 0,
+					"depot_water_L": 0.0,
+					"depot_h2_kg": 0.0,
 					"refusal": _belt_hint_text,
 					"footer_note": foot_txt,
 					"status_level": "caution" if (rig and rig.is_belted) else "nominal",
