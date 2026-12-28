@@ -3,3 +3,8 @@ game/build/
 game/android/build/build/
 game/android/build/.gradle/
 *.idsig
+game/android/build/ 
+evidence/ 
+__pycache__/ 
+*.apk 
+pt_out/ 
