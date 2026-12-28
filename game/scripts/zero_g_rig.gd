@@ -1469,15 +1469,23 @@ func _step_locomotion(delta: float, inp: Dictionary) -> void:
 		var c_dir: Vector3 = tap_spec[6]
 		if not is_edge:
 			continue
+		if is_belted:
+			print("[BELT_CLICK_DIAG] tk=%s via=%s ptr=(%.1f,%.1f) drag_delta=(%.1f,%.1f) d_hit=%s(%s) r_hit=%s" % [
+				tk, via, _pointer_pos.x, _pointer_pos.y, _pending_mouse_delta.x, _pending_mouse_delta.y,
+				str(bool(d_hit.get("hit", false))),
+				str((d_hit.get("display") as Node).get("display_id")) if bool(d_hit.get("hit", false)) else "none",
+				str(bool(r_hit.get("hit", false)))
+			])
 		var consumed := false
 		if _fs_overlay != null and _fs_overlay.is_open():
 			if bool(d_hit.get("hit", false)):
 				var t_res: Dictionary = _fs_overlay.active_monitor.handle_tap(d_hit["uv"], true)
-				if str(t_res.get("action", "")) == "close":
-					_close_fullscreen_display(str(t_res.get("ctrl", "close_btn")))
+				if str(t_res.get("action", "")) == "close" or str(t_res.get("ctrl", "")).is_empty():
+					_close_fullscreen_display(str(t_res.get("ctrl", "tap_toggle")))
+				consumed = true
 			else:
 				_close_fullscreen_display("tap_outside")
-			consumed = true
+				consumed = not is_belted
 		elif _tunnel_rail_latched:
 			_tunnel_rail_latched = false
 			consumed = true
@@ -1493,6 +1501,11 @@ func _step_locomotion(delta: float, inp: Dictionary) -> void:
 				else:
 					if d_node is ConsoleKit:
 						var cres: Dictionary = (d_node as ConsoleKit).handle_tap(d_hit["uv"], true)
+						if is_belted:
+							print("[BELT_CLICK_DIAG] stage=(a)_console id=%s uv=(%.3f,%.3f) ctrl=%s action=%s" % [
+								did, (d_hit["uv"] as Vector2).x, (d_hit["uv"] as Vector2).y,
+								str(cres.get("ctrl", "")), str(cres.get("action", ""))
+							])
 						if str(cres.get("ctrl", "")).is_empty() or str(cres.get("ctrl", "")) == "fullscreen_toggle":
 							_open_fullscreen_display(d_node, via)
 					else:
@@ -1549,13 +1562,21 @@ func _step_locomotion(delta: float, inp: Dictionary) -> void:
 			var b_ray := oc.dot(c_dir)
 			var c_ray := oc.dot(oc) - _buckle_radius * _buckle_radius
 			var disc := b_ray * b_ray - c_ray
+			var t_b := (-b_ray - sqrt(disc)) if disc >= 0.0 else -1.0
+			print("[BELT_CLICK_DIAG] stage=(c)_buckle disc=%.4f t_b=%.3f buckle_world=%s radius=%.2f" % [
+				disc, t_b, str(_buckle_world), _buckle_radius
+			])
 			if disc >= 0.0:
-				var t_b := -b_ray - sqrt(disc)
 				if t_b >= 0.05 and t_b <= 2.5:
 					buckle_clicked.emit()
 					consumed = true
 		if not consumed and not seat_targets.is_empty():
 			var s_hit := _raycast_seats(c_orig, c_dir, 4.5)
+			if is_belted:
+				print("[BELT_CLICK_DIAG] stage=(d)_seat hit=%s id=%s dist=%.3f occupied=%s" % [
+					str(bool(s_hit.get("hit", false))), str(s_hit.get("id", "")),
+					float(s_hit.get("dist", -1.0)), str(bool(s_hit.get("occupied", false)))
+				])
 			if bool(s_hit.get("hit", false)):
 				if not bool(s_hit.get("occupied", false)):
 					var sid := str(s_hit["id"])
@@ -2060,6 +2081,8 @@ func occupy_seat_belted(seat: Dictionary) -> void:
 func unbuckle_and_release() -> void:
 	if not is_belted and not is_seated:
 		return
+	if _fs_overlay != null and _fs_overlay.is_open():
+		_close_fullscreen_display("unbuckle")
 	is_belted = false
 	if _hud_banner_lbl and _hud_hint_timer <= 0.0:
 		_hud_banner_lbl.visible = false
@@ -2140,6 +2163,18 @@ func _raycast_displays(ray_origin: Vector3, ray_dir: Vector3, max_dist: float = 
 	for d in displays:
 		var d3 := d as Node3D
 		if d3 == null or not is_instance_valid(d3):
+			continue
+		if d3 is ConsoleKit:
+			var ck_hit: Dictionary = (d3 as ConsoleKit).raycast_uv(ray_origin, dir, best_dist)
+			if bool(ck_hit.get("hit", false)) and float(ck_hit.get("dist", 999.0)) < best_dist:
+				best_dist = float(ck_hit["dist"])
+				best = {
+					"hit": true,
+					"display": d,
+					"is_fullscreen": false,
+					"uv": ck_hit["uv"],
+					"dist": best_dist,
+				}
 			continue
 		var scr_sz: Vector2 = d3.get_screen_size() if d3.has_method("get_screen_size") else Vector2(1.06, 0.66)
 		var inv_d: Transform3D = d3.global_transform.affine_inverse()

@@ -1236,6 +1236,9 @@ func _on_seat_belted(seat: Dictionary) -> void:
 		cabin.set_seatbelt_visible(true, sid)
 	if rig:
 		rig.set_buckle_target(cabin.get_buckle_world_pos(sid), 0.34)
+	for mc in _cabin_consoles:
+		if is_instance_valid(mc):
+			mc.redraw(true)
 	print("[SEAT] BELTED seat=%s" % sid)
 
 
