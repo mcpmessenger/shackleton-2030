@@ -26,3 +26,15 @@ Full journey completed by jittered human-style clicks only (zero keyboard):
    - `[HATCH] STARTED hatch=airlock_outer from=elevator_deck to=airlock` → `[HATCH] COMPLETED`
    - `[HATCH] STARTED hatch=airlock_inner from=airlock to=airlock_deck` → `[HATCH] COMPLETED`
    - `[HATCH] STARTED hatch=deck1_floor from=airlock_deck to=cabin_deck` → `[DECK] TRANSIT from=airlock to=cabin pos=(0.00,38.00,0.65)` (`06_mid_shaft_up.png`).
+
+## 4. Deck 2 Click-to-Move, Arrival Facing & Lighting (Addendum)
+- **Root Cause:** `_try_ground_click_move()` in `surface_scene.gd` clamped `_on_airlock_deck` clicks to `absf(p.x) <= 2.2` and `p.z >= -2.5` (cutting off the outer half of the `4.22 m` Deck 2 disc) and blocked clicks inside the airlock (`AIRLOCK_INNER_Z..AIRLOCK_OUTER_Z`) and horizontal clicks (`dir.y >= -0.015`). Additionally, `FALL_LANDED` at `(0, 35.00, 1.90)` preserved the downward shaft pitch, leaving the player facing a dark wall, and Deck 2 / the shaft lacked `OmniLight3D`s.
+- **Fixes Applied (`game/scripts/surface_scene.gd`):**
+  - Expanded `_try_ground_click_move()` on `_on_airlock_deck` to accept the full `DECK_DISC_RADIUS - 0.18` (`4.04 m` radius / `8.08 m` width) for `p.z < AIRLOCK_INNER_Z`, plus the airlock/apron (`absf(p.x) <= 1.15`, `p.z <= 5.8`), and horizontal-look projection (`dir.y < 0.12`). Scoped Deck 2 `deck1_floor` raycast to `ray_dir.y > -0.20` so downward floor clicks never accidentally climb back up the shaft.
+  - Oriented `FALL_LANDED` (`(0, 35.00, 1.90)`), `deck1_floor` arrival, `_step_off_elevator()`, and `_step_off_elevator_top()` toward open space with visor prompts.
+  - Added 3 shadowless `OmniLight3D`s illuminating the shaft, Deck 2 bay (`7.5 m` range), and airlock chamber (`evidence/round-0.17.6/03_airlock_deck_lit.png`).
+- **Log Proof (`[EVA] INPUT` across 3 click points on Deck 2):**
+  - Landed: `[DECK] FALL_LANDED to=airlock pos=(0.00,35.00,1.90)` (`yaw=-3.14`, visor=`AIRLOCK DECK — CLICK INNER HATCH OR WALK DECK`)
+  - Point 1: `[EVA] INPUT stick=(0.00,1.00) key=(0.00,0.00) pos=(-1.54,35.00,0.84) yaw=55.5`
+  - Point 2: `[EVA] INPUT stick=(0.00,0.00) key=(0.00,0.00) pos=(-3.12,35.00,-0.46) yaw=49.8`
+  - Point 3: `[EVA] INPUT stick=(0.00,1.00) key=(0.00,0.00) pos=(-0.96,35.00,-0.22) yaw=-96.4` → `pos=(1.27,35.00,0.03)`

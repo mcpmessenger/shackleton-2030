@@ -1014,6 +1014,20 @@ func _build_elevator() -> void:
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		airlock_deck.add_child(mi)
 
+	# Deck 2, shaft, and airlock chamber navigation lights (shadowless)
+	for lspec in [
+		{"pos": Vector3(0.0, 2.2, 1.35), "energy": 1.8, "range": 6.0, "col": Color(0.82, 0.92, 1.0)},
+		{"pos": Vector3(0.0, 2.2, -0.80), "energy": 1.8, "range": 7.5, "col": Color(0.88, 0.93, 1.0)},
+		{"pos": Vector3(0.0, 2.1, AIRLOCK_CYL_CENTER_Z), "energy": 1.5, "range": 4.5, "col": Color(0.85, 0.94, 1.0)},
+	]:
+		var dl := OmniLight3D.new()
+		dl.position = lspec["pos"]
+		dl.light_color = lspec["col"]
+		dl.light_energy = lspec["energy"]
+		dl.omni_range = lspec["range"]
+		dl.shadow_enabled = false
+		airlock_deck.add_child(dl)
+
 	# Hatch Transit wall assemblies at inner (z=2.65) and outer (z=4.52) airlock bulkheads
 	_inner_hatch_asm = HATCH_WALL_SCENE.instantiate()
 	_inner_hatch_asm.name = "AirlockInnerHatch"
@@ -2263,6 +2277,14 @@ func _step_off_elevator() -> void:
 	_audio.set_elevator(false)
 	var ground_p := Vector3(0.0, sample_terrain_y(0.0, 7.6), 7.6)
 	player_pos = ground_p
+	if _look:
+		_look.set_angles(PI, -0.05)
+		look_yaw = _look.yaw
+		look_pitch = _look.pitch
+	if _visor_comm_lbl:
+		_visor_comm_lbl.text = "LUNAR SURFACE — CLICK TO WALK OR BOARD ROVER"
+		_visor_comm_lbl.visible = true
+		_visor_comm_timer = 5.0
 	_complete_bottom_exit()
 
 
@@ -2278,6 +2300,14 @@ func _step_off_elevator_top() -> void:
 	_player_deck = 2
 	_audio.set_elevator(false)
 	player_pos = Vector3(0.0, ELEVATOR_TOP_Y, 4.72)
+	if _look:
+		_look.set_angles(0.0, -0.05)
+		look_yaw = _look.yaw
+		look_pitch = _look.pitch
+	if _visor_comm_lbl:
+		_visor_comm_lbl.text = "ELEVATOR APRON — CLICK OUTER HATCH TO ENTER AIRLOCK"
+		_visor_comm_lbl.visible = true
+		_visor_comm_timer = 5.0
 	_complete_top_exit()
 
 
@@ -3288,7 +3318,7 @@ func _process(delta: float) -> void:
 				if _head_rig:
 					var eye_o := _head_rig.global_position
 					var eye_d := -_head_rig.global_basis.z.normalized()
-					var s_box := AABB(Vector3(-0.90, -0.45, -0.90), Vector3(1.80, 0.90, 1.80)) if _player_deck == 1 else AABB(Vector3(-0.65, -2.75, -0.70), Vector3(1.30, 3.20, 1.05))
+					var s_box := AABB(Vector3(-0.90, -0.45, -0.90), Vector3(1.80, 0.90, 1.80)) if _player_deck == 1 else AABB(Vector3(-0.65, -1.80, -0.70), Vector3(1.30, 2.25, 1.05))
 					looking_shaft = _ray_aabb_dist(eye_o, eye_d, _floor_hatch_asm.global_transform, s_box, 5.5) < INF
 				if near_shaft or looking_shaft:
 					_visor_hatch_lbl.text = "CLICK THE HATCH — DOWN TO THE AIRLOCK DECK" if _player_deck == 1 else "CLICK HATCH / LADDER — RETURN TO CABIN DECK"
@@ -3634,6 +3664,14 @@ func _tick_walking(dt: float) -> void:
 					_player_deck = 2
 					_player_vel_y = 0.0
 					_shaft_cooldown = 0.85
+					if _look:
+						_look.set_angles(PI, -0.05)
+						look_yaw = _look.yaw
+						look_pitch = _look.pitch
+					if _visor_comm_lbl:
+						_visor_comm_lbl.text = "AIRLOCK DECK — CLICK INNER HATCH OR WALK DECK"
+						_visor_comm_lbl.visible = true
+						_visor_comm_timer = 5.0
 					print("[DECK] FALL_LANDED to=airlock pos=(%.2f,%.2f,%.2f)" % [player_pos.x, player_pos.y, player_pos.z])
 					_refresh_hud(true)
 			else:
@@ -4014,6 +4052,14 @@ func _connect_hatch_signals(hatch_name: String, ctrl: Node3D) -> void:
 		if hatch_name == "deck1_floor":
 			if to_id == "airlock_deck":
 				_player_deck = 2
+				if _look:
+					_look.set_angles(PI, -0.05)
+					look_yaw = _look.yaw
+					look_pitch = _look.pitch
+				if _visor_comm_lbl:
+					_visor_comm_lbl.text = "AIRLOCK DECK — CLICK INNER HATCH OR WALK DECK"
+					_visor_comm_lbl.visible = true
+					_visor_comm_timer = 5.0
 				print("[DECK] TRANSIT from=cabin to=airlock pos=(%.2f,%.2f,%.2f)" % [player_pos.x, player_pos.y, player_pos.z])
 				if _objectives and _objectives.notify_event("deck_transit_airlock"):
 					_update_guide_light()
@@ -4299,8 +4345,8 @@ func handle_world_tap(ray_orig: Vector3, ray_dir: Vector3) -> bool:
 	var best_kind := ""
 
 	if _on_airlock_deck:
-		if _floor_hatch_asm:
-			var f_box := AABB(Vector3(-0.90, -0.45, -0.90), Vector3(1.80, 0.90, 1.80)) if _player_deck == 1 else AABB(Vector3(-0.65, -2.75, -0.70), Vector3(1.30, 3.20, 1.05))
+		if _floor_hatch_asm and (_player_deck == 1 or ray_dir.y > -0.20):
+			var f_box := AABB(Vector3(-0.90, -0.45, -0.90), Vector3(1.80, 0.90, 1.80)) if _player_deck == 1 else AABB(Vector3(-0.65, -1.80, -0.70), Vector3(1.30, 2.25, 1.05))
 			var df := _ray_aabb_dist(ray_orig, ray_dir, _floor_hatch_asm.global_transform, f_box, max_dist)
 			print("[HATCH_DIAG] tap orig=%s dir=%s fh_pos=%s df=%.2f" % [str(ray_orig), str(ray_dir), str(_floor_hatch_asm.global_position), df])
 			if df < best_d:
@@ -4428,21 +4474,35 @@ func _try_ground_click_move(ray_orig: Vector3, ray_dir: Vector3) -> bool:
 	if d_len < 0.0001:
 		return false
 	var dir := ray_dir / d_len
-	if dir.y >= -0.015:
-		return false
 	var hit := Vector3.ZERO
 	var found := false
 	if _on_airlock_deck:
-		if _player_deck == 2 and player_pos.z >= AIRLOCK_INNER_Z and player_pos.z <= AIRLOCK_OUTER_Z:
-			return false
 		var py := DECK1_Y if _player_deck == 1 else ELEVATOR_TOP_Y
-		var t := (py - ray_orig.y) / dir.y
-		if t >= 0.4 and t <= 16.0:
-			var p := ray_orig + dir * t
-			if absf(p.x) <= 2.2 and p.z >= -2.5 and p.z <= 5.8:
-				hit = Vector3(p.x, py, p.z)
+		var p := Vector3.ZERO
+		if dir.y < -0.015:
+			var t := (py - ray_orig.y) / dir.y
+			if t >= 0.25 and t <= 16.0:
+				p = ray_orig + dir * t
 				found = true
+		elif dir.y < 0.12:
+			var h_dir := Vector2(dir.x, dir.z)
+			if h_dir.length_squared() > 0.001:
+				h_dir = h_dir.normalized()
+				p = Vector3(player_pos.x + h_dir.x * 2.2, py, player_pos.z + h_dir.y * 2.2)
+				found = true
+		if found:
+			if p.z < AIRLOCK_INNER_Z:
+				var r_disc := Vector2(p.x, p.z)
+				if r_disc.length() > DECK_DISC_RADIUS - 0.18:
+					r_disc = r_disc.normalized() * (DECK_DISC_RADIUS - 0.18)
+				hit = Vector3(r_disc.x, py, r_disc.y)
+			elif p.z <= 5.8:
+				hit = Vector3(clampf(p.x, -1.15, 1.15), py, p.z)
+			else:
+				found = false
 	else:
+		if dir.y >= -0.015:
+			return false
 		var prev_t := 0.8
 		var prev_p := ray_orig + dir * prev_t
 		var prev_diff := prev_p.y - sample_terrain_y(prev_p.x, prev_p.z)
