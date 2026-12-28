@@ -1,6 +1,7 @@
-﻿# Shackleton 2030 — Automated Capture Tour Runner (Step 2)
-# Drives existing dev scene keys & user://verify_input.json hooks, waits >=2s
-# after each change, and captures via `adb screencap` into evidence/tour-<date-time>/.
+﻿# Shackleton 2030 — Automated Capture Tour Runner (Item 2: Explicit Camera Aims)
+# Drives existing dev scene keys & user://verify_input.json hooks with explicit
+# tour_aim targets, waits >=2s after each change, and captures via `adb screencap`
+# into evidence/tour-<date-time>/.
 param(
     [string]$Device = "emulator-5554",
     [string]$RepoRoot = "C:\Users\senti\shackleton-2028"
@@ -24,8 +25,8 @@ $ManifestLines = @(
     "- **Device:** ``$Device``",
     "- **Output:** ``evidence/tour-$Stamp/``",
     "",
-    "| Shot | Status | State | How Reached | Logcat FPS | Script Errors |",
-    "|---|---|---|---|---|---|"
+    "| Shot | Status | State | How Reached | Aim | Logcat FPS | Script Errors |",
+    "|---|---|---|---|---|---|---|"
 )
 
 function Set-VerifyCfg([string]$JsonBody) {
@@ -41,20 +42,16 @@ function Clear-VerifyCfg() {
     adb -s $Device shell "run-as $Pkg rm -f files/verify_input.json" | Out-Null
 }
 
-function Launch-And-Capture([string]$ShotName, [string]$StateDesc, [string]$HowReached, [int]$WaitSec, [string]$ExtraKey = "") {
+function Launch-And-Capture([string]$ShotName, [string]$StateDesc, [string]$HowReached, [string]$AimDesc, [int]$WaitSec) {
     adb -s $Device shell am force-stop $Pkg | Out-Null
     adb -s $Device logcat -c | Out-Null
     adb -s $Device shell monkey -p $Pkg -c android.intent.category.LAUNCHER 1 | Out-Null
     $waited = 0
-    while ($waited -lt 18) {
+    while ($waited -lt 20) {
         Start-Sleep -Seconds 2
         $waited += 2
         $probe = adb -s $Device logcat -d -s godot:I | Select-String "fps="
         if ($probe.Count -ge 2 -and $waited -ge $WaitSec) { break }
-    }
-    if ($ExtraKey -ne "") {
-        adb -s $Device shell input keyevent $ExtraKey | Out-Null
-        Start-Sleep -Seconds 3
     }
     Start-Sleep -Seconds 2
     $pngPath = Join-Path $OutDir "$ShotName.png"
@@ -67,71 +64,71 @@ function Launch-And-Capture([string]$ShotName, [string]$StateDesc, [string]$HowR
         if ($fpsLine.Line -match "fps=([0-9.]+)") { $matches[1] } else { "n/a" }
     } else { "n/a" }
     $errCount = ($logAll | Select-String "SCRIPT ERROR|Parse Error|Invalid access").Count
-    $script:ManifestLines += "| ``$ShotName`` | CAPTURED | $StateDesc | $HowReached | $fpsVal | $errCount |"
+    $script:ManifestLines += "| ``$ShotName`` | CAPTURED | $StateDesc | $HowReached | $AimDesc | $fpsVal | $errCount |"
     Write-Host "[$ShotName] CAPTURED fps=$fpsVal errs=$errCount"
 }
 
 function Mark-Unreachable([string]$ShotName, [string]$StateDesc, [string]$Reason) {
-    $script:ManifestLines += "| ``$ShotName`` | UNREACHABLE | $StateDesc | $Reason | — | — |"
+    $script:ManifestLines += "| ``$ShotName`` | UNREACHABLE | $StateDesc | $Reason | — | — | — |"
     Write-Host "[$ShotName] UNREACHABLE: $Reason"
 }
 
-# 00_control_no_fps (cabin, tour_fps=false)
-Set-VerifyCfg '{"start_mode":"cabin","tour_fps":false}'
-Launch-And-Capture "00_control_no_fps" "Cabin (tour_fps=false control)" "user://verify_input.json start_mode=cabin, tour_fps=false" 9
+# 00_control_no_fps (cabin, tour_fps=false, aimed at main console clear of lockers)
+Set-VerifyCfg '{"start_mode":"cabin","tour_fps":false,"tour_aim":{"pos":[-1.55,1.68,-2.05],"look_at":[-3.25,1.68,-1.35]}}'
+Launch-And-Capture "00_control_no_fps" "Cabin (tour_fps=false control)" "verify_input.json start_mode=cabin, tour_fps=false" "pos=[-1.55,1.68,-2.05] look_at=[-3.25,1.68,-1.35] (FloatCabinConsole)" 9
 
-# 01_menu
-Set-VerifyCfg '{"start_mode":"mission_select","tour_fps":true}'
-Launch-And-Capture "01_menu" "Mission Select menu" "user://verify_input.json start_mode=mission_select, tour_fps=true" 8
+# 01_menu (menu panel centered)
+Set-VerifyCfg '{"start_mode":"mission_select","tour_fps":true,"tour_aim":{"pos":[0.0,1.72,0.0],"look_at":[0.0,1.72,-2.5]}}'
+Launch-And-Capture "01_menu" "Mission Select menu centered" "verify_input.json start_mode=mission_select, tour_fps=true" "pos=[0.0,1.72,0.0] look_at=[0.0,1.72,-2.5] (menu panel)" 8
 
-# 02_cabin_main_monitor
-Set-VerifyCfg '{"start_mode":"cabin","tour_fps":true,"spawn_head":[-2.15,1.68,-0.75]}'
-Launch-And-Capture "02_cabin_main_monitor" "Cabin facing FloatCabinConsole" "verify_input.json start_mode=cabin, spawn_head=[-2.15,1.68,-0.75]" 8
+# 02_cabin_main_monitor (FloatCabinConsole centered & legible, clear of lockers)
+Set-VerifyCfg '{"start_mode":"cabin","tour_fps":true,"tour_aim":{"pos":[-1.55,1.68,-2.05],"look_at":[-3.25,1.68,-1.35]}}'
+Launch-And-Capture "02_cabin_main_monitor" "Cabin facing FloatCabinConsole" "verify_input.json start_mode=cabin, tour_fps=true" "pos=[-1.55,1.68,-2.05] look_at=[-3.25,1.68,-1.35] (FloatCabinConsole)" 9
 
-# 03_wakeup_seated
-Set-VerifyCfg '{"start_mode":"full","tour_fps":true}'
-Launch-And-Capture "03_wakeup_seated" "Seated belted wake-up (boot + belt hint)" "verify_input.json start_mode=full, tour_fps=true" 9
+# 03_wakeup_seated (seated eye clear of headrest + boot text + SEATBELT FASTENED hint on console)
+Set-VerifyCfg '{"start_mode":"full","tour_fps":true,"tour_trigger_belt_hint":true,"tour_aim":{"pos":[-1.82,1.44,0.68],"look_at":[-3.25,1.68,-1.35]}}'
+Launch-And-Capture "03_wakeup_seated" "Seated belted wake-up with boot text + belt hint" "verify_input.json start_mode=full, tour_trigger_belt_hint=true" "pos=[-1.82,1.44,0.68] look_at=[-3.25,1.68,-1.35] (console from seat)" 12
 
 # 04_wakeup_unbuckled
 Mark-Unreachable "04_wakeup_unbuckled" "Seated wake-up after unbuckle" "Unbuckle requires ray-click on belt buckle or COMMS UNBUCKLE button; no dev key triggers unbuckle."
 
-# 05_airlock_interior
-Set-VerifyCfg '{"start_mode":"surface","tour_fps":true}'
-Launch-And-Capture "05_airlock_interior" "Deck 1 / Airlock interior at spawn" "verify_input.json start_mode=surface, tour_fps=true (spawns inside cabin/airlock)" 9
+# 05_airlock_interior (inside airlock cylinder looking aft toward inner hatch + console/deposit)
+Set-VerifyCfg '{"start_mode":"surface","tour_fps":true,"tour_aim":{"pos":[-0.35,39.40,3.95],"look_at":[0.0,39.25,2.75]}}'
+Launch-And-Capture "05_airlock_interior" "Inside Deck 2 airlock cylinder" "verify_input.json start_mode=surface, tour_fps=true" "pos=[-0.35,39.40,3.95] look_at=[0.0,39.25,2.75] (airlock interior)" 9
 
 # 06_elevator_top
 Mark-Unreachable "06_elevator_top" "Top elevator platform (Deck 2 exterior)" "No surface_script teleport for Deck 2 exterior apron/top elevator without cycling inner/outer hatches."
 
-# 07_elevator_bottom
-Set-VerifyCfg '{"start_mode":"surface","tour_fps":true,"surface_script":[{"t":0.5,"teleport_walk":[0.0,9.5],"look_yaw":0.0}]}'
-Launch-And-Capture "07_elevator_bottom" "Bottom elevator on Shackleton surface" "surface_script teleport_walk=[0.0,9.5], look_yaw=0.0" 9
+# 07_elevator_bottom (bottom elevator car centered)
+Set-VerifyCfg '{"start_mode":"surface","tour_fps":true,"surface_script":[{"t":0.5,"teleport_walk":[0.0,10.5]}],"tour_aim":{"surface_y_offset":1.68,"look_at":[0.0,0.0,5.4],"look_at_surface_y":1.2}}'
+Launch-And-Capture "07_elevator_bottom" "Bottom elevator car on Shackleton surface" "surface_script teleport_walk=[0.0,10.5]" "eye=player+1.68m look_at=[0.0,y+1.2,5.4] (elevator car)" 9
 
-# 08_surface_prospect
-Set-VerifyCfg '{"start_mode":"surface","tour_fps":true,"surface_script":[{"t":0.5,"teleport_walk":[-14.0,-24.0],"toggle_scanner":true,"drop_marker":true,"look_yaw":0.0}]}'
-Launch-And-Capture "08_surface_prospect" "Surface prospect site with deposit marker" "surface_script teleport_walk=[-14,-24], toggle_scanner=true, drop_marker=true" 9
+# 08_surface_prospect (deposit marker centered)
+Set-VerifyCfg '{"start_mode":"surface","tour_fps":true,"surface_script":[{"t":0.5,"teleport_walk":[-14.0,-24.0],"toggle_scanner":true,"drop_marker":true},{"t":0.8,"teleport_walk":[-14.0,-21.5]}],"tour_aim":{"surface_y_offset":1.68,"look_at":[-14.0,0.0,-24.0],"look_at_surface_y":0.35}}'
+Launch-And-Capture "08_surface_prospect" "Surface prospect site with survey/deposit marker" "surface_script drop_marker at [-14,-24], step back to [-14,-21.5]" "eye=[-14,y+1.68,-21.5] look_at=[-14,y+0.35,-24] (deposit marker)" 9
 
-# 09_rover_loaded
-Set-VerifyCfg '{"start_mode":"surface","tour_fps":true,"surface_script":[{"t":0.5,"teleport_walk":[5.5,13.0],"board_rover":true,"look_yaw":0.0}]}'
-Launch-And-Capture "09_rover_loaded" "LTV Rover boarded on surface (unloaded; loading requires extraction)" "surface_script teleport_walk=[5.5,13.0], board_rover=true" 9
+# 09_rover_loaded (LTV Rover centered at (-22, y, -28))
+Set-VerifyCfg '{"start_mode":"surface","tour_fps":true,"surface_script":[{"t":0.5,"teleport_walk":[-17.5,-24.5]}],"tour_aim":{"surface_y_offset":1.68,"look_at":[-22.0,0.0,-28.0],"look_at_surface_y":0.95}}'
+Launch-And-Capture "09_rover_loaded" "LTV Rover on surface (unloaded; loading requires extraction)" "surface_script teleport_walk=[-17.5,-24.5]" "eye=[-17.5,y+1.68,-24.5] look_at=[-22.0,y+0.95,-28.0] (LTV Rover)" 9
 
 # 10_processor
 Mark-Unreachable "10_processor" "Deck 2 processor with batch running" "No surface_script hook to teleport to Deck 2 or seed an active processor batch."
 
-# 11_depot_board
-Set-VerifyCfg '{"start_mode":"surface","tour_fps":true,"surface_script":[{"t":0.5,"teleport_walk":[11.0,5.0],"look_yaw":90.0}]}'
-Launch-And-Capture "11_depot_board" "HLS Cargo Starship depot area" "surface_script teleport_walk=[11.0,5.0], look_yaw=90.0" 9
+# 11_depot_board (HLS Cargo Starship depot at (-35, y, -195))
+Set-VerifyCfg '{"start_mode":"surface","tour_fps":true,"surface_script":[{"t":0.5,"teleport_walk":[-35.0,-172.0]}],"tour_aim":{"surface_y_offset":1.68,"look_at":[-35.0,0.0,-195.0],"look_at_surface_y":4.5}}'
+Launch-And-Capture "11_depot_board" "HLS Cargo Starship depot area" "surface_script teleport_walk=[-35.0,-172.0]" "eye=[-35.0,y+1.68,-172.0] look_at=[-35.0,y+4.5,-195.0] (cargo depot)" 9
 
-# 12_descent_midride
-Set-VerifyCfg '{"start_mode":"descent","tour_fps":true}'
-Launch-And-Capture "12_descent_midride" "Powered descent mid-ride inside real HLS cabin" "verify_input.json start_mode=descent, tour_fps=true" 10
+# 12_descent_midride (through cabin windows at Shackleton rim)
+Set-VerifyCfg '{"start_mode":"descent","tour_fps":true,"tour_aim":{"yaw_deg":0.0,"pitch_deg":-6.0}}'
+Launch-And-Capture "12_descent_midride" "Powered descent mid-ride inside real HLS cabin" "verify_input.json start_mode=descent, tour_fps=true" "yaw=0 deg, pitch=-6 deg (out panoramic windows)" 10
 
-# 13_surface_horizon
-Set-VerifyCfg '{"start_mode":"surface","tour_fps":true,"surface_script":[{"t":0.5,"teleport_walk":[0.0,18.0],"look_yaw":0.0}]}'
-Launch-And-Capture "13_surface_horizon" "Surface horizon looking toward -Z (check Earth in frame)" "surface_script teleport_walk=[0.0,18.0], look_yaw=0.0" 9
+# 13_surface_horizon (level pitch 0 deg on -Z horizon bearing clear of Starship; note Earth azimuth)
+Set-VerifyCfg '{"start_mode":"surface","tour_fps":true,"surface_script":[{"t":0.5,"teleport_walk":[28.0,18.0]}],"tour_aim":{"yaw_deg":0.0,"pitch_deg":0.0}}'
+Launch-And-Capture "13_surface_horizon" "Surface horizon level at 0 deg pitch (Earth offset to port at [-40, +15+el, -dist])" "surface_script teleport_walk=[28.0,18.0]" "yaw=0 deg, pitch=0 deg (level horizon bearing)" 9
 
-# 14_hls_establishing
-Set-VerifyCfg '{"start_mode":"surface","tour_fps":true,"surface_script":[{"t":0.5,"teleport_walk":[0.0,28.0],"look_yaw":180.0}]}'
-Launch-And-Capture "14_hls_establishing" "HLS Starship establishing shot from surface" "surface_script teleport_walk=[0.0,28.0], look_yaw=180.0" 9
+# 14_hls_establishing (HLS Starship centered from surface)
+Set-VerifyCfg '{"start_mode":"surface","tour_fps":true,"surface_script":[{"t":0.5,"teleport_walk":[0.0,42.0]}],"tour_aim":{"surface_y_offset":1.68,"look_at":[0.0,22.0,0.0]}}'
+Launch-And-Capture "14_hls_establishing" "HLS Starship establishing shot from surface" "surface_script teleport_walk=[0.0,42.0]" "eye=[0,y+1.68,42] look_at=[0,22,0] (HLS Starship)" 9
 
 Clear-VerifyCfg
 $ManifestPath = Join-Path $OutDir "manifest.md"

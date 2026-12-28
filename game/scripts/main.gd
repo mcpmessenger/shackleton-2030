@@ -887,6 +887,7 @@ func _process(delta: float) -> void:
 				_menu_recentered = true
 		_process_menu_interaction()
 		_update_tour_fps_label()
+		_apply_tour_aim()
 		if _perf_timer >= PERF_LOG_SEC:
 			var fps := float(_frames_in_window) / _perf_timer
 			var draws := int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
@@ -983,6 +984,9 @@ func _process(delta: float) -> void:
 			print("[UNIT] BOOT_STEP idx=%d line=\"%s\"" % [_unit_boot_stage + 1, msg.replace("\n", " | ")])
 			_unit_boot_stage += 1
 		if _unit_boot_stage == 4 and _belt_hint_text.is_empty():
+			if bool(_verify_cfg.get("tour_trigger_belt_hint", false)) and rig and rig.is_belted:
+				_on_belt_movement_blocked()
+				_belt_hint_timer = 10.0
 			for d in displays:
 				if d._canvas and d._canvas.caption_id != "UNIT DIRECTIVES · SHACKLETON STATION":
 					d.set_caption("UNIT DIRECTIVES · SHACKLETON STATION", "1. EXTRACT WATER ICE from the permanently shadowed field. 2. HAUL it to the lander. PROCESS it. BANK the product in the cargo Starship. The ledger is the record. Begin.", true)
@@ -1043,6 +1047,7 @@ func _process(delta: float) -> void:
 				})
 
 	_update_tour_fps_label()
+	_apply_tour_aim()
 	if _perf_timer >= PERF_LOG_SEC:
 		var measured_fps := float(_frames_in_window) / _perf_timer
 		var ft_ms := 1000.0 / maxf(measured_fps, 0.1)
@@ -1071,6 +1076,45 @@ func _update_tour_fps_label() -> void:
 		target_cam.add_child(_tour_fps_label)
 	_tour_fps_label.visible = true
 	_tour_fps_label.text = "FPS: %d" % Engine.get_frames_per_second()
+
+
+func _apply_tour_aim() -> void:
+	if not _verify_cfg.has("tour_aim"):
+		return
+	var ta: Variant = _verify_cfg["tour_aim"]
+	if typeof(ta) != TYPE_DICTIONARY or (ta as Dictionary).is_empty():
+		return
+	var d: Dictionary = ta
+	var cam: XRCamera3D = rig.camera if (active_mode == "cabin" and rig and rig.camera) else menu_cam
+	var orig: XROrigin3D = rig.origin if (active_mode == "cabin" and rig and rig.origin) else menu_origin
+	if not cam or not orig:
+		return
+	var eye_pos: Vector3 = cam.global_position
+	if d.has("pos"):
+		var pa: Array = d["pos"]
+		eye_pos = Vector3(float(pa[0]), float(pa[1]), float(pa[2]))
+	elif d.has("surface_y_offset") and active_mode == "surface" and active_scene:
+		var pp: Vector3 = active_scene.get("player_pos")
+		eye_pos = Vector3(pp.x, pp.y + float(d["surface_y_offset"]), pp.z)
+	var target_basis: Basis
+	if d.has("look_at"):
+		var la: Array = d["look_at"]
+		var tgt := Vector3(float(la[0]), float(la[1]), float(la[2]))
+		if d.has("look_at_surface_y") and active_mode == "surface" and active_scene:
+			tgt.y = float(active_scene.call("sample_terrain_y", tgt.x, tgt.z)) + float(d["look_at_surface_y"])
+		var dir := (tgt - eye_pos).normalized()
+		if dir.length_squared() > 0.001:
+			target_basis = Basis.looking_at(dir, Vector3.UP)
+		else:
+			target_basis = orig.global_basis
+	elif d.has("yaw_deg") or d.has("pitch_deg"):
+		var y_rad := deg_to_rad(float(d.get("yaw_deg", 0.0)))
+		var p_rad := deg_to_rad(float(d.get("pitch_deg", 0.0)))
+		target_basis = Basis.from_euler(Vector3(p_rad, y_rad, 0.0))
+	else:
+		return
+	orig.global_basis = target_basis * cam.basis.inverse()
+	orig.global_position = eye_pos - (orig.global_basis * cam.position)
 
 
 func _execute_unbuckle() -> void:
