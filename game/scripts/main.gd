@@ -41,6 +41,8 @@ var _cabin_console: ConsoleKit = null
 var _cabin_registry: ActionRegistry = null
 var _cabin_console_timer := 0.0
 var _menu_visor_sheen: MeshInstance3D = null
+var _tour_fps_enabled := false
+var _tour_fps_label: Label3D = null
 var orion_tunnel: OrionNdsTunnel
 var hls_companion: Node3D
 var displays: Array[CrewDisplay] = []
@@ -112,6 +114,7 @@ func _load_verify_cfg() -> void:
 	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(VERIFY_PATH))
 	if typeof(parsed) == TYPE_DICTIONARY:
 		_verify_cfg = parsed
+		_tour_fps_enabled = bool(_verify_cfg.get("tour_fps", false))
 		_force_offline = bool(_verify_cfg.get("force_offline", false))
 		_relay_override = str(_verify_cfg.get("relay_base_url", ""))
 		_verify_probes = _verify_cfg.get("computer_probes", [])
@@ -164,6 +167,18 @@ func _build_menu_rig() -> void:
 	menu_overlay.build(menu_cam)
 	_menu_visor_sheen = preload("res://scripts/visor_sheen.gd").attach(menu_cam, 1)
 	_menu_visor_sheen.visible = false
+	_tour_fps_label = Label3D.new()
+	_tour_fps_label.name = "TourDebugFpsLabel"
+	_tour_fps_label.text = "FPS: --"
+	_tour_fps_label.pixel_size = 0.0008
+	_tour_fps_label.font_size = 28
+	_tour_fps_label.modulate = Color(0.55, 0.96, 1.0)
+	_tour_fps_label.outline_size = 6
+	_tour_fps_label.no_depth_test = true
+	_tour_fps_label.render_priority = 20
+	_tour_fps_label.position = Vector3(0.16, 0.14, -0.55)
+	_tour_fps_label.visible = _tour_fps_enabled
+	menu_cam.add_child(_tour_fps_label)
 
 
 func _start_xr() -> void:
@@ -871,6 +886,7 @@ func _process(delta: float) -> void:
 				_align_menu_camera(active_scene.camera_anchor, active_scene.camera_look_at)
 				_menu_recentered = true
 		_process_menu_interaction()
+		_update_tour_fps_label()
 		if _perf_timer >= PERF_LOG_SEC:
 			var fps := float(_frames_in_window) / _perf_timer
 			var draws := int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
@@ -1026,6 +1042,7 @@ func _process(delta: float) -> void:
 					"status_level": "caution" if (rig and rig.is_belted) else "nominal",
 				})
 
+	_update_tour_fps_label()
 	if _perf_timer >= PERF_LOG_SEC:
 		var measured_fps := float(_frames_in_window) / _perf_timer
 		var ft_ms := 1000.0 / maxf(measured_fps, 0.1)
@@ -1039,6 +1056,21 @@ func _process(delta: float) -> void:
 		])
 		_frames_in_window = 0
 		_perf_timer = 0.0
+
+
+func _update_tour_fps_label() -> void:
+	if not _tour_fps_label:
+		return
+	if not _tour_fps_enabled:
+		_tour_fps_label.visible = false
+		return
+	var target_cam: Node3D = rig.camera if (active_mode == "cabin" and rig and rig.camera) else menu_cam
+	if target_cam and _tour_fps_label.get_parent() != target_cam:
+		if _tour_fps_label.get_parent():
+			_tour_fps_label.get_parent().remove_child(_tour_fps_label)
+		target_cam.add_child(_tour_fps_label)
+	_tour_fps_label.visible = true
+	_tour_fps_label.text = "FPS: %d" % Engine.get_frames_per_second()
 
 
 func _execute_unbuckle() -> void:
