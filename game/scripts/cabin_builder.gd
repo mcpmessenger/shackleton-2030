@@ -440,26 +440,32 @@ func _build_deck_and_ceiling() -> void:
 		_add_box(dc, Vector3(0.026, 0.05, 0.032), pos + Vector3(-0.16, -0.022, 0.0), _mat_dark_trim)
 		_add_box(dc, Vector3(0.026, 0.05, 0.032), pos + Vector3(0.16, -0.022, 0.0), _mat_dark_trim)
 
-	# Functional hinged floor hatch plate ("HATCH — BEGIN DESCENT") over the shaft cutout
-	_add_box(dc, Vector3(1.18, 0.016, 0.05), Vector3(0.0, 0.014, 0.54), _mat_light_strip)
-	_add_box(dc, Vector3(1.18, 0.016, 0.05), Vector3(0.0, 0.014, 1.66), _mat_light_strip)
-	_add_box(dc, Vector3(0.05, 0.016, 1.10), Vector3(-0.56, 0.014, 1.10), _mat_light_strip)
-	_add_box(dc, Vector3(0.05, 0.016, 1.10), Vector3(0.56, 0.014, 1.10), _mat_light_strip)
-	_floor_hatch_pivot = Node3D.new()
-	_floor_hatch_pivot.name = "FloatFloorHatchPivot"
-	_floor_hatch_pivot.position = Vector3(-0.55, 0.011, 1.10)
-	dc.add_child(_floor_hatch_pivot)
-	_add_box(_floor_hatch_pivot, Vector3(1.10, 0.022, 1.10), Vector3(0.55, 0.0, 0.0), _mat_dark_trim)
+	# Functional Part 5 rounded-corner floor hatch ("HATCH — BEGIN DESCENT") over the shaft cutout
+	var fh := HlsShellKit.make_rounded_rect_hatch(1.08, 1.08, 0.20, 0.08, _mat_metal, _mat_dark_trim)
+	var fh_root: Node3D = fh["root"]
+	fh_root.name = "FloatFloorHatch"
+	fh_root.position = Vector3(0.0, 0.018, 1.10)
+	fh_root.rotation_degrees = Vector3(90.0, 0.0, 0.0)
+	dc.add_child(fh_root)
+	_floor_hatch_pivot = fh["door_pivot"]
+	# Bolted perimeter studs on the rounded flange frame (12 bolts)
+	for b_pos in [
+		Vector3(-0.32, 0.025, 0.49), Vector3(0.0, 0.025, 0.49), Vector3(0.32, 0.025, 0.49),
+		Vector3(-0.32, 0.025, 1.71), Vector3(0.0, 0.025, 1.71), Vector3(0.32, 0.025, 1.71),
+		Vector3(-0.61, 0.025, 0.78), Vector3(-0.61, 0.025, 1.10), Vector3(-0.61, 0.025, 1.42),
+		Vector3(0.61, 0.025, 0.78), Vector3(0.61, 0.025, 1.10), Vector3(0.61, 0.025, 1.42),
+	]:
+		_add_cyl(dc, 0.018, 0.016, b_pos, _mat_rail, 6)
 	var hatch_lbl := Label3D.new()
 	hatch_lbl.text = "HATCH — BEGIN DESCENT"
 	hatch_lbl.double_sided = false
-	hatch_lbl.pixel_size = 0.0022
+	hatch_lbl.pixel_size = 0.0020
 	hatch_lbl.font_size = 34
 	hatch_lbl.modulate = Color(0.68, 0.94, 1.0)
 	hatch_lbl.outline_size = 5
 	hatch_lbl.outline_modulate = Color(0.04, 0.08, 0.14)
-	hatch_lbl.position = Vector3(0.55, 0.029, 0.0)
-	hatch_lbl.rotation_degrees = Vector3(-90.0, 0.0, 0.0)
+	hatch_lbl.position = Vector3(0.54, 0.0, -0.048)
+	hatch_lbl.rotation_degrees = Vector3(180.0, 0.0, 0.0)
 	_floor_hatch_pivot.add_child(hatch_lbl)
 
 	# 8 radial structural ribs framing the overhead axial hatch collar + 4 clean linear LED light bars
@@ -837,13 +843,13 @@ func open_floor_hatch() -> void:
 func reset_floor_hatch() -> void:
 	_floor_hatch_open = false
 	if _floor_hatch_pivot:
-		_floor_hatch_pivot.rotation_degrees.z = 0.0
+		_floor_hatch_pivot.rotation_degrees.y = 0.0
 
 
 func _process(dt: float) -> void:
 	if _floor_hatch_pivot:
-		var tgt_z := -92.0 if _floor_hatch_open else 0.0
-		_floor_hatch_pivot.rotation_degrees.z = lerpf(_floor_hatch_pivot.rotation_degrees.z, tgt_z, clampf(dt * 7.5, 0.0, 1.0))
+		var tgt_y := -92.0 if _floor_hatch_open else 0.0
+		_floor_hatch_pivot.rotation_degrees.y = lerpf(_floor_hatch_pivot.rotation_degrees.y, tgt_y, clampf(dt * 7.5, 0.0, 1.0))
 
 
 func animate_unbuckle(t: float) -> void:

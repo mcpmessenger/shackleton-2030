@@ -829,13 +829,6 @@ func _process_menu_interaction() -> void:
 				_held_beat4_ctrl = ""
 		elif active_scene and active_scene.has_method("handle_world_tap") and click_just_fired:
 			active_scene.call("handle_world_tap", ray_orig, ray_dir)
-		elif active_mode == "cabin" and not _hatch_sink_active and not (rig and rig.is_belted):
-			var plate_released := lmb_just_released and _ptr_pos.distance_to(_lmb_press_pos) <= 40.0 and (_lmb_pressed_on_hatch or _ray_hits_cabin_floor_hatch(ray_orig, ray_dir))
-			if plate_released or ((non_mouse_pressed and not _prev_menu_click) and _ray_hits_cabin_floor_hatch(ray_orig, ray_dir)):
-				_lmb_pressed_on_hatch = false
-				_start_cabin_hatch_descent()
-			elif lmb_just_released:
-				_lmb_pressed_on_hatch = false
 	_prev_menu_click = non_mouse_pressed
 	_prev_lmb_down = _lmb_down
 
@@ -947,6 +940,7 @@ func _process(delta: float) -> void:
 		return
 
 	# --- Wave 1 HLS Cabin loop (identical behavior + §A6B Comms panel + verify probes) ---
+	_process_cabin_hatch_click()
 	_display_timer += delta
 	_companion_look_timer += delta
 	var head_pos := rig.get_head_position()
@@ -1196,6 +1190,49 @@ func _on_crew_clicked(_crew_id: String) -> void:
 		rig.show_visor_comm(comm_txt, 6.5)
 	if computer:
 		computer.speak_line("crew_vance_%d" % _crew_line_idx, "", line, comm_txt)
+
+
+func _process_cabin_hatch_click() -> void:
+	if rig == null or rig.camera == null:
+		return
+	var r_active := rig.right_ctrl != null and rig.right_ctrl.get_is_active()
+	var xr_trig := r_active and (rig.right_ctrl.is_button_pressed(&"trigger_click") or rig.right_ctrl.get_float(&"trigger") > 0.45)
+	var ray: Dictionary = rig._get_pointer_ray()
+	if r_active and (xr_trig or not _has_ptr):
+		ray = {"origin": rig.right_ctrl.global_position, "dir": -rig.right_ctrl.global_basis.z}
+	var ray_orig: Vector3 = ray["origin"]
+	var ray_dir: Vector3 = ray["dir"]
+
+	var lmb_just_pressed := (_lmb_down and not _prev_lmb_down)
+	var lmb_just_released := (not _lmb_down and _prev_lmb_down)
+	var xr_just_fired := (xr_trig and not _prev_menu_click)
+	var drag_px := _ptr_pos.distance_to(_lmb_press_pos)
+	var hits_hatch := _ray_hits_cabin_floor_hatch(ray_orig, ray_dir)
+	var d_hit := rig._raycast_displays(ray_orig, ray_dir)
+	var best_mon_id := str((d_hit.get("display") as Node).get("display_id")) if bool(d_hit.get("hit", false)) else "none"
+	var hits_console_btn := false
+	if bool(d_hit.get("hit", false)) and d_hit.get("display") is ConsoleKit:
+		hits_console_btn = (d_hit["display"] as ConsoleKit).has_button_at_uv(d_hit["uv"])
+
+	if lmb_just_pressed:
+		_lmb_pressed_on_hatch = hits_hatch and not hits_console_btn
+		print("[CABIN_CLICK_DIAG] PRESS best_mon=%s console_btn=%s drag_px=%.1f pressed_on_hatch=%s hits_hatch=%s belted=%s" % [
+			best_mon_id, str(hits_console_btn), drag_px, str(_lmb_pressed_on_hatch), str(hits_hatch), str(rig.is_belted)
+		])
+	if lmb_just_released or xr_just_fired:
+		var fs_open := rig._fs_overlay != null and rig._fs_overlay.is_open()
+		var hatch_ready := not rig.is_belted and not _hatch_sink_active and not fs_open and not hits_console_btn and drag_px <= 40.0 and (_lmb_pressed_on_hatch or hits_hatch)
+		print("[CABIN_CLICK_DIAG] RELEASE branch=%s best_mon=%s console_btn=%s lmb_rel=%s xr=%s drag_px=%.1f pressed_on_hatch=%s hits_hatch=%s belted=%s" % [
+			"hatch" if hatch_ready else ("monitor" if hits_console_btn else "none"),
+			best_mon_id, str(hits_console_btn), str(lmb_just_released), str(xr_just_fired),
+			drag_px, str(_lmb_pressed_on_hatch), str(hits_hatch), str(rig.is_belted)
+		])
+		_lmb_pressed_on_hatch = false
+		if hatch_ready:
+			_start_cabin_hatch_descent()
+
+	_prev_lmb_down = _lmb_down
+	_prev_menu_click = xr_trig
 
 
 func _ray_hits_cabin_floor_hatch(ray_orig: Vector3, ray_dir: Vector3) -> bool:
