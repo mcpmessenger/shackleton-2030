@@ -23,8 +23,9 @@ void fragment() {
 	float bright = smoothstep(0.05, 0.72, luma);
 	vec3 gold = vec3(1.0, 0.76, 0.28);
 	vec3 tinted = mix(scene_col * gold, gold * (0.40 + 0.60 * luma), 0.55);
+	float rim_fade = 1.0 - smoothstep(0.90, 1.0, r);
 	ALBEDO = tinted;
-	ALPHA = clamp(edge * (0.02 + 0.48 * bright) * intensity, 0.0, 0.48);
+	ALPHA = clamp(edge * (0.02 + 0.48 * bright) * intensity, 0.0, 0.48) * rim_fade;
 }
 """
 
