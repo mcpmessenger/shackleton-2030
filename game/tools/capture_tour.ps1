@@ -73,17 +73,17 @@ function Mark-Unreachable([string]$ShotName, [string]$StateDesc, [string]$Reason
     Write-Host "[$ShotName] UNREACHABLE: $Reason"
 }
 
-# 00_control_no_fps (cabin, tour_fps=false, aimed at main console clear of lockers)
-Set-VerifyCfg '{"start_mode":"cabin","tour_fps":false,"tour_aim":{"pos":[-1.55,1.68,-2.05],"look_at":[-3.25,1.68,-1.35]}}'
-Launch-And-Capture "00_control_no_fps" "Cabin (tour_fps=false control)" "verify_input.json start_mode=cabin, tour_fps=false" "pos=[-1.55,1.68,-2.05] look_at=[-3.25,1.68,-1.35] (FloatCabinConsole)" 9
+# 00_control_no_fps (cabin, tour_fps=false, aimed from forward window bay at FloatCabinConsole clear of lockers)
+Set-VerifyCfg '{"start_mode":"cabin","tour_fps":false,"tour_aim":{"pos":[-1.25,1.68,-2.75],"look_at":[-3.25,1.68,-1.35]}}'
+Launch-And-Capture "00_control_no_fps" "Cabin (tour_fps=false control)" "verify_input.json start_mode=cabin, tour_fps=false" "pos=[-1.25,1.68,-2.75] look_at=[-3.25,1.68,-1.35] (FloatCabinConsole)" 9
 
 # 01_menu (menu panel centered)
 Set-VerifyCfg '{"start_mode":"mission_select","tour_fps":true,"tour_aim":{"pos":[0.0,1.72,0.0],"look_at":[0.0,1.72,-2.5]}}'
 Launch-And-Capture "01_menu" "Mission Select menu centered" "verify_input.json start_mode=mission_select, tour_fps=true" "pos=[0.0,1.72,0.0] look_at=[0.0,1.72,-2.5] (menu panel)" 8
 
-# 02_cabin_main_monitor (FloatCabinConsole centered & legible, clear of lockers)
-Set-VerifyCfg '{"start_mode":"cabin","tour_fps":true,"tour_aim":{"pos":[-1.55,1.68,-2.05],"look_at":[-3.25,1.68,-1.35]}}'
-Launch-And-Capture "02_cabin_main_monitor" "Cabin facing FloatCabinConsole" "verify_input.json start_mode=cabin, tour_fps=true" "pos=[-1.55,1.68,-2.05] look_at=[-3.25,1.68,-1.35] (FloatCabinConsole)" 9
+# 02_cabin_main_monitor (FloatCabinConsole fully in frame, zero locker occlusion)
+Set-VerifyCfg '{"start_mode":"cabin","tour_fps":true,"tour_aim":{"pos":[-1.25,1.68,-2.75],"look_at":[-3.25,1.68,-1.35]}}'
+Launch-And-Capture "02_cabin_main_monitor" "Cabin facing FloatCabinConsole" "verify_input.json start_mode=cabin, tour_fps=true" "pos=[-1.25,1.68,-2.75] look_at=[-3.25,1.68,-1.35] (FloatCabinConsole)" 9
 
 # 03_wakeup_seated (seated eye clear of headrest + boot text + SEATBELT FASTENED hint on console)
 Set-VerifyCfg '{"start_mode":"full","tour_fps":true,"tour_trigger_belt_hint":true,"tour_aim":{"pos":[-1.82,1.44,0.68],"look_at":[-3.25,1.68,-1.35]}}'
@@ -92,9 +92,9 @@ Launch-And-Capture "03_wakeup_seated" "Seated belted wake-up with boot text + be
 # 04_wakeup_unbuckled
 Mark-Unreachable "04_wakeup_unbuckled" "Seated wake-up after unbuckle" "Unbuckle requires ray-click on belt buckle or COMMS UNBUCKLE button; no dev key triggers unbuckle."
 
-# 05_airlock_interior (inside airlock cylinder looking aft toward inner hatch + console/deposit)
-Set-VerifyCfg '{"start_mode":"surface","tour_fps":true,"tour_aim":{"pos":[-0.35,39.40,3.95],"look_at":[0.0,39.25,2.75]}}'
-Launch-And-Capture "05_airlock_interior" "Inside Deck 2 airlock cylinder" "verify_input.json start_mode=surface, tour_fps=true" "pos=[-0.35,39.40,3.95] look_at=[0.0,39.25,2.75] (airlock interior)" 9
+# 05_airlock_interior (inside airlock cylinder aimed at AIRLOCK sign above outer hatch)
+Set-VerifyCfg '{"start_mode":"surface","tour_fps":true,"tour_aim":{"pos":[0.0,39.55,3.35],"look_at":[0.0,39.88,4.38]}}'
+Launch-And-Capture "05_airlock_interior" "Inside Deck 2 airlock cylinder facing AIRLOCK sign" "verify_input.json start_mode=surface, tour_fps=true" "pos=[0.0,39.55,3.35] look_at=[0.0,39.88,4.38] (AIRLOCK sign + outer hatch)" 9
 
 # 06_elevator_top
 Mark-Unreachable "06_elevator_top" "Top elevator platform (Deck 2 exterior)" "No surface_script teleport for Deck 2 exterior apron/top elevator without cycling inner/outer hatches."
@@ -122,13 +122,21 @@ Launch-And-Capture "11_depot_board" "HLS Cargo Starship depot area" "surface_scr
 Set-VerifyCfg '{"start_mode":"descent","tour_fps":true,"tour_aim":{"yaw_deg":0.0,"pitch_deg":-6.0}}'
 Launch-And-Capture "12_descent_midride" "Powered descent mid-ride inside real HLS cabin" "verify_input.json start_mode=descent, tour_fps=true" "yaw=0 deg, pitch=-6 deg (out panoramic windows)" 10
 
-# 13_surface_horizon (level pitch 0 deg on -Z horizon bearing clear of Starship; note Earth azimuth)
-Set-VerifyCfg '{"start_mode":"surface","tour_fps":true,"surface_script":[{"t":0.5,"teleport_walk":[28.0,18.0]}],"tour_aim":{"yaw_deg":0.0,"pitch_deg":0.0}}'
-Launch-And-Capture "13_surface_horizon" "Surface horizon level at 0 deg pitch (Earth offset to port at [-40, +15+el, -dist])" "surface_script teleport_walk=[28.0,18.0]" "yaw=0 deg, pitch=0 deg (level horizon bearing)" 9
+# 13_surface_horizon (level pitch 0 deg on -Z horizon bearing clear of Starship & foreground boulder; note Earth azimuth)
+Set-VerifyCfg '{"start_mode":"surface","tour_fps":true,"surface_script":[{"t":0.5,"teleport_walk":[34.0,22.0]}],"tour_aim":{"yaw_deg":0.0,"pitch_deg":0.0}}'
+Launch-And-Capture "13_surface_horizon" "Surface horizon level at 0 deg pitch (Earth offset to port at [-40, +15+el, -dist])" "surface_script teleport_walk=[34.0,22.0]" "yaw=0 deg, pitch=0 deg (level horizon bearing)" 9
 
-# 14_hls_establishing (HLS Starship centered from surface)
-Set-VerifyCfg '{"start_mode":"surface","tour_fps":true,"surface_script":[{"t":0.5,"teleport_walk":[0.0,42.0]}],"tour_aim":{"surface_y_offset":1.68,"look_at":[0.0,22.0,0.0]}}'
-Launch-And-Capture "14_hls_establishing" "HLS Starship establishing shot from surface" "surface_script teleport_walk=[0.0,42.0]" "eye=[0,y+1.68,42] look_at=[0,22,0] (HLS Starship)" 9
+# 14_hls_establishing (HLS Starship centered from surface, clear of foreground rock)
+Set-VerifyCfg '{"start_mode":"surface","tour_fps":true,"surface_script":[{"t":0.5,"teleport_walk":[4.0,44.0]}],"tour_aim":{"surface_y_offset":1.68,"look_at":[0.0,22.0,0.0]}}'
+Launch-And-Capture "14_hls_establishing" "HLS Starship establishing shot from surface" "surface_script teleport_walk=[4.0,44.0]" "eye=[4,y+1.68,44] look_at=[0,22,0] (HLS Starship)" 9
+
+# 15_reactor_yard (front quarter of ReactorYard, LUNAR REACTOR-1 placard legible)
+Set-VerifyCfg '{"start_mode":"surface","tour_fps":true,"surface_script":[{"t":0.5,"teleport_walk":[-67.0,-187.0]}],"tour_aim":{"surface_y_offset":1.68,"look_at":[-82.0,0.0,-195.0],"look_at_surface_y":2.2}}'
+Launch-And-Capture "15_reactor_yard" "ReactorYard front-quarter view with LUNAR REACTOR-1 placard" "surface_script teleport_walk=[-67.0,-187.0]" "eye=[-67,y+1.68,-187] look_at=[-82,y+2.2,-195] (ReactorYard)" 9
+
+# 16_viper_prospect (ViperRover at prospect site, headlights on)
+Set-VerifyCfg '{"start_mode":"surface","tour_fps":true,"surface_script":[{"t":0.5,"teleport_walk":[262.0,17.5]}],"tour_aim":{"surface_y_offset":1.68,"look_at":[258.0,0.0,22.0],"look_at_surface_y":1.1}}'
+Launch-And-Capture "16_viper_prospect" "ViperRover at prospect site with headlights on" "surface_script teleport_walk=[262.0,17.5]" "eye=[262,y+1.68,17.5] look_at=[258,y+1.1,22] (ViperRover)" 9
 
 Clear-VerifyCfg
 $ManifestPath = Join-Path $OutDir "manifest.md"
