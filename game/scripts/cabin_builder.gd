@@ -610,9 +610,12 @@ func _build_stowage_lockers() -> void:
 	add_child(lockers)
 
 	# 3 columns x 2 tiers on both port and starboard curved bulkheads
-	var locker_degs: Array[float] = [76.0, 96.0, 116.0]
+	# Port bank shifted aft to [102, 120, 138] so FloatCabinConsole (-67 deg) is unobstructed
+	var stbd_degs: Array[float] = [76.0, 96.0, 116.0]
+	var port_degs: Array[float] = [102.0, 120.0, 138.0]
 	for side: float in [-1.0, 1.0]:
 		var side_tag := "port" if side < 0.0 else "stbd"
+		var locker_degs: Array[float] = port_degs if side < 0.0 else stbd_degs
 		for col_idx in range(locker_degs.size()):
 			var deg_abs: float = locker_degs[col_idx]
 			var ang_deg: float = side * deg_abs

@@ -860,7 +860,7 @@ func _build_reactor_and_viper() -> void:
 
 	_viper_rover = VIPER_ROVER_SCENE.instantiate() as Node3D
 	_viper_rover.name = "ViperRover"
-	var vp := Vector3(258.0, sample_terrain_y(258.0, 22.0), 22.0)
+	var vp := Vector3(198.0, sample_terrain_y(198.0, 18.0), 18.0)
 	_viper_rover.position = vp
 	add_child(_viper_rover)
 	_viper_rover.look_at(Vector3(268.0, sample_terrain_y(268.0, 18.0), 18.0), Vector3.UP)
