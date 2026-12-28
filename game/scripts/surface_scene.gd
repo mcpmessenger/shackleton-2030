@@ -348,7 +348,7 @@ func build(verify_cfg: Dictionary = {}) -> void:
 	look_yaw = _look.yaw
 	look_pitch = _look.pitch
 	if _companion:
-		_companion.position = Vector3(0.68, DECK1_Y, 0.45)
+		_companion.position = Vector3(1.25, DECK1_Y, 0.45)
 	_update_head_rig()
 	_update_robot_unit(0.0)
 	_voice.probe_recognizer()
@@ -3288,10 +3288,10 @@ func _process(delta: float) -> void:
 				if _head_rig:
 					var eye_o := _head_rig.global_position
 					var eye_d := -_head_rig.global_basis.z.normalized()
-					var s_box := AABB(Vector3(-0.90, -0.45, -0.90), Vector3(1.80, 0.90, 1.80)) if _player_deck == 1 else AABB(Vector3(-0.90, -3.00, -0.90), Vector3(1.80, 3.45, 1.80))
+					var s_box := AABB(Vector3(-0.90, -0.45, -0.90), Vector3(1.80, 0.90, 1.80)) if _player_deck == 1 else AABB(Vector3(-0.65, -2.75, -0.70), Vector3(1.30, 3.20, 1.05))
 					looking_shaft = _ray_aabb_dist(eye_o, eye_d, _floor_hatch_asm.global_transform, s_box, 5.5) < INF
 				if near_shaft or looking_shaft:
-					_visor_hatch_lbl.text = "CLICK FLOOR HATCH — DESCEND TO AIRLOCK DECK" if _player_deck == 1 else "CLICK HATCH / LADDER — RETURN TO CABIN DECK"
+					_visor_hatch_lbl.text = "CLICK THE HATCH — DOWN TO THE AIRLOCK DECK" if _player_deck == 1 else "CLICK HATCH / LADDER — RETURN TO CABIN DECK"
 					show_hatch_p = true
 		_visor_hatch_lbl.visible = show_hatch_p
 	if _viper_rover:
@@ -3644,7 +3644,7 @@ func _tick_walking(dt: float) -> void:
 					player_pos.x = d1_r.x; player_pos.z = d1_r.y
 				player_pos.y = DECK1_Y
 			if _companion and not _script_cam_override:
-				var ctgt1 := Vector3(0.68, DECK1_Y, clampf(player_pos.z, -0.4, 2.1))
+				var ctgt1 := Vector3(1.25, DECK1_Y, clampf(player_pos.z, -0.4, 2.1))
 				_companion.position = _companion.position.lerp(ctgt1, clampf(dt * 3.0, 0.0, 1.0))
 				_companion.call("set_look_target", player_pos + Vector3(0.0, 1.65, 0.0))
 			return
@@ -4183,6 +4183,14 @@ func _try_activate_hatch(hatch_id: String) -> void:
 	var ctrl := _hatch_ctrl_for(hatch_id)
 	if not ctrl:
 		return
+	var in_z := bool(ctrl.call("_player_in_zone")) if ctrl.has_method("_player_in_zone") else false
+	var open_amt := float(_floor_hatch_asm.call("get_open_amount")) if (_floor_hatch_asm and _floor_hatch_asm.has_method("get_open_amount")) else -1.0
+	print("[HATCH_DIAG] id=%s deck=%d pos=%s proxy=%s in_zone=%s state=%s can_act=%s locked=%s locked_id=%s open_amt=%.2f" % [
+		hatch_id, _player_deck, str(player_pos),
+		str(_player_proxy.global_position) if _player_proxy else "null",
+		str(in_z), str(ctrl.get("state")), str(ctrl.call("can_activate")),
+		str(_is_hatch_locked(hatch_id)), _locked_hatch_id, open_amt
+	])
 	for other in [_floor_hatch_ctrl, _inner_hatch_ctrl, _outer_hatch_ctrl]:
 		if other and int(other.get("state")) in [2, 3, 4, 5]:
 			print("[HATCH] REFUSED hatch=%s reason=busy" % hatch_id)
@@ -4292,8 +4300,9 @@ func handle_world_tap(ray_orig: Vector3, ray_dir: Vector3) -> bool:
 
 	if _on_airlock_deck:
 		if _floor_hatch_asm:
-			var f_box := AABB(Vector3(-0.90, -0.45, -0.90), Vector3(1.80, 0.90, 1.80)) if _player_deck == 1 else AABB(Vector3(-0.90, -3.00, -0.90), Vector3(1.80, 3.45, 1.80))
+			var f_box := AABB(Vector3(-0.90, -0.45, -0.90), Vector3(1.80, 0.90, 1.80)) if _player_deck == 1 else AABB(Vector3(-0.65, -2.75, -0.70), Vector3(1.30, 3.20, 1.05))
 			var df := _ray_aabb_dist(ray_orig, ray_dir, _floor_hatch_asm.global_transform, f_box, max_dist)
+			print("[HATCH_DIAG] tap orig=%s dir=%s fh_pos=%s df=%.2f" % [str(ray_orig), str(ray_dir), str(_floor_hatch_asm.global_position), df])
 			if df < best_d:
 				best_d = df; best_kind = "deck1_floor"
 		if _inner_hatch_asm:
@@ -4308,7 +4317,7 @@ func handle_world_tap(ray_orig: Vector3, ray_dir: Vector3) -> bool:
 		if dt_btn < best_d:
 			best_d = dt_btn; best_kind = "call_top"
 		if _elevator_group and (_at_elev_top_arrival() or _registry.is_available("elev_down")):
-			var de_top := _ray_aabb_dist(ray_orig, ray_dir, _elevator_group.global_transform, AABB(Vector3(-1.5, -0.3, -1.5), Vector3(3.0, 2.6, 3.0)), 8.0)
+			var de_top := _ray_aabb_dist(ray_orig, ray_dir, _elevator_group.global_transform, AABB(Vector3(-1.35, -0.35, -1.35), Vector3(2.70, 0.55, 2.70)), 8.0)
 			if de_top < best_d:
 				best_d = de_top
 				best_kind = "step_off_top" if _at_elev_top_arrival() else "elev_down"
@@ -4341,13 +4350,13 @@ func handle_world_tap(ray_orig: Vector3, ray_dir: Vector3) -> bool:
 			if ddc < best_d:
 				best_d = ddc; best_kind = "deposit_depot"
 		if _elevator_group and (_at_elev_bottom_arrival() or _registry.is_available("elev_up")):
-			var de_bot := _ray_aabb_dist(ray_orig, ray_dir, _elevator_group.global_transform, AABB(Vector3(-1.5, -0.3, -1.5), Vector3(3.0, 2.6, 3.0)), 8.0)
+			var de_bot := _ray_aabb_dist(ray_orig, ray_dir, _elevator_group.global_transform, AABB(Vector3(-1.35, -0.35, -1.35), Vector3(2.70, 0.55, 2.70)), 8.0)
 			if de_bot < best_d:
 				best_d = de_bot
 				best_kind = "step_off_bottom" if _at_elev_bottom_arrival() else "elev_up"
 
 	if _companion:
-		var dcomp := _ray_sphere_dist(ray_orig, ray_dir, _companion.global_position + Vector3(0.0, 1.05, 0.0), 0.70, 10.0)
+		var dcomp := _ray_sphere_dist(ray_orig, ray_dir, _companion.global_position + Vector3(0.0, 1.05, 0.0), 0.48, 10.0)
 		if dcomp < best_d:
 			best_d = dcomp; best_kind = "crew_talk"
 
