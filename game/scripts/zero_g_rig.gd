@@ -68,6 +68,7 @@ var active_rail_label := "NO RAIL"
 
 signal movement_blocked_by_belt
 signal buckle_clicked
+signal crew_clicked(crew_id: String)
 
 var _left_visual: MeshInstance3D
 var _right_visual: MeshInstance3D
@@ -90,6 +91,11 @@ var _xr_recentered := false
 var _xr_recenter_frames: int = 0
 var _look_yaw: float = 0.0
 var _look_pitch: float = 0.0
+var _seat_yaw: float = 0.0
+var _belted_yaw_off: float = 0.0
+var _belted_pitch_off: float = -0.05
+const BELTED_MAX_YAW_RAD := deg_to_rad(120.0)
+const BELTED_MAX_PITCH_RAD := deg_to_rad(60.0)
 var shared_look := SharedLook.new()
 var shared_interact := SharedInteract.new()
 var shared_carry := SharedCarry.new()
@@ -147,6 +153,9 @@ var _insert_max_hatch_radial := 0.0
 var _tunnel_rail_latched := false
 var _tunnel_travel_dir := -1
 var _hud_banner_lbl: Label3D
+var _visor_comm_lbl: Label3D
+var _visor_comm_timer := 0.0
+var _crew_targets: Array[Dictionary] = []
 var _tunnel_hint_shown := false
 var _hud_hint_timer := 0.0
 
@@ -330,9 +339,38 @@ func _build_fullscreen_overlay() -> void:
 	_hud_banner_lbl.outline_size = 8
 	_hud_banner_lbl.no_depth_test = true
 	_hud_banner_lbl.render_priority = 40
+	_hud_banner_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_hud_banner_lbl.width = 520.0
 	_hud_banner_lbl.position = Vector3(0.0, -0.22, -1.10)
 	_hud_banner_lbl.visible = false
 	camera.add_child(_hud_banner_lbl)
+
+	_visor_comm_lbl = Label3D.new()
+	_visor_comm_lbl.name = "RigVisorCommPrompt"
+	_visor_comm_lbl.double_sided = false
+	_visor_comm_lbl.pixel_size = 0.00125
+	_visor_comm_lbl.font_size = 22
+	_visor_comm_lbl.modulate = Color(0.55, 0.96, 1.0, 0.98)
+	_visor_comm_lbl.outline_modulate = Color(0.03, 0.06, 0.12, 0.95)
+	_visor_comm_lbl.outline_size = 8
+	_visor_comm_lbl.no_depth_test = true
+	_visor_comm_lbl.render_priority = 40
+	_visor_comm_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_visor_comm_lbl.width = 540.0
+	_visor_comm_lbl.position = Vector3(0.0, 0.24, -1.10)
+	_visor_comm_lbl.visible = false
+	camera.add_child(_visor_comm_lbl)
+
+
+func show_visor_comm(text: String, duration: float = 6.5) -> void:
+	if _visor_comm_lbl:
+		_visor_comm_lbl.text = text
+		_visor_comm_lbl.visible = true
+		_visor_comm_timer = duration
+
+
+func set_crew_targets(targets: Array[Dictionary]) -> void:
+	_crew_targets = targets
 
 
 func show_tunnel_hint(text: String, duration: float = 5.0) -> void:
@@ -417,12 +455,18 @@ func on_xr_session_begun() -> void:
 
 func recenter_to_spawn() -> void:
 	if is_belted or is_seated:
-		var seat_yaw := atan2(-_seat_forward.x, -_seat_forward.z)
-		_look_yaw = seat_yaw
-		_look_pitch = -0.05
-		shared_look.set_angles(_look_yaw, _look_pitch)
-		origin.rotation = Vector3(0.0, _look_yaw, 0.0)
-		origin.position = _seat_eye_world - (origin.basis * camera.position)
+		_seat_yaw = atan2(-_seat_forward.x, -_seat_forward.z)
+		_belted_yaw_off = 0.0
+		_belted_pitch_off = -0.05
+		_look_yaw = _seat_yaw
+		_look_pitch = _belted_pitch_off
+		var belted_basis := Basis.from_euler(Vector3(0.0, _seat_yaw, 0.0)) * Basis(Vector3.RIGHT, _belted_pitch_off)
+		if _desktop_mode:
+			origin.rotation = Vector3(0.0, _seat_yaw, 0.0)
+			camera.rotation = Vector3(_belted_pitch_off, 0.0, 0.0)
+		else:
+			origin.global_basis = belted_basis * camera.basis.inverse()
+		origin.global_position = _seat_eye_world - (origin.global_basis * camera.position)
 		velocity = Vector3.ZERO
 		frictionless_drift = false
 		return
@@ -633,17 +677,17 @@ func _input(event: InputEvent) -> void:
 			_pending_mouse_delta += mm.relative
 	elif event is InputEventScreenTouch:
 		var st := event as InputEventScreenTouch
-		if st.index == 0 and not _saw_mouse_event:
+		if st.index == 0:
 			_pointer_pos = st.position
 			_has_pointer_pos = true
 			_touch_lmb = st.pressed
 			print("[INPUT] screen_touch pressed=%s pos=(%.0f,%.0f)" % [str(st.pressed), st.position.x, st.position.y])
 	elif event is InputEventScreenDrag:
 		var sd := event as InputEventScreenDrag
-		if sd.index == 0 and not _saw_mouse_event:
+		if sd.index == 0:
 			_pointer_pos = sd.position
 			_has_pointer_pos = true
-			if _touch_lmb:
+			if _touch_lmb or is_belted:
 				_pending_mouse_delta += sd.relative
 	elif event is InputEventKey:
 		var ek := event as InputEventKey
@@ -743,6 +787,19 @@ func _apply_human_look(yaw_delta: float, pitch_delta: float) -> void:
 	_human_look_used = true
 	if absf(yaw_delta) > 0.001 or absf(pitch_delta) > 0.001:
 		player_input_activity.emit()
+
+	if is_belted:
+		# Single belted look path: bypass shared_look.gd; rotate yaw +-120 deg & pitch +-60 deg from seat forward.
+		_belted_yaw_off = clampf(_belted_yaw_off + yaw_delta, -BELTED_MAX_YAW_RAD, BELTED_MAX_YAW_RAD)
+		_belted_pitch_off = clampf(_belted_pitch_off + pitch_delta, -BELTED_MAX_PITCH_RAD, BELTED_MAX_PITCH_RAD)
+		var belted_basis := Basis.from_euler(Vector3(0.0, _seat_yaw + _belted_yaw_off, 0.0)) * Basis(Vector3.RIGHT, _belted_pitch_off)
+		if _desktop_mode:
+			origin.rotation = Vector3(0.0, _seat_yaw + _belted_yaw_off, 0.0)
+			camera.rotation = Vector3(_belted_pitch_off, 0.0, 0.0)
+		else:
+			origin.global_basis = belted_basis * camera.basis.inverse()
+			origin.global_position = _seat_eye_world - (origin.global_basis * camera.position)
+		return
 
 	if _desktop_mode:
 		shared_look.set_angles(_look_yaw + yaw_delta, _look_pitch + pitch_delta)
@@ -1006,6 +1063,9 @@ func _read_inputs(delta: float) -> Dictionary:
 			else:
 				_virtual_right_offset = Vector3.ZERO
 			_verify_right_pos = origin.to_local(_get_virtual_hand_world("right"))
+
+		if is_belted and mouse_delta.length_squared() > 0.0:
+			_apply_human_look(-mouse_delta.x * MOUSE_LOOK_SENS, -mouse_delta.y * MOUSE_LOOK_SENS)
 
 		# Hide floating virtual glove proxy when not actively gripping a rail
 		left_ctrl.position = _verify_left_pos
@@ -1465,6 +1525,22 @@ func _step_locomotion(delta: float, inp: Dictionary) -> void:
 					_capsule_ref.call("press_control", cid)
 					_held_capsule_ctrl = cid
 					consumed = true
+		if not consumed and not _crew_targets.is_empty():
+			for ct in _crew_targets:
+				var c_node := ct.get("node", null) as Node3D
+				if c_node == null or not is_instance_valid(c_node):
+					continue
+				var c_pos := c_node.global_position + (ct.get("offset", Vector3(0.0, 1.05, 0.0)) as Vector3)
+				var c_rad := float(ct.get("radius", 0.65))
+				var oc_c := c_orig - c_pos
+				var b_c := oc_c.dot(c_dir)
+				var d_c := b_c * b_c - (oc_c.dot(oc_c) - c_rad * c_rad)
+				if d_c >= 0.0:
+					var t_c := -b_c - sqrt(d_c)
+					if t_c >= 0.15 and t_c <= 10.0:
+						crew_clicked.emit(str(ct.get("id", "vance")))
+						consumed = true
+						break
 		if not consumed and is_belted:
 			var oc := c_orig - _buckle_world
 			var b_ray := oc.dot(c_dir)
@@ -1775,8 +1851,15 @@ func _step_locomotion(delta: float, inp: Dictionary) -> void:
 
 	if _belt_hint_cd > 0.0:
 		_belt_hint_cd = maxf(0.0, _belt_hint_cd - delta)
+	if _visor_comm_timer > 0.0:
+		_visor_comm_timer = maxf(0.0, _visor_comm_timer - delta)
+		if _visor_comm_timer <= 0.0 and _visor_comm_lbl:
+			_visor_comm_lbl.visible = false
 	if is_seated:
 		if is_belted:
+			if _hud_banner_lbl:
+				_hud_banner_lbl.text = "SEATBELT FASTENED — DRAG TO LOOK AROUND · CLICK THE RELEASE TO UNBUCKLE"
+				_hud_banner_lbl.visible = true
 			if stick.length() > STICK_DEADZONE or absf(vert) > STICK_DEADZONE:
 				if _belt_hint_cd <= 0.0:
 					_belt_hint_cd = 1.5
@@ -1963,6 +2046,8 @@ func unbuckle_and_release() -> void:
 	if not is_belted and not is_seated:
 		return
 	is_belted = false
+	if _hud_banner_lbl and _hud_hint_timer <= 0.0:
+		_hud_banner_lbl.visible = false
 	print("[START] UNBUCKLED")
 	_release_seat("unbuckle")
 

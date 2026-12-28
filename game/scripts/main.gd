@@ -43,6 +43,12 @@ var _cabin_console_timer := 0.0
 var _menu_visor_sheen: MeshInstance3D = null
 var _tour_fps_enabled := false
 var _tour_fps_label: Label3D = null
+var _crew_line_idx := 0
+const CABIN_CREW_LINES := [
+	"Reactor yard's staged 47 meters west of the cargo depot — batch processing brings it up to 20 kW.",
+	"Shackleton rim stays in grazing sun while the crater floor holds permanent ice. Unbuckle when you're ready for descent.",
+	"Third shift telemetry looks nominal. VIPER's already scanning the rim edge out east.",
+]
 var orion_tunnel: OrionNdsTunnel
 var hls_companion: Node3D
 var displays: Array[CrewDisplay] = []
@@ -532,7 +538,7 @@ func _enter_cabin(from_beat5: bool) -> void:
 				_seated_wakeup_active = true
 				objectives.set_briefing_active(true)
 				rig.occupy_seat_belted(s)
-				rig.set_buckle_target(cabin.get_buckle_world_pos(), 0.28)
+				rig.set_buckle_target(cabin.get_buckle_world_pos(), 0.34)
 				cabin.set_seatbelt_visible(true)
 				if rig._robot and rig._robot.has_method("start_wakeup"):
 					rig._robot.call("start_wakeup")
@@ -557,6 +563,10 @@ func _enter_cabin(from_beat5: bool) -> void:
 	print("[CREW] HLS_COMPANION role=pilot pose=float pos=(%.2f,%.2f,%.2f)" % [
 		hls_companion.position.x, hls_companion.position.y, hls_companion.position.z
 	])
+	if rig:
+		rig.set_crew_targets([{"id": "vance", "node": hls_companion, "offset": Vector3(0.0, 1.05, 0.0), "radius": 0.68}])
+		if not rig.crew_clicked.is_connected(_on_crew_clicked):
+			rig.crew_clicked.connect(_on_crew_clicked)
 
 	for d in displays:
 		d.set_controls_hint(objectives.get_hud_line(true))
@@ -1116,6 +1126,17 @@ func _apply_tour_aim() -> void:
 		return
 	orig.global_basis = target_basis * cam.basis.inverse()
 	orig.global_position = eye_pos - (orig.global_basis * cam.position)
+
+
+func _on_crew_clicked(_crew_id: String) -> void:
+	var line: String = CABIN_CREW_LINES[_crew_line_idx % CABIN_CREW_LINES.size()]
+	_crew_line_idx += 1
+	var comm_txt := "CDR. VANCE: " + line
+	print("[CREW] TALK speaker=CDR_VANCE idx=%d line=\"%s\"" % [_crew_line_idx, line])
+	if rig:
+		rig.show_visor_comm(comm_txt, 6.5)
+	if computer:
+		computer.speak_line("crew_vance_%d" % _crew_line_idx, "", line, comm_txt)
 
 
 func _execute_unbuckle() -> void:

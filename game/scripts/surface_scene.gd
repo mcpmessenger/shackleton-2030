@@ -250,6 +250,14 @@ var _robot: Node3D = null
 var _visor_sheen: MeshInstance3D = null
 var _reactor_yard: Node3D = null
 var _viper_rover: Node3D = null
+var _visor_comm_lbl: Label3D = null
+var _visor_comm_timer := 0.0
+var _surface_crew_idx := 0
+const SURFACE_CREW_LINES := [
+	"Haul the canisters from the prospect field up the elevator to the Deck 2 hopper — ISRU splits H2O, O2, and H2.",
+	"Reactor's tied right into the processor bus. Keep an eye on the junction readout when a batch kicks off.",
+	"Regolith dust clings to everything out here. Watch your suit seals at the airlock.",
+]
 var _inner_hatch_pivot: Node3D = null
 var _outer_hatch_pivot: Node3D = null
 var _floor_hatch_pivot: Node3D = null
@@ -1752,6 +1760,22 @@ void fragment() {
 	_head_rig.add_child(_frost_quad)
 	_visor_sheen = preload("res://scripts/visor_sheen.gd").attach(_head_rig, 1)
 
+	_visor_comm_lbl = Label3D.new()
+	_visor_comm_lbl.name = "SurfaceVisorCommPrompt"
+	_visor_comm_lbl.double_sided = false
+	_visor_comm_lbl.pixel_size = 0.00125
+	_visor_comm_lbl.font_size = 22
+	_visor_comm_lbl.modulate = Color(0.55, 0.96, 1.0, 0.98)
+	_visor_comm_lbl.outline_modulate = Color(0.03, 0.06, 0.12, 0.95)
+	_visor_comm_lbl.outline_size = 8
+	_visor_comm_lbl.no_depth_test = true
+	_visor_comm_lbl.render_priority = 40
+	_visor_comm_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_visor_comm_lbl.width = 540.0
+	_visor_comm_lbl.position = Vector3(0.0, 0.24, -1.10)
+	_visor_comm_lbl.visible = false
+	_head_rig.add_child(_visor_comm_lbl)
+
 	# SpaceX Unit HUD panel (always readable in lower-left peripheral)
 	panel = BeatPanel.new()
 	panel.name = "UnitHudPanel"
@@ -3233,6 +3257,10 @@ func _process(delta: float) -> void:
 	_update_head_rig()
 	_update_robot_unit(dt)
 	_update_mirrors(dt)
+	if _visor_comm_timer > 0.0:
+		_visor_comm_timer = maxf(0.0, _visor_comm_timer - dt)
+		if _visor_comm_timer <= 0.0 and _visor_comm_lbl:
+			_visor_comm_lbl.visible = false
 	if _viper_rover:
 		_viper_rover.call("set_mast_pan", sin(_total_t * 0.65) * 60.0)
 
@@ -4290,11 +4318,26 @@ func handle_world_tap(ray_orig: Vector3, ray_dir: Vector3) -> bool:
 				best_d = de_bot
 				best_kind = "step_off_bottom" if _at_elev_bottom_arrival() else "elev_up"
 
+	if _companion:
+		var dcomp := _ray_sphere_dist(ray_orig, ray_dir, _companion.global_position + Vector3(0.0, 1.05, 0.0), 0.70, 10.0)
+		if dcomp < best_d:
+			best_d = dcomp; best_kind = "crew_talk"
+
 	if best_kind.is_empty():
 		return _try_ground_click_move(ray_orig, ray_dir)
 	_world_tap_frame = Engine.get_process_frames()
 	print("[HATCH] ASSEMBLY_CLICK target=%s dist=%.2f" % [best_kind, best_d])
-	if best_kind == "step_off_bottom":
+	if best_kind == "crew_talk":
+		var cline: String = SURFACE_CREW_LINES[_surface_crew_idx % SURFACE_CREW_LINES.size()]
+		_surface_crew_idx += 1
+		var comm_s := "SPEC. KOWALSKI: " + cline
+		print("[CREW] TALK speaker=SPEC_KOWALSKI idx=%d line=\"%s\"" % [_surface_crew_idx, cline])
+		if _visor_comm_lbl:
+			_visor_comm_lbl.text = comm_s
+			_visor_comm_lbl.visible = true
+			_visor_comm_timer = 6.5
+		_say("crew_kowalski_%d" % _surface_crew_idx, comm_s)
+	elif best_kind == "step_off_bottom":
 		_step_off_elevator()
 	elif best_kind == "step_off_top":
 		_step_off_elevator_top()

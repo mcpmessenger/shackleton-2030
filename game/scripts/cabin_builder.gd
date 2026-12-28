@@ -743,23 +743,36 @@ func _build_seatbelt_rig(chair: Node3D) -> void:
 
 	_buckle_node = Node3D.new()
 	_buckle_node.name = "SeatbeltBuckle"
-	_buckle_node.position = Vector3(0.0, 0.54, -0.20)
+	# Armrest-forward release pod in the seated player's guaranteed default forward view (-28 deg)
+	_buckle_node.position = Vector3(0.16, 1.04, -0.44)
 	_belt_root.add_child(_buckle_node)
 
 	var b_body := MeshInstance3D.new()
-	var bbm := BoxMesh.new(); bbm.size = Vector3(0.11, 0.08, 0.042)
+	var bbm := BoxMesh.new(); bbm.size = Vector3(0.18, 0.09, 0.06)
 	b_body.mesh = bbm; b_body.material_override = m_buckle
 	b_body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_buckle_node.add_child(b_body)
 	belt_tri_count += 12
 
 	var b_latch := MeshInstance3D.new()
-	var bltm := BoxMesh.new(); bltm.size = Vector3(0.064, 0.042, 0.048)
+	var bltm := BoxMesh.new(); bltm.size = Vector3(0.14, 0.055, 0.068)
 	b_latch.mesh = bltm; b_latch.material_override = _buckle_latch_mat
-	b_latch.position = Vector3(0.0, 0.0, -0.005)
+	b_latch.position = Vector3(0.0, 0.0, -0.004)
 	b_latch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_buckle_node.add_child(b_latch)
 	belt_tri_count += 12
+
+	var unbuckle_lbl := Label3D.new()
+	unbuckle_lbl.text = "UNBUCKLE"
+	unbuckle_lbl.double_sided = false
+	unbuckle_lbl.pixel_size = 0.0014
+	unbuckle_lbl.font_size = 38
+	unbuckle_lbl.modulate = Color(1.0, 0.96, 0.85)
+	unbuckle_lbl.outline_size = 6
+	unbuckle_lbl.outline_modulate = Color(0.08, 0.04, 0.02)
+	unbuckle_lbl.position = Vector3(0.0, 0.068, 0.015)
+	unbuckle_lbl.rotation_degrees = Vector3(-28.0, 0.0, 0.0)
+	_buckle_node.add_child(unbuckle_lbl)
 
 
 func set_seatbelt_visible(vis: bool) -> void:
