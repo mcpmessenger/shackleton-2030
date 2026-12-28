@@ -291,11 +291,16 @@ func _enter_mode(mode: String, is_full_run: bool, from_beat5: bool = false) -> v
 	elif (mode == "mission_control" or mode == "beat4" or mode == "beat5") and not full_run:
 		print("[GAME] START parked=%s" % mode)
 
-	if mode == "cabin":
+	if mode == "cabin" and (not full_run or from_beat5):
 		objectives.start_thread(0)
 		menu_origin.visible = false
 		_enter_cabin(from_beat5)
 		return
+	var start_in_float_cabin := (mode == "cabin" and full_run and not from_beat5)
+	if start_in_float_cabin:
+		active_mode = "surface"
+		mode = "surface"
+		objectives.start_thread(0)
 
 	if not menu_origin.get_parent():
 		add_child(menu_origin)
@@ -382,9 +387,11 @@ func _enter_mode(mode: String, is_full_run: bool, from_beat5: bool = false) -> v
 		active_scene = ds
 		ds.sync_camera_origin(menu_origin, menu_cam)
 	elif mode == "surface":
-		if objectives.current_idx == 0 and not objectives.thread_complete:
-			objectives.start_thread(1)
+		if not start_in_float_cabin and objectives.current_idx == 0 and not objectives.thread_complete:
+			objectives.start_thread(2)
 		var sf := SurfaceScene.new()
+		if start_in_float_cabin:
+			sf.set_start_in_float_cabin(true)
 		add_child(sf)
 		sf.set_objective_system(objectives)
 		sf.set_xr_controllers(menu_left, menu_right)
@@ -692,14 +699,16 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
 		if mb.button_index == MOUSE_BUTTON_LEFT:
+			_ptr_pos = mb.position
+			_has_ptr = true
 			if mb.pressed:
 				_lmb_down = true
 				_lmb_dragged = false
 				_lmb_press_pos = mb.position
 			else:
 				_lmb_down = false
-			_ptr_pos = mb.position
-			_has_ptr = true
+				if not _lmb_dragged and _ptr_pos.distance_to(_lmb_press_pos) > SharedLook.DRAG_THRESHOLD_PX:
+					_lmb_dragged = true
 	elif event is InputEventMouseMotion:
 		_ptr_pos = (event as InputEventMouseMotion).position
 		_has_ptr = true
@@ -707,14 +716,16 @@ func _input(event: InputEvent) -> void:
 			_lmb_dragged = true
 	elif event is InputEventScreenTouch:
 		var st := event as InputEventScreenTouch
+		_ptr_pos = st.position
+		_has_ptr = true
 		if st.pressed:
 			_lmb_down = true
 			_lmb_dragged = false
 			_lmb_press_pos = st.position
 		else:
 			_lmb_down = false
-		_ptr_pos = st.position
-		_has_ptr = true
+			if not _lmb_dragged and _ptr_pos.distance_to(_lmb_press_pos) > SharedLook.DRAG_THRESHOLD_PX:
+				_lmb_dragged = true
 	elif event is InputEventScreenDrag:
 		var sd := event as InputEventScreenDrag
 		_ptr_pos = sd.position
@@ -767,7 +778,10 @@ func _process_menu_interaction() -> void:
 	for joy in Input.get_connected_joypads():
 		if Input.is_joy_button_pressed(joy, JOY_BUTTON_A):
 			non_mouse_pressed = true
-	var mouse_click_released := (not _lmb_down and _prev_lmb_down and not _lmb_dragged)
+	var look_obj: Variant = active_scene.get("_look") if active_scene else null
+	var look_dragged := (look_obj is SharedLook) and (look_obj as SharedLook).is_lmb_drag()
+	var drag_px := _ptr_pos.distance_to(_lmb_press_pos)
+	var mouse_click_released := (not _lmb_down and _prev_lmb_down and not _lmb_dragged and not look_dragged and drag_px <= SharedLook.DRAG_THRESHOLD_PX)
 	var lmb_just_pressed := (_lmb_down and not _prev_lmb_down)
 	var lmb_just_released := (not _lmb_down and _prev_lmb_down)
 	var click_just_fired := (non_mouse_pressed and not _prev_menu_click) or mouse_click_released
@@ -776,6 +790,13 @@ func _process_menu_interaction() -> void:
 			active_mode, str(lmb_just_pressed), str(lmb_just_released), str(_lmb_dragged),
 			_ptr_pos.distance_to(_lmb_press_pos), str(click_just_fired)
 		])
+
+	if active_scene and active_scene.get("_wake_active") == true:
+		if click_just_fired and active_scene.has_method("handle_world_tap"):
+			active_scene.call("handle_world_tap", ray_orig, ray_dir)
+		_prev_menu_click = non_mouse_pressed
+		_prev_lmb_down = _lmb_down
+		return
 
 	if menu_overlay and menu_overlay.is_open():
 		menu_overlay.update_transform()
@@ -1248,7 +1269,7 @@ func _process_cabin_hatch_click() -> void:
 		])
 	if lmb_just_released or xr_just_fired:
 		var fs_open := rig._fs_overlay != null and rig._fs_overlay.is_open()
-		var hatch_ready := not rig.is_belted and not _hatch_sink_active and not fs_open and not hits_console_btn and drag_px <= 60.0 and (_lmb_pressed_on_hatch or hits_hatch)
+		var hatch_ready := not rig.is_belted and not _hatch_sink_active and not fs_open and not hits_console_btn and not _lmb_dragged and drag_px <= SharedLook.DRAG_THRESHOLD_PX and (_lmb_pressed_on_hatch or hits_hatch)
 		print("[CABIN_CLICK_DIAG] RELEASE branch=%s best_mon=%s console_btn=%s lmb_rel=%s xr=%s drag_px=%.1f pressed_on_hatch=%s hits_hatch=%s belted=%s" % [
 			"hatch" if hatch_ready else ("monitor" if hits_console_btn else "none"),
 			best_mon_id, str(hits_console_btn), str(lmb_just_released), str(xr_just_fired),

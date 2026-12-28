@@ -39,6 +39,9 @@ const ROVER_TRIS := 23502
 # --- Tuning Constants (disclosed in WAVE3B-REPORT.md) ---
 const ELEVATOR_TOP_Y := 35.0
 const DECK1_Y := 38.0
+const FLOAT_CABIN_Y := 40.80
+const FLOAT_SEAT_PORT_POS := Vector3(-1.72, FLOAT_CABIN_Y, 1.29)
+const FLOAT_HATCH_POS := Vector3(0.0, FLOAT_CABIN_Y, 1.10)
 const ELEVATOR_BOTTOM_Y := 0.35
 const ELEVATOR_Z := 5.4
 const AIRLOCK_INNER_Z := 2.65
@@ -77,6 +80,7 @@ const XR_PITCH_RATE := 1.1344640        # ~65 deg/s smooth pitch on right stick
 const INPUT_LOG_SEC := 2.0
 
 enum Mode { ELEVATOR, WALKING, DRIVING }
+enum FlightStage { LANDED, ORBIT_HOLD, DESCEND_RAIL, DESCEND_QUIET, DESCEND_AUTOLAND }
 
 var camera_anchor := Vector3(0.0, ELEVATOR_TOP_Y + 1.65, 3.85)
 var camera_look_at := Vector3(0.0, ELEVATOR_TOP_Y + 1.65, 8.0)
@@ -100,6 +104,27 @@ var _earth_mesh: MeshInstance3D
 # Vehicles & crew
 var _hls_main: Node3D
 var _hls_cargo: Node3D
+var _ship_root: Node3D = null
+var _float_cabin: CabinBuilder = null
+var _float_cabin_console: ConsoleKit = null
+var _float_hatch_asm: Node3D = null
+var _float_hatch_ctrl: Node3D = null
+var _float_hatch_pivot: Node3D = null
+var _descent_audio: DescentAudio = null
+var _start_in_float_cabin := false
+var _flight_stage: int = FlightStage.LANDED
+var _ship_alt_m := 0.0
+var _flight_t := 0.0
+var _is_belted := false
+var _wake_active := false
+var _wake_elapsed := 0.0
+var _wake_ready_for_click := false
+var _wake_done := false
+var _boot_log_stage := 0
+var _wake_black_quad: MeshInstance3D = null
+var _wake_black_mat: StandardMaterial3D = null
+var _wake_text_lbl: Label3D = null
+var _visor_directive_lbl: Label3D = null
 var _hull_dust_band: MeshInstance3D
 var _hull_dust_mat: StandardMaterial3D
 var _elevator_group: Node3D
@@ -311,6 +336,10 @@ func set_objective_system(obj: ObjectiveSystem) -> void:
 	_objectives = obj
 
 
+func set_start_in_float_cabin(v: bool) -> void:
+	_start_in_float_cabin = v
+
+
 func build(verify_cfg: Dictionary = {}) -> void:
 	name = "SurfaceScene"
 	_verify_cfg = verify_cfg
@@ -318,6 +347,21 @@ func build(verify_cfg: Dictionary = {}) -> void:
 	_audio = SurfaceAudio.new()
 	_audio.name = "SurfaceAudio"
 	add_child(_audio)
+
+	_ship_root = Node3D.new()
+	_ship_root.name = "HlsShipRoot"
+	if _start_in_float_cabin:
+		_flight_stage = FlightStage.ORBIT_HOLD
+		_ship_alt_m = 1000.0
+		_ship_root.position = Vector3(0.0, _ship_alt_m, 0.0)
+		_descent_audio = DescentAudio.new()
+		_descent_audio.name = "DescentAudio"
+		add_child(_descent_audio)
+	else:
+		_flight_stage = FlightStage.LANDED
+		_ship_alt_m = 0.0
+		_ship_root.position = Vector3.ZERO
+	add_child(_ship_root)
 
 	_build_environment()
 	_build_starfield()
@@ -340,15 +384,42 @@ func build(verify_cfg: Dictionary = {}) -> void:
 		_script_events = ss
 
 	respawn_at_airlock("spawn", false)
-	# Surface mode starts on Deck 1 (Cabin Deck, y=38.0 m) facing the lit floor hatch
-	_player_deck = 1
-	_shaft_cooldown = 0.0
-	player_pos = CABIN_DECK_SPAWN
-	_look.set_angles(PI, -0.18)
-	look_yaw = _look.yaw
-	look_pitch = _look.pitch
-	if _companion:
-		_companion.position = Vector3(1.25, DECK1_Y, 0.45)
+	if _start_in_float_cabin:
+		_player_deck = 0
+		_shaft_cooldown = 0.0
+		_is_belted = true
+		player_pos = FLOAT_SEAT_PORT_POS
+		_look.set_angles(deg_to_rad(-24.0), deg_to_rad(-12.0))
+		look_yaw = _look.yaw
+		look_pitch = _look.pitch
+		if _float_cabin:
+			_float_cabin.set_seatbelt_visible(true, "seat_port")
+			_float_cabin.set_shader_y_offset(_ship_alt_m + FLOAT_CABIN_Y)
+		if _companion:
+			if _companion.get_parent() != _ship_root:
+				_companion.get_parent().remove_child(_companion)
+				_ship_root.add_child(_companion)
+			_companion.position = Vector3(0.95, FLOAT_CABIN_Y + 0.12, -1.65)
+			_companion.call("set_pose", "float")
+		_wake_active = true
+		_wake_elapsed = 0.0
+		_wake_ready_for_click = false
+		_wake_done = false
+		_boot_log_stage = 0
+	else:
+		# Surface mode starts on Deck 1 (Cabin Deck, y=38.0 m) facing the lit floor hatch
+		_player_deck = 1
+		_shaft_cooldown = 0.0
+		_is_belted = false
+		player_pos = CABIN_DECK_SPAWN
+		_look.set_angles(PI, -0.18)
+		look_yaw = _look.yaw
+		look_pitch = _look.pitch
+		if _companion:
+			if _companion.get_parent() != _ship_root:
+				_companion.get_parent().remove_child(_companion)
+				_ship_root.add_child(_companion)
+			_companion.position = Vector3(1.25, DECK1_Y, 0.45)
 	_update_head_rig()
 	_update_robot_unit(0.0)
 	_voice.probe_recognizer()
@@ -360,14 +431,14 @@ func build(verify_cfg: Dictionary = {}) -> void:
 		_objectives.register_step("freight_deposit", "Freight a load up and deposit it in the hopper", "hopper_bin", "haul_deposited")
 		_objectives.register_step("process_load", "Process a load at the HLS processor", "deck2_processor", "process_done")
 		_objectives.register_step("depot_shipment", "Bank your first shipment at the depot", "depot_target", "depot_shipment")
-		_objectives.start_thread(1)
+		_objectives.start_thread(0 if _start_in_float_cabin else 2)
 	else:
 		_objectives.register_step("load_rover", "Load the rover at a dig site", "rover_load", "haul_loaded_rover")
 		_objectives.register_step("freight_deposit", "Freight a load up and deposit it in the hopper", "hopper_bin", "haul_deposited")
 		_objectives.register_step("process_load", "Process a load at the HLS processor", "deck2_processor", "process_done")
 		_objectives.register_step("depot_shipment", "Bank your first shipment at the depot", "depot_target", "depot_shipment")
 	_guide_light = ObjectiveSystem.build_guide_light()
-	add_child(_guide_light)
+	_ship_root.add_child(_guide_light)
 	_update_guide_light()
 
 	_click_move_beacon = ObjectiveSystem.build_guide_light()
@@ -375,8 +446,12 @@ func build(verify_cfg: Dictionary = {}) -> void:
 	_click_move_beacon.scale = Vector3(0.55, 0.70, 0.55)
 	_click_move_beacon.visible = false
 	add_child(_click_move_beacon)
-	print("[UX] MAP_OPEN loc=cabin_deck")
-	_say("cabin_deck_wake", "Unit OPT-SHK-01 awake in Deck 1 berths. Follow the lit floor hatch down to Deck 2 airlock.")
+	if _start_in_float_cabin:
+		print("[UX] MAP_OPEN loc=float_cabin")
+		print("[UNIT] WAKE unit=OPT-SHK-01 station=SHACKLETON_RIM posting=permanent")
+	else:
+		print("[UX] MAP_OPEN loc=cabin_deck")
+		_say("cabin_deck_wake", "Unit OPT-SHK-01 awake in Deck 1 berths. Follow the lit floor hatch down to Deck 2 airlock.")
 	_refresh_hud(true)
 
 
@@ -882,7 +957,7 @@ func _build_landed_ships() -> void:
 	_hls_main = SpacecraftModels.build_hls_starship(true, false)
 	_hls_main.name = "LandedHLS_Main"
 	_hls_main.position = Vector3(0.0, sample_terrain_y(0.0, 0.0) + 1.8, 0.0)
-	add_child(_hls_main)
+	_ship_root.add_child(_hls_main)
 
 	# Dust accumulation band on lower hull (darkens across EVA session)
 	_hull_dust_mat = StandardMaterial3D.new()
@@ -914,7 +989,7 @@ func _build_elevator() -> void:
 	var airlock_deck := Node3D.new()
 	airlock_deck.name = "HlsAirlockDeck"
 	airlock_deck.position = Vector3(0.0, ELEVATOR_TOP_Y, 0.0)
-	add_child(airlock_deck)
+	_ship_root.add_child(airlock_deck)
 
 	var m_deck := StandardMaterial3D.new()
 	m_deck.albedo_color = Color(0.24, 0.28, 0.33); m_deck.metallic = 0.6; m_deck.roughness = 0.42
@@ -1149,7 +1224,7 @@ func _build_elevator() -> void:
 	var cabin_deck := Node3D.new()
 	cabin_deck.name = "HlsCabinDeck"
 	cabin_deck.position = Vector3(0.0, DECK1_Y, 0.0)
-	add_child(cabin_deck)
+	_ship_root.add_child(cabin_deck)
 
 	# Part 5.1: Round Deck 1 disc (r=4.22m at y=38 with shaft opening cut) + curved hull-arc walls + round ceiling
 	_part5_gross_removed += 9 * 12 # removed 9 rectangular floor/wall/ceiling BoxMeshes
@@ -1163,11 +1238,29 @@ func _build_elevator() -> void:
 	cabin_deck.add_child(d1_wall["mesh"])
 	_part5_gross_added += int(d1_wall["tris"])
 
-	var d1_ceil := HLS_SHELL_KIT.make_round_disc(DECK_DISC_RADIUS, 0.14, 36, m_wall)
+	var d1_ceil := HLS_SHELL_KIT.make_round_disc_with_hole(DECK_DISC_RADIUS, 0.14, 36, 0.56, 0.54, 1.66, m_wall)
 	d1_ceil["mesh"].name = "Deck1RoundCeiling"
 	d1_ceil["mesh"].position = Vector3(0.0, 2.40, 0.0)
 	cabin_deck.add_child(d1_ceil["mesh"])
 	_part5_gross_added += int(d1_ceil["tris"])
+
+	# Matching rounded-corner ceiling hatch collar on Deck 1 ceiling (y=40.40, z=1.10)
+	var d1_top_flange := HLS_SHELL_KIT.make_rounded_rect_hatch(1.08, 1.08, 0.20, 0.08, m_hatch, m_rail)
+	d1_top_flange["root"].rotation_degrees = Vector3(90.0, 0.0, 0.0)
+	d1_top_flange["root"].position = Vector3(0.0, 2.38, 1.10)
+	(d1_top_flange["door_pivot"] as Node).queue_free()
+	cabin_deck.add_child(d1_top_flange["root"])
+	var fc_up_lbl := Label3D.new()
+	fc_up_lbl.text = "FLOAT CABIN"
+	fc_up_lbl.double_sided = false
+	fc_up_lbl.pixel_size = 0.0020
+	fc_up_lbl.font_size = 32
+	fc_up_lbl.modulate = Color(0.68, 0.94, 1.0)
+	fc_up_lbl.outline_size = 5
+	fc_up_lbl.outline_modulate = Color(0.04, 0.08, 0.14)
+	fc_up_lbl.position = Vector3(0.0, 2.33, 0.45)
+	fc_up_lbl.rotation_degrees = Vector3(90.0, 0.0, 0.0)
+	cabin_deck.add_child(fc_up_lbl)
 
 	for cspec in [
 		# Overhead warm-white light strip directly over the floor hatch
@@ -1250,7 +1343,7 @@ func _build_elevator() -> void:
 	# Ladder rungs inside the shaft (y = 35.4..37.9, aft shaft wall z = 0.94)
 	var shaft_ladder := Node3D.new()
 	shaft_ladder.name = "HlsShaftLadder"
-	add_child(shaft_ladder)
+	_ship_root.add_child(shaft_ladder)
 	for rx in [-0.24, 0.24]:
 		var srail := MeshInstance3D.new()
 		var srm := CylinderMesh.new(); srm.top_radius = 0.02; srm.bottom_radius = 0.02; srm.height = 3.1
@@ -1294,6 +1387,57 @@ func _build_elevator() -> void:
 	_cabin_deck_computer_panel.look_at(Vector3(0.0, 1.50, -0.35), Vector3.UP)
 	_cabin_deck_computer_panel.rotate_object_local(Vector3.UP, PI)
 	_cabin_deck_computer_panel.action_requested.connect(_on_console_action)
+
+	# --- Top Floor: Float Cabin (y = 40.80 m) + Floor Hatch -> Deck 1 berths ---
+	var float_hr := HandrailRegistry.new()
+	float_hr.name = "FloatCabinHandrails"
+	_ship_root.add_child(float_hr)
+	_float_cabin = CabinBuilder.new()
+	_float_cabin.name = "FloatCabin"
+	_float_cabin.shaft_collar_height = 0.42
+	_float_cabin.floor_hatch_label_text = "DECK 1 BERTHS"
+	_float_cabin.position = Vector3(0.0, FLOAT_CABIN_Y, 0.0)
+	_ship_root.add_child(_float_cabin)
+	_float_cabin.build(float_hr)
+	_float_cabin.set_shader_y_offset(_ship_alt_m + FLOAT_CABIN_Y)
+	_disable_shadows_all(_float_cabin)
+	_float_hatch_pivot = _float_cabin.get_floor_hatch_pivot()
+
+	_float_cabin_console = ConsoleKit.new()
+	_float_cabin_console.name = "FloatCabinConsole"
+	_ship_root.add_child(_float_cabin_console)
+	_float_cabin_console.build(780, 390, Vector2(1.24, 0.62), "float_cabin_console", "SHACKLETON 2030 · MAIN CONSOLE", "MAP", _registry, false)
+	_float_cabin_console.position = Vector3(-2.25, FLOAT_CABIN_Y + 1.38, -1.55)
+	_float_cabin_console.rotation_degrees = Vector3(0.0, 28.0, 0.0)
+	_float_cabin_console.action_requested.connect(_on_console_action)
+
+	_float_hatch_asm = HATCH_FLOOR_SCENE.instantiate()
+	_float_hatch_asm.name = "FloatFloorHatchTransit"
+	_float_hatch_asm.position = Vector3(0.0, FLOAT_CABIN_Y, 1.10)
+	_ship_root.add_child(_float_hatch_asm)
+	_float_hatch_ctrl = Node3D.new()
+	_float_hatch_ctrl.name = "Transit"
+	_float_hatch_ctrl.set_script(HATCH_TRANSIT_SCRIPT)
+	_float_hatch_ctrl.set("from_id", "float_cabin")
+	_float_hatch_ctrl.set("to_id", "cabin_deck")
+	_float_hatch_ctrl.set("destination_text", "DECK 1 BERTHS")
+	_float_hatch_ctrl.set("return_destination_text", "FLOAT CABIN")
+	var float_pts: Array[Vector3] = [
+		Vector3(0.0, 0.0, -0.85),
+		Vector3(0.0, 0.08, 0.0),
+		Vector3(0.0, -2.80, 0.0),
+		Vector3(0.0, -2.80, -0.75),
+	]
+	_float_hatch_ctrl.set("path_points", float_pts)
+	_float_hatch_ctrl.set("glide_speed", 2.2)
+	_float_hatch_ctrl.set("hold_seconds", 0.0)
+	_float_hatch_ctrl.set("bidirectional", true)
+	_float_hatch_ctrl.set("zone_center", Vector3(0.0, -1.3, -0.55))
+	_float_hatch_ctrl.set("zone_size", Vector3(3.2, 4.2, 3.6))
+	_float_hatch_ctrl.set("interact_action", "")
+	_float_hatch_asm.add_child(_float_hatch_ctrl)
+	_connect_hatch_signals("float_floor", _float_hatch_ctrl)
+	_hide_meshes_recursive(_float_hatch_asm)
 
 	# Freight Path Structure Only: Unloading Hopper on starboard airlock deck (clear of walk lane)
 	var hopper := Node3D.new()
@@ -1782,6 +1926,56 @@ void fragment() {
 	_head_rig.add_child(_frost_quad)
 	_visor_sheen = preload("res://scripts/visor_sheen.gd").attach(_head_rig, 1)
 
+	# Visor-space wake-up overlay (black screen + fast terminal boot + pinned top-left directive)
+	var bq := QuadMesh.new()
+	bq.size = Vector2(1.40, 1.40)
+	_wake_black_mat = StandardMaterial3D.new()
+	_wake_black_mat.albedo_color = Color(0.0, 0.0, 0.0, 1.0)
+	_wake_black_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_wake_black_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_wake_black_mat.no_depth_test = true
+	_wake_black_mat.render_priority = 45
+	_wake_black_quad = MeshInstance3D.new()
+	_wake_black_quad.name = "WakeBlackQuad"
+	_wake_black_quad.mesh = bq
+	_wake_black_quad.material_override = _wake_black_mat
+	_wake_black_quad.position = Vector3(0.0, 0.0, -0.25)
+	_wake_black_quad.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_wake_black_quad.visible = false
+	_head_rig.add_child(_wake_black_quad)
+
+	_wake_text_lbl = Label3D.new()
+	_wake_text_lbl.name = "WakeBootText"
+	_wake_text_lbl.double_sided = false
+	_wake_text_lbl.pixel_size = 0.00066
+	_wake_text_lbl.font_size = 18
+	_wake_text_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_wake_text_lbl.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+	_wake_text_lbl.modulate = Color(0.62, 0.96, 1.0, 0.98)
+	_wake_text_lbl.outline_modulate = Color(0.01, 0.03, 0.06, 0.95)
+	_wake_text_lbl.outline_size = 6
+	_wake_text_lbl.no_depth_test = true
+	_wake_text_lbl.render_priority = 50
+	_wake_text_lbl.position = Vector3(-0.30, 0.20, -0.68)
+	_wake_text_lbl.visible = false
+	_head_rig.add_child(_wake_text_lbl)
+
+	_visor_directive_lbl = Label3D.new()
+	_visor_directive_lbl.name = "VisorDirectivePinned"
+	_visor_directive_lbl.double_sided = false
+	_visor_directive_lbl.pixel_size = 0.00080
+	_visor_directive_lbl.font_size = 15
+	_visor_directive_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_visor_directive_lbl.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+	_visor_directive_lbl.modulate = Color(0.62, 0.94, 1.0, 0.92)
+	_visor_directive_lbl.outline_modulate = Color(0.02, 0.04, 0.08, 0.90)
+	_visor_directive_lbl.outline_size = 5
+	_visor_directive_lbl.no_depth_test = true
+	_visor_directive_lbl.render_priority = 42
+	_visor_directive_lbl.position = Vector3(-0.74, 0.44, -0.78)
+	_visor_directive_lbl.visible = false
+	_head_rig.add_child(_visor_directive_lbl)
+
 	_visor_comm_lbl = Label3D.new()
 	_visor_comm_lbl.name = "SurfaceVisorCommPrompt"
 	_visor_comm_lbl.double_sided = false
@@ -1862,7 +2056,7 @@ void fragment() {
 	drill.mesh = dm; drill.material_override = m_can; drill.position = Vector3(0.0, 0.36, 0.0); drill.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_scoop_rig.add_child(drill)
 
-	extra_monitors = [_elev_panel, _cabin_deck_panel, _airlock_console_panel, _cabin_deck_computer_panel]
+	extra_monitors = [_elev_panel, _cabin_deck_panel, _airlock_console_panel, _cabin_deck_computer_panel, _float_cabin_console]
 
 
 func _build_eva_stops_and_routes() -> void:
@@ -2445,10 +2639,28 @@ func _register_actions() -> void:
 		func() -> String: return "STATIONARY",
 		func() -> void: _cancel_click_move("action")
 	)
-	_registry.register_action("elev_down", "RIDE DOWN — SURFACE",
-		func() -> bool: return mode == Mode.WALKING and _on_airlock_deck and _player_deck == 2 and elev_y >= ELEVATOR_TOP_Y - 0.8 and (player_pos.z >= 4.65 or (_outer_door_open and player_pos.z >= 4.40)),
-		func() -> String: return "STEP ONTO ELEVATOR PLATFORM",
-		func() -> void: start_elevator(-1)
+	_registry.register_action("elev_down", "DESCEND TO SURFACE" if _flight_stage == FlightStage.ORBIT_HOLD else "RIDE DOWN — SURFACE",
+		func() -> bool:
+			if _player_deck == 0 and _flight_stage == FlightStage.ORBIT_HOLD:
+				return not _wake_active
+			return mode == Mode.WALKING and _on_airlock_deck and _player_deck == 2 and elev_y >= ELEVATOR_TOP_Y - 0.8 and (player_pos.z >= 4.65 or (_outer_door_open and player_pos.z >= 4.40)),
+		func() -> String:
+			if _player_deck == 0 and _flight_stage != FlightStage.ORBIT_HOLD:
+				return "ALREADY LANDED"
+			return "STEP ONTO ELEVATOR PLATFORM",
+		func() -> void:
+			if _player_deck == 0 and _flight_stage == FlightStage.ORBIT_HOLD:
+				begin_cabin_descent()
+			else:
+				start_elevator(-1)
+	)
+	_registry.register_action("unbuckle_seatbelt", "UNBUCKLE SEATBELT",
+		func() -> bool:
+			return _player_deck == 0 and _is_belted and not _wake_active and (_flight_stage == FlightStage.ORBIT_HOLD or _flight_stage == FlightStage.LANDED),
+		func() -> String:
+			return "DESCENT IN PROGRESS — STAY BELTED" if _flight_stage in [FlightStage.DESCEND_RAIL, FlightStage.DESCEND_QUIET, FlightStage.DESCEND_AUTOLAND] else "SEATBELT RELEASED",
+		func() -> void:
+			unbuckle_cabin_seat()
 	)
 	_registry.register_action("elev_up", "RIDE UP — AIRLOCK DECK",
 		func() -> bool: return mode == Mode.WALKING and not _on_airlock_deck and elev_y <= ELEVATOR_BOTTOM_Y + 0.8 and player_pos.distance_to(Vector3(0.0, sample_terrain_y(0.0, ELEVATOR_Z), ELEVATOR_Z)) <= 3.2,
@@ -2837,10 +3049,12 @@ func _build_console_state() -> Dictionary:
 	for md in _survey_markers:
 		m_pts.append(md["pos"])
 	var mode_names := ["ELEVATOR", "EVA WALK", "LTV DRIVE"]
-	var mode_lbl: String = ("DECK 1 BERTHS" if _player_deck == 1 else "DECK 2 AIRLOCK") if (mode == Mode.WALKING and _on_airlock_deck) else mode_names[mode]
-	var p_zone := "elevator" if mode == Mode.ELEVATOR else (("deck1_berths" if _player_deck == 1 else "deck2_airlock") if _on_airlock_deck else "surface")
+	var mode_lbl: String = ("FLOAT CABIN" if _player_deck == 0 else ("DECK 1 BERTHS" if _player_deck == 1 else "DECK 2 AIRLOCK")) if (mode == Mode.WALKING and _on_airlock_deck) else mode_names[mode]
+	if _player_deck == 0 and _is_belted:
+		mode_lbl = "FLOAT CABIN · BELTED"
+	var p_zone := "elevator" if mode == Mode.ELEVATOR else (("float_cabin" if _player_deck == 0 else ("deck1_berths" if _player_deck == 1 else "deck2_airlock")) if _on_airlock_deck else "surface")
 	var anc := _objectives.get_current_anchor() if _objectives else ""
-	var o_zone := "deck1_berths" if anc == "deck1_floor_hatch" else ("deck2_airlock" if anc in ["airlock_inner_door", "airlock_outer_door"] else ("elevator" if anc == "elevator" else "surface"))
+	var o_zone := "float_cabin" if anc in ["float_console", "float_floor_hatch"] else ("deck1_berths" if anc == "deck1_floor_hatch" else ("deck2_airlock" if anc in ["airlock_inner_door", "airlock_outer_door"] else ("elevator" if anc == "elevator" else "surface")))
 	var status_lvl := "nominal"
 	if o2_pct < 25.0 or power_pct < 25.0 or dust_pct > 85.0:
 		status_lvl = "warning"
@@ -2859,7 +3073,7 @@ func _build_console_state() -> Dictionary:
 		"dust_pct": dust_pct,
 		"headlights": headlights_on,
 		"mode_label": mode_lbl,
-		"in_cabin": false,
+		"in_cabin": (_player_deck == 0 and _flight_stage == FlightStage.ORBIT_HOLD),
 		"player_zone": p_zone,
 		"objective_zone": o_zone,
 		"inner_door_open": _inner_door_open,
@@ -2906,7 +3120,10 @@ func _build_console_state() -> Dictionary:
 func _get_active_consoles() -> Array:
 	var out: Array = []
 	if _on_airlock_deck:
-		if _player_deck == 1:
+		if _player_deck == 0:
+			if _float_cabin_console:
+				out.append(_float_cabin_console)
+		elif _player_deck == 1:
 			if _cabin_deck_computer_panel:
 				out.append(_cabin_deck_computer_panel)
 		else:
@@ -2954,6 +3171,18 @@ func _sync_companion_in_rover() -> void:
 
 func _register_interact_points() -> void:
 	_interact.clear_points()
+	_interact.register_point(
+		"float_hatch_down", "CLIMB DOWN — DECK 1 BERTHS", Vector3(0.0, FLOAT_CABIN_Y, 1.10), 2.4,
+		func() -> bool: return mode == Mode.WALKING and _on_airlock_deck and _player_deck == 0 and not _is_belted and _flight_stage == FlightStage.LANDED and _can_activate_hatch("float_floor"),
+		func() -> void:
+			_try_activate_hatch("float_floor")
+	)
+	_interact.register_point(
+		"deck1_hatch_up", "CLIMB UP — FLOAT CABIN", Vector3(0.0, DECK1_Y, 1.10), 2.4,
+		func() -> bool: return mode == Mode.WALKING and _on_airlock_deck and _player_deck == 1 and _can_activate_hatch("float_floor"),
+		func() -> void:
+			_try_activate_hatch("float_floor")
+	)
 	_interact.register_point(
 		"deck1_hatch_down", "CLIMB DOWN — DECK 2 AIRLOCK", Vector3(0.0, DECK1_Y, 0.85), 2.2,
 		func() -> bool: return mode == Mode.WALKING and _on_airlock_deck and _player_deck == 1 and _can_activate_hatch("deck1_floor"),
@@ -3076,6 +3305,7 @@ func _register_interact_points() -> void:
 			func() -> void:
 				_start_extraction(m_idx)
 		)
+	_interact.register_display_anchor("float_cabin_console", Vector3(-1.35, FLOAT_CABIN_Y, -0.45), Vector3(-2.15, FLOAT_CABIN_Y + 1.48, -1.15), "float_cabin")
 	_interact.register_display_anchor("cabin_deck_computer", Vector3(1.85, DECK1_Y, 0.25), Vector3(2.92, DECK1_Y + 1.38, 0.25), "deck1")
 	_interact.register_display_anchor("cabin_deck_panel", Vector3(-0.32, ELEVATOR_TOP_Y, 2.22), Vector3(-1.20, ELEVATOR_TOP_Y + 1.38, 2.22), "deck2")
 	_interact.register_display_anchor("airlock_chamber_console", Vector3(-0.32, ELEVATOR_TOP_Y, 3.60), Vector3(-1.22, ELEVATOR_TOP_Y + 1.35, 3.60), "deck2")
@@ -3222,6 +3452,25 @@ func _process_script_events() -> void:
 					_headlamp.visible = headlights_on and mode != Mode.DRIVING
 			if bool(ev.get("interact", false)):
 				_interact_nearest()
+			if ev.has("action"):
+				_registry.execute(str(ev["action"]))
+			if ev.has("hatch"):
+				_try_activate_hatch(str(ev["hatch"]))
+			if bool(ev.get("inject_tap", false)) and _head_rig:
+				handle_world_tap(_head_rig.global_position, -_head_rig.global_basis.z.normalized())
+			if ev.has("inject_drag"):
+				var d_arr: Array = ev["inject_drag"]
+				var p0 := Vector2(float(d_arr[0]), float(d_arr[1]))
+				var p1 := Vector2(float(d_arr[2]), float(d_arr[3]))
+				var mb_d := InputEventMouseButton.new()
+				mb_d.button_index = MOUSE_BUTTON_LEFT; mb_d.pressed = true; mb_d.position = p0
+				get_parent().call("_input", mb_d); _input(mb_d)
+				var mm_d := InputEventMouseMotion.new()
+				mm_d.position = p1; mm_d.relative = p1 - p0; mm_d.button_mask = MOUSE_BUTTON_MASK_LEFT
+				get_parent().call("_input", mm_d); _input(mm_d)
+				var mb_u := InputEventMouseButton.new()
+				mb_u.button_index = MOUSE_BUTTON_LEFT; mb_u.pressed = false; mb_u.position = p1
+				get_parent().call("_input", mb_u); _input(mb_u)
 			if bool(ev.get("toggle_scanner", false)):
 				toggle_scanner()
 			if bool(ev.get("drop_marker", false)):
@@ -3271,6 +3520,17 @@ func _process(delta: float) -> void:
 	_input_log_timer += dt
 
 	_process_script_events()
+
+	if _wake_active:
+		_tick_wakeup(dt)
+		_update_head_rig()
+		_update_robot_unit(dt)
+		if _hud_timer >= 0.20:
+			_hud_timer = 0.0
+			_refresh_hud(false)
+		return
+
+	_tick_flight(dt)
 
 	# Contract 1: One shared look resolver in every mode (float, descent, Deck 1, Deck 2, airlock, elevator, EVA walk, rover)
 	_look.tick_controllers(dt, _xr_right)
@@ -3323,8 +3583,35 @@ func _process(delta: float) -> void:
 	_tick_suit_and_shadow(dt)
 	_tick_prospecting(dt)
 	_tick_orion_overhead(dt)
+	if _hls_main:
+		_hls_main.visible = not (_on_airlock_deck and (_player_deck == 0 or (_player_deck <= 2 and player_pos.z <= AIRLOCK_OUTER_Z)))
+	var in_float := _on_airlock_deck and _player_deck == 0
+	var float_carrying := _hatch_carrying and _float_hatch_ctrl != null and int(_float_hatch_ctrl.get("state")) in [2, 3, 4, 5]
+	var cd_node := _ship_root.get_node_or_null("HlsCabinDeck") as Node3D if _ship_root else null
+	if cd_node:
+		cd_node.visible = (not in_float) or float_carrying
+	if _float_cabin:
+		_float_cabin.visible = (_on_airlock_deck and _player_deck <= 1)
+	if _float_cabin_console:
+		_float_cabin_console.visible = (_on_airlock_deck and _player_deck == 0)
+	var ad_node := _ship_root.get_node_or_null("HlsAirlockDeck") as Node3D if _ship_root else null
+	if ad_node:
+		ad_node.visible = not in_float
+	if _hls_cargo:
+		_hls_cargo.visible = not in_float
+	if _reactor_yard:
+		_reactor_yard.visible = not in_float
+	if _viper_rover:
+		_viper_rover.visible = not in_float
 	if _guide_light and _guide_light.visible:
 		_guide_light.scale.y = 1.0 + 0.08 * sin(_total_t * 4.0)
+		if _head_rig:
+			ObjectiveSystem.update_guide_fade(_guide_light, _head_rig.global_position, 1.5)
+	if _click_move_beacon and _click_move_beacon.visible and _head_rig:
+		ObjectiveSystem.update_guide_fade(_click_move_beacon, _head_rig.global_position, 1.5)
+	if _visor_directive_lbl and _wake_done and _objectives:
+		_visor_directive_lbl.text = _objectives.get_hud_line(_on_airlock_deck).to_upper()
+		_visor_directive_lbl.visible = true
 	_update_head_rig()
 	_update_robot_unit(dt)
 	_update_mirrors(dt)
@@ -3334,7 +3621,27 @@ func _process(delta: float) -> void:
 			_visor_comm_lbl.visible = false
 	if _visor_hatch_lbl:
 		var show_hatch_p := false
-		if mode == Mode.WALKING and _on_airlock_deck and _floor_hatch_asm and _floor_hatch_ctrl:
+		if mode == Mode.WALKING and _on_airlock_deck and _player_deck == 0 and not _is_belted and _flight_stage == FlightStage.LANDED and _float_hatch_asm and _float_hatch_ctrl:
+			var ff_st := int(_float_hatch_ctrl.get("state"))
+			if not (ff_st in [2, 3, 4, 5]):
+				var near_ff := Vector2(player_pos.x, player_pos.z - 1.10).length() <= 2.35
+				var looking_ff := false
+				if _head_rig:
+					var eye_o0 := _head_rig.global_position
+					var eye_d0 := -_head_rig.global_basis.z.normalized()
+					looking_ff = _ray_aabb_dist(eye_o0, eye_d0, _float_hatch_asm.global_transform, AABB(Vector3(-0.85, -0.45, -0.85), Vector3(1.70, 0.90, 1.70)), 5.5) < INF
+				if near_ff or looking_ff:
+					_visor_hatch_lbl.text = "CLICK FLOOR HATCH — DOWN TO DECK 1 BERTHS"
+					show_hatch_p = true
+		elif mode == Mode.WALKING and _on_airlock_deck and _player_deck == 1 and _float_hatch_asm and _float_hatch_ctrl and _head_rig:
+			var ff_st1 := int(_float_hatch_ctrl.get("state"))
+			if not (ff_st1 in [2, 3, 4, 5]):
+				var eye_o1 := _head_rig.global_position
+				var eye_d1 := -_head_rig.global_basis.z.normalized()
+				if eye_d1.y > 0.12 and _ray_aabb_dist(eye_o1, eye_d1, _float_hatch_asm.global_transform, AABB(Vector3(-0.70, -1.80, -0.70), Vector3(1.40, 2.20, 1.40)), 5.5) < INF:
+					_visor_hatch_lbl.text = "CLICK CEILING HATCH — UP TO FLOAT CABIN"
+					show_hatch_p = true
+		if not show_hatch_p and mode == Mode.WALKING and _on_airlock_deck and (_player_deck == 1 or _player_deck == 2) and _floor_hatch_asm and _floor_hatch_ctrl:
 			var f_st := int(_floor_hatch_ctrl.get("state"))
 			if not (f_st in [2, 3, 4, 5]):
 				var near_shaft := Vector2(player_pos.x, player_pos.z - 1.50).length() <= 2.35
@@ -3407,14 +3714,24 @@ func _set_layer_recursive(n: Node, mask: int) -> void:
 		_set_layer_recursive(c, mask)
 
 
+func _disable_shadows_all(n: Node) -> void:
+	if n is GeometryInstance3D:
+		(n as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for c in n.get_children():
+		_disable_shadows_all(c)
+
+
 func _update_mirrors(dt: float = 0.016) -> void:
 	if _inner_hatch_pivot:
 		_inner_hatch_pivot.rotation_degrees.y = lerpf(_inner_hatch_pivot.rotation_degrees.y, -92.0 if _inner_door_open else 0.0, clampf(dt * 8.0, 0.0, 1.0))
 	if _outer_hatch_pivot:
 		_outer_hatch_pivot.rotation_degrees.y = lerpf(_outer_hatch_pivot.rotation_degrees.y, -92.0 if _outer_door_open else 0.0, clampf(dt * 8.0, 0.0, 1.0))
 	if _floor_hatch_pivot and _floor_hatch_ctrl:
-		var fh_open := (_floor_hatch_asm != null and float(_floor_hatch_asm.call("get_open_amount")) > 0.50) or _hatch_carrying
+		var fh_open := (_floor_hatch_asm != null and float(_floor_hatch_asm.call("get_open_amount")) > 0.50) or (_hatch_carrying and _player_deck >= 1)
 		_floor_hatch_pivot.rotation_degrees.y = lerpf(_floor_hatch_pivot.rotation_degrees.y, -92.0 if fh_open else 0.0, clampf(dt * 8.0, 0.0, 1.0))
+	if _float_hatch_pivot and _float_hatch_ctrl:
+		var ffh_open := (_float_hatch_asm != null and float(_float_hatch_asm.call("get_open_amount")) > 0.50) or (_hatch_carrying and _player_deck <= 1)
+		_float_hatch_pivot.rotation_degrees.y = lerpf(_float_hatch_pivot.rotation_degrees.y, -92.0 if ffh_open else 0.0, clampf(dt * 8.0, 0.0, 1.0))
 
 
 func set_first_person_camera(cam: Camera3D) -> void:
@@ -3426,20 +3743,27 @@ func set_first_person_camera(cam: Camera3D) -> void:
 func _update_robot_unit(_dt: float) -> void:
 	if _robot == null:
 		return
-	var seated := (mode == Mode.DRIVING and _rover != null)
+	var ship_y := _ship_root.position.y if _ship_root else 0.0
+	var rover_seated := (mode == Mode.DRIVING and _rover != null)
+	var cabin_seated := (_player_deck == 0 and _is_belted)
 	_robot.set_first_person(true)
-	_robot.set_seated(seated)
-	if seated:
+	_robot.set_seated(rover_seated or cabin_seated)
+	if rover_seated:
 		var seat_base: Vector3 = _rover.to_global(Vector3(-0.35, 0.0, 0.35))
 		var rover_fwd := -_rover.global_basis.z.normalized()
 		_robot.global_position = seat_base + rover_fwd * 0.43
 		_robot.global_rotation = Vector3(0.0, rover_yaw, 0.0)
 		_robot.set_move_speed(0.0)
 		_robot.set_look_pitch(look_pitch)
+	elif cabin_seated:
+		_robot.global_position = FLOAT_SEAT_PORT_POS + Vector3(0.0, ship_y, 0.0)
+		_robot.global_rotation = Vector3(0.0, deg_to_rad(-22.0), 0.0)
+		_robot.set_move_speed(0.0)
+		_robot.set_look_pitch(look_pitch)
 	else:
 		var fwd_xz := Vector3(-sin(look_yaw), 0.0, -cos(look_yaw))
 		var signed_fwd := Vector3(player_vel.x, 0.0, player_vel.z).dot(fwd_xz)
-		_robot.global_position = player_pos
+		_robot.global_position = player_pos + (Vector3(0.0, ship_y, 0.0) if _on_airlock_deck else Vector3.ZERO)
 		_robot.global_rotation = Vector3(0.0, look_yaw, 0.0)
 		_robot.set_move_speed(signed_fwd)
 		_robot.set_look_pitch(look_pitch)
@@ -3641,6 +3965,10 @@ func _tick_walking(dt: float) -> void:
 		return
 
 	var move_in := _gather_move_input() + _script_walk
+	if _player_deck == 0 and _is_belted:
+		if move_in.length() > 0.15:
+			_show_refusal_hint("SEATBELT FASTENED — UNBUCKLE TO MOVE")
+		move_in = Vector2.ZERO
 	if move_in.length() > 1.0:
 		move_in = move_in.normalized()
 
@@ -3682,6 +4010,22 @@ func _tick_walking(dt: float) -> void:
 			respawn_at_airlock("fall_recovery")
 			return
 		var in_shaft := (absf(player_pos.x) <= SHAFT_X_HALF and player_pos.z >= SHAFT_Z_MIN and player_pos.z <= SHAFT_Z_MAX)
+
+		if _player_deck == 0:
+			_player_vel_y = 0.0
+			if _is_belted:
+				player_pos = FLOAT_SEAT_PORT_POS
+			else:
+				var fc_r := Vector2(player_pos.x, player_pos.z)
+				if fc_r.length() > 3.55:
+					fc_r = fc_r.normalized() * 3.55
+					player_pos.x = fc_r.x; player_pos.z = fc_r.y
+				player_pos.y = FLOAT_CABIN_Y
+			if _companion and not _script_cam_override:
+				var ctgt0 := Vector3(0.95, FLOAT_CABIN_Y + 0.12, -1.65)
+				_companion.position = _companion.position.lerp(ctgt0, clampf(dt * 3.0, 0.0, 1.0))
+				_companion.call("set_look_target", player_pos + Vector3(0.0, 1.65, 0.0))
+			return
 
 		# Deck 1 <-> Shaft <-> Deck 2 physical traversal (HatchTransit owns passage; open/cancelled shaft falls at 3.5 m/s^2 without firing objective)
 		var floor_open := _floor_hatch_asm != null and float(_floor_hatch_asm.call("get_open_amount")) > 0.50
@@ -4008,7 +4352,12 @@ func _update_guide_light() -> void:
 	if not _guide_light or not _objectives:
 		return
 	var anc := _objectives.get_current_anchor()
-	if anc == "deck1_floor_hatch":
+	if anc == "float_console":
+		_guide_light.visible = false
+	elif anc == "float_floor_hatch":
+		_guide_light.visible = (_flight_stage == FlightStage.LANDED)
+		_guide_light.position = Vector3(0.0, FLOAT_CABIN_Y + 0.02, 1.10)
+	elif anc == "deck1_floor_hatch":
 		_guide_light.visible = true
 		_guide_light.position = Vector3(0.0, DECK1_Y + 0.02, 1.50)
 	elif anc == "airlock_inner_door":
@@ -4079,7 +4428,34 @@ func _connect_hatch_signals(hatch_name: String, ctrl: Node3D) -> void:
 	ctrl.connect("transit_completed", func(to_id: String) -> void:
 		print("[HATCH] COMPLETED hatch=%s to=%s" % [hatch_name, to_id])
 		_hatch_needs_exit[hatch_name] = true
-		if hatch_name == "deck1_floor":
+		if hatch_name == "float_floor":
+			if to_id == "cabin_deck":
+				_player_deck = 1
+				if _look:
+					_look.set_angles(PI, -0.10)
+					look_yaw = _look.yaw
+					look_pitch = _look.pitch
+				if _visor_comm_lbl:
+					_visor_comm_lbl.text = "DECK 1 BERTHS — CLICK FLOOR HATCH TO DECK 2 OR CEILING HATCH TO FLOAT CABIN"
+					_visor_comm_lbl.visible = true
+					_visor_comm_timer = 5.0
+				print("[DECK] TRANSIT from=float_cabin to=cabin_deck pos=(%.2f,%.2f,%.2f)" % [player_pos.x, player_pos.y, player_pos.z])
+				if _objectives and _objectives.notify_event("deck_transit_deck1"):
+					_update_guide_light()
+				_say("deck1_from_float", "Deck 1 berths. Take the floor hatch down to Deck 2 airlock.")
+			elif to_id == "float_cabin":
+				_player_deck = 0
+				if _look:
+					_look.set_angles(0.0, -0.04)
+					look_yaw = _look.yaw
+					look_pitch = _look.pitch
+				if _visor_comm_lbl:
+					_visor_comm_lbl.text = "FLOAT CABIN — RETURNED FROM DECK 1"
+					_visor_comm_lbl.visible = true
+					_visor_comm_timer = 4.0
+				print("[DECK] TRANSIT from=cabin_deck to=float_cabin pos=(%.2f,%.2f,%.2f)" % [player_pos.x, player_pos.y, player_pos.z])
+				_say("float_arrive", "Returned to the Float Cabin.")
+		elif hatch_name == "deck1_floor":
 			if to_id == "airlock_deck":
 				_player_deck = 2
 				if _look:
@@ -4112,7 +4488,7 @@ func _connect_hatch_signals(hatch_name: String, ctrl: Node3D) -> void:
 				_say("airlock_in_open", "Cabin bay entered. Inner hatch sealed.")
 			if _unlocked_hatches.get("airlock_inner", false) and _objectives:
 				_unlocked_hatches.erase("airlock_inner")
-				_reconcile_objectives_to(2)
+				_reconcile_objectives_to(3)
 		elif hatch_name == "airlock_outer":
 			if to_id == "elevator_deck":
 				_release_look_lock("airlock_outer_exit")
@@ -4128,10 +4504,10 @@ func _connect_hatch_signals(hatch_name: String, ctrl: Node3D) -> void:
 				_say("airlock_reenter", "Returned to airlock. Outer hatch sealed.")
 			if _unlocked_hatches.get("airlock_outer", false) and _objectives:
 				_unlocked_hatches.erase("airlock_outer")
-				_reconcile_objectives_to(3)
+				_reconcile_objectives_to(4)
 		if hatch_name == "deck1_floor" and _unlocked_hatches.get("deck1_floor", false) and _objectives:
 			_unlocked_hatches.erase("deck1_floor")
-			_reconcile_objectives_to(2)
+			_reconcile_objectives_to(3)
 		_refresh_hud(true)
 	)
 
@@ -4147,6 +4523,8 @@ func _reconcile_objectives_to(target_idx: int) -> void:
 
 
 func _is_hatch_locked(hatch_id: String) -> bool:
+	if hatch_id == "float_floor":
+		return _flight_stage != FlightStage.LANDED or _is_belted
 	if _unlocked_hatches.get(hatch_id, false):
 		return false
 	if not _objectives or _objectives.thread_complete:
@@ -4155,18 +4533,20 @@ func _is_hatch_locked(hatch_id: String) -> bool:
 	if hatch_id == "deck1_floor":
 		return false
 	elif hatch_id == "airlock_inner":
-		return step < 2
+		return step < 3
 	elif hatch_id == "airlock_outer":
-		if step < 2:
+		if step < 3:
 			return true
-		if step == 2 and not _airlock_inner_entered and player_pos.z < AIRLOCK_INNER_Z:
+		if step == 3 and not _airlock_inner_entered and player_pos.z < AIRLOCK_INNER_Z:
 			return true
 		return false
 	return false
 
 
 func _hatch_ctrl_for(hatch_id: String) -> Node3D:
-	if hatch_id == "deck1_floor":
+	if hatch_id == "float_floor":
+		return _float_hatch_ctrl
+	elif hatch_id == "deck1_floor":
 		return _floor_hatch_ctrl
 	elif hatch_id == "airlock_inner":
 		return _inner_hatch_ctrl
@@ -4187,7 +4567,9 @@ func _can_activate_hatch(hatch_id: String) -> bool:
 
 
 func _hatch_dest_label(hatch_id: String) -> String:
-	if hatch_id == "deck1_floor":
+	if hatch_id == "float_floor":
+		return "DECK 1 BERTHS" if _player_deck == 0 else "FLOAT CABIN"
+	elif hatch_id == "deck1_floor":
 		return "DECK 2 AIRLOCK" if _player_deck == 1 else "DECK 1 BERTHS"
 	elif hatch_id == "airlock_inner":
 		return "AIRLOCK" if player_pos.z < AIRLOCK_INNER_Z else "DECK 2 AIRLOCK"
@@ -4267,7 +4649,7 @@ func _try_activate_hatch(hatch_id: String) -> void:
 		str(in_z), str(ctrl.get("state")), str(ctrl.call("can_activate")),
 		str(_is_hatch_locked(hatch_id)), _locked_hatch_id, open_amt
 	])
-	for other in [_floor_hatch_ctrl, _inner_hatch_ctrl, _outer_hatch_ctrl]:
+	for other in [_float_hatch_ctrl, _floor_hatch_ctrl, _inner_hatch_ctrl, _outer_hatch_ctrl]:
 		if other and int(other.get("state")) in [2, 3, 4, 5]:
 			print("[HATCH] REFUSED hatch=%s reason=busy" % hatch_id)
 			_show_refusal_hint("PASSAGE IN PROGRESS")
@@ -4276,7 +4658,7 @@ func _try_activate_hatch(hatch_id: String) -> void:
 		if hatch_id == "airlock_outer" and player_pos.z >= 3.6 and player_pos.z <= AIRLOCK_OUTER_Z and not _is_hatch_locked(hatch_id):
 			_carry.start_glide(Vector3(0.0, ELEVATOR_TOP_Y, 3.60), WALK_SPEED, "airlock_outer_align", Vector3(0.0, ELEVATOR_TOP_Y, AIRLOCK_OUTER_Z))
 			return
-		var asm := _floor_hatch_asm if hatch_id == "deck1_floor" else (_inner_hatch_asm if hatch_id == "airlock_inner" else _outer_hatch_asm)
+		var asm := _float_hatch_asm if hatch_id == "float_floor" else (_floor_hatch_asm if hatch_id == "deck1_floor" else (_inner_hatch_asm if hatch_id == "airlock_inner" else _outer_hatch_asm))
 		if asm and asm.has_method("set_light_state"):
 			asm.call("set_light_state", "cycle")
 		print("[HATCH] REFUSED hatch=%s reason=zone" % hatch_id)
@@ -4368,6 +4750,12 @@ func _ray_sphere_dist(ray_orig: Vector3, ray_dir: Vector3, center: Vector3, radi
 
 
 func handle_world_tap(ray_orig: Vector3, ray_dir: Vector3) -> bool:
+	if _wake_active:
+		if not _wake_ready_for_click:
+			_skip_wakeup_to_ready()
+		else:
+			_complete_wakeup()
+		return true
 	if mode != Mode.WALKING:
 		return false
 	var max_dist := 6.0
@@ -4375,7 +4763,25 @@ func handle_world_tap(ray_orig: Vector3, ray_dir: Vector3) -> bool:
 	var best_kind := ""
 
 	if _on_airlock_deck:
-		if _floor_hatch_asm and (_player_deck == 1 or ray_dir.y > 0.12):
+		if _player_deck == 0:
+			if _is_belted and _float_cabin:
+				var dbuck := _ray_sphere_dist(ray_orig, ray_dir, _float_cabin.get_buckle_world_pos("seat_port"), 0.42, 3.0)
+				if dbuck < best_d:
+					best_d = dbuck; best_kind = "unbuckle_seatbelt"
+			elif not _is_belted and _flight_stage == FlightStage.ORBIT_HOLD:
+				var ship_y0 := _ship_root.position.y if _ship_root else 0.0
+				var dseat := _ray_sphere_dist(ray_orig, ray_dir, FLOAT_SEAT_PORT_POS + Vector3(0.0, ship_y0 + 0.65, 0.0), 0.65, 4.5)
+				if dseat < best_d:
+					best_d = dseat; best_kind = "sit_seat_port"
+			if not _is_belted and _float_hatch_asm:
+				var dff := _ray_aabb_dist(ray_orig, ray_dir, _float_hatch_asm.global_transform, AABB(Vector3(-0.85, -0.45, -0.85), Vector3(1.70, 0.90, 1.70)), max_dist)
+				if dff < best_d:
+					best_d = dff; best_kind = "float_floor"
+		elif _player_deck == 1 and _float_hatch_asm and ray_dir.y > 0.12:
+			var dff_up := _ray_aabb_dist(ray_orig, ray_dir, _float_hatch_asm.global_transform, AABB(Vector3(-0.70, -1.80, -0.70), Vector3(1.40, 2.20, 1.40)), max_dist)
+			if dff_up < best_d:
+				best_d = dff_up; best_kind = "float_floor"
+		if _floor_hatch_asm and (_player_deck == 1 or (_player_deck == 2 and ray_dir.y > 0.12)):
 			var f_box := AABB(Vector3(-0.90, -0.45, -0.90), Vector3(1.80, 0.90, 1.80)) if _player_deck == 1 else AABB(Vector3(-0.62, -0.95, -0.68), Vector3(1.24, 1.10, 1.36))
 			var df := _ray_aabb_dist(ray_orig, ray_dir, _floor_hatch_asm.global_transform, f_box, max_dist)
 			print("[HATCH_DIAG] tap orig=%s dir=%s fh_pos=%s df=%.2f" % [str(ray_orig), str(ray_dir), str(_floor_hatch_asm.global_position), df])
@@ -4450,6 +4856,12 @@ func handle_world_tap(ray_orig: Vector3, ray_dir: Vector3) -> bool:
 			_visor_comm_lbl.visible = true
 			_visor_comm_timer = 6.5
 		_say("crew_kowalski_%d" % _surface_crew_idx, comm_s)
+	elif best_kind == "unbuckle_seatbelt":
+		_registry.execute("unbuckle_seatbelt")
+	elif best_kind == "sit_seat_port":
+		sit_cabin_seat()
+	elif best_kind == "float_floor":
+		_try_activate_hatch("float_floor")
 	elif best_kind == "step_off_bottom":
 		_step_off_elevator()
 	elif best_kind == "step_off_top":
@@ -4507,7 +4919,10 @@ func _try_ground_click_move(ray_orig: Vector3, ray_dir: Vector3) -> bool:
 	var hit := Vector3.ZERO
 	var found := false
 	if _on_airlock_deck:
-		var py := DECK1_Y if _player_deck == 1 else ELEVATOR_TOP_Y
+		if _player_deck == 0 and _is_belted:
+			return false
+		var ship_y := _ship_root.position.y if _ship_root else 0.0
+		var py := (FLOAT_CABIN_Y if _player_deck == 0 else (DECK1_Y if _player_deck == 1 else ELEVATOR_TOP_Y)) + ship_y
 		var p := Vector3.ZERO
 		if dir.y < -0.015:
 			var t := (py - ray_orig.y) / dir.y
@@ -4521,13 +4936,18 @@ func _try_ground_click_move(ray_orig: Vector3, ray_dir: Vector3) -> bool:
 				p = Vector3(player_pos.x + h_dir.x * 2.2, py, player_pos.z + h_dir.y * 2.2)
 				found = true
 		if found:
-			if p.z < AIRLOCK_INNER_Z:
+			if _player_deck == 0:
+				var r_fc := Vector2(p.x, p.z)
+				if r_fc.length() > 3.50:
+					r_fc = r_fc.normalized() * 3.50
+				hit = Vector3(r_fc.x, FLOAT_CABIN_Y, r_fc.y)
+			elif _player_deck == 1 or p.z < AIRLOCK_INNER_Z:
 				var r_disc := Vector2(p.x, p.z)
 				if r_disc.length() > DECK_DISC_RADIUS - 0.18:
 					r_disc = r_disc.normalized() * (DECK_DISC_RADIUS - 0.18)
-				hit = Vector3(r_disc.x, py, r_disc.y)
+				hit = Vector3(r_disc.x, py - ship_y, r_disc.y)
 			elif p.z <= 5.8:
-				hit = Vector3(clampf(p.x, -1.15, 1.15), py, p.z)
+				hit = Vector3(clampf(p.x, -1.15, 1.15), py - ship_y, p.z)
 			else:
 				found = false
 	else:
@@ -4587,9 +5007,9 @@ func hatch_begin_carry() -> void:
 func hatch_carry_to(pos: Vector3) -> void:
 	player_pos = pos
 	_on_airlock_deck = true
-	_player_deck = 1 if pos.y >= DECK1_Y - 1.5 else 2
-	_update_head_rig()
+	_player_deck = 0 if pos.y >= FLOAT_CABIN_Y - 1.2 else (1 if pos.y >= DECK1_Y - 1.5 else 2)
 	_update_robot_unit(0.0)
+	_update_head_rig()
 
 
 func _release_look_lock(reason: String) -> void:
@@ -4626,7 +5046,7 @@ func sync_camera_origin(menu_origin: XROrigin3D, menu_cam: XRCamera3D) -> void:
 func _refresh_hud(_force: bool) -> void:
 	if panel:
 		var mode_names := ["ELEVATOR", "EVA WALK", "LTV DRIVE"]
-		var mode_lbl: String = ("DECK 1 BERTHS" if _player_deck == 1 else "DECK 2 AIRLOCK") if (mode == Mode.WALKING and _on_airlock_deck) else mode_names[mode]
+		var mode_lbl: String = ("FLOAT CABIN" if _player_deck == 0 else ("DECK 1 BERTHS" if _player_deck == 1 else "DECK 2 AIRLOCK")) if (mode == Mode.WALKING and _on_airlock_deck) else mode_names[mode]
 		var btns: Array = []
 		if mode == Mode.ELEVATOR:
 			btns = [
@@ -4721,3 +5141,194 @@ func _refresh_hud(_force: bool) -> void:
 		print("[DECK] MONITOR state=%s elev_y=%.1f" % [elev_state_str, elev_y])
 
 	_refresh_consoles_now()
+
+
+const WAKE_BOOT_TEXT := (
+	"OPT-SHK-01 // OPT-CLASS HUMANOID — COLD BOOT\n"
+	+ "[POST] POWER BUS\n"
+	+ "[POST] ACTUATOR ARRAY 41/41\n"
+	+ "[POST] VISOR ARRAY CALIBRATING\n"
+	+ "[POST] GYRO DRIFT 0.03° — COMPENSATED\n"
+	+ "[POST] COMMS UPLINK LOCKED\n"
+	+ "[POST] CARGO LEDGER SYNCED\n"
+	+ "[OPTICS] ONLINE"
+)
+
+const WAKE_DIRECTIVE_TEXT := (
+	"\n\nMISSION DIRECTIVE — SHACKLETON 2030\n"
+	+ "01 DESCEND   — RIDE HLS SHACKLETON TO RIM LZ\n"
+	+ "02 PROSPECT  — LOCATE WATER ICE IN PSR\n"
+	+ "03 EXTRACT   — DRILL & FILL CANISTERS\n"
+	+ "04 HAUL      — TRANSPORT TO LANDER HOPPER\n"
+	+ "05 PROCESS   — REFINE H2O / LOX / CH4\n"
+	+ "06 BANK      — DEPOSIT IN CARGO STARSHIP\n\n"
+	+ "YOU ARE THE CREW.\n"
+	+ "THE LEDGER IS THE SCORE."
+)
+
+const WAKE_READY_TEXT := "\n\nALL SYSTEMS NOMINAL\n▸ CLICK TO TAKE CONTROL"
+
+
+func _tick_wakeup(dt: float) -> void:
+	_wake_elapsed += dt
+	var t := _wake_elapsed
+	if _wake_black_quad and _wake_black_mat:
+		if t < 2.6:
+			_wake_black_quad.visible = true
+			_wake_black_mat.albedo_color.a = 1.0
+		elif t < 3.4:
+			_wake_black_quad.visible = true
+			_wake_black_mat.albedo_color.a = clampf(1.0 - (t - 2.6) / 0.8, 0.0, 1.0)
+		else:
+			_wake_black_quad.visible = false
+	if _visor_sheen:
+		_visor_sheen.visible = (t >= 2.6)
+	if panel:
+		panel.visible = false
+	if _visor_directive_lbl:
+		_visor_directive_lbl.visible = false
+	if _boot_log_stage == 0 and t >= 0.05:
+		_boot_log_stage = 1
+		print("[WAKE] COLD_BOOT unit=OPT-SHK-01")
+	elif _boot_log_stage == 1 and t >= 2.6:
+		_boot_log_stage = 2
+		print("[WAKE] OPTICS_ONLINE fade_in=true")
+	elif _boot_log_stage == 2 and t >= 6.6:
+		_boot_log_stage = 3
+		_wake_ready_for_click = true
+		print("[WAKE] ALL_SYSTEMS_NOMINAL awaiting_click=true")
+	if _wake_text_lbl:
+		_wake_text_lbl.visible = true
+		var full_s := WAKE_BOOT_TEXT + WAKE_DIRECTIVE_TEXT + WAKE_READY_TEXT
+		if t < 2.6:
+			var boot_chars := int(clampf(t / 2.4, 0.0, 1.0) * float(WAKE_BOOT_TEXT.length()))
+			_wake_text_lbl.text = WAKE_BOOT_TEXT.substr(0, boot_chars)
+		elif t < 6.6:
+			var dir_chars := int(clampf((t - 3.0) / 3.4, 0.0, 1.0) * float(WAKE_DIRECTIVE_TEXT.length()))
+			_wake_text_lbl.text = WAKE_BOOT_TEXT + WAKE_DIRECTIVE_TEXT.substr(0, dir_chars)
+		else:
+			_wake_text_lbl.text = full_s
+
+
+func _skip_wakeup_to_ready() -> void:
+	_wake_elapsed = 7.0
+	_wake_ready_for_click = true
+	_boot_log_stage = 3
+	if _wake_black_quad:
+		_wake_black_quad.visible = false
+	if _visor_sheen:
+		_visor_sheen.visible = true
+	if panel:
+		panel.visible = true
+	if _visor_directive_lbl:
+		_visor_directive_lbl.visible = false
+	if _wake_text_lbl:
+		_wake_text_lbl.text = WAKE_BOOT_TEXT + WAKE_DIRECTIVE_TEXT + WAKE_READY_TEXT
+		_wake_text_lbl.visible = true
+	print("[WAKE] SKIPPED_TO_READY")
+
+
+func _complete_wakeup() -> void:
+	_wake_active = false
+	_wake_done = true
+	_wake_ready_for_click = false
+	if _wake_black_quad:
+		_wake_black_quad.visible = false
+	if _wake_text_lbl:
+		_wake_text_lbl.visible = false
+	if _visor_sheen:
+		_visor_sheen.visible = true
+	if panel:
+		panel.visible = true
+	if _visor_directive_lbl and _objectives:
+		_visor_directive_lbl.text = _objectives.get_hud_line(true).to_upper()
+		_visor_directive_lbl.visible = true
+	print("[WAKE] CONTROL_HANDOVER via=click")
+	_refresh_hud(true)
+
+
+func begin_cabin_descent() -> void:
+	if _flight_stage != FlightStage.ORBIT_HOLD:
+		return
+	if not _is_belted:
+		sit_cabin_seat()
+	_flight_stage = FlightStage.DESCEND_RAIL
+	_flight_t = 0.0
+	if _objectives:
+		_objectives.notify_event("descent_started")
+		_update_guide_light()
+	if _descent_audio:
+		_descent_audio.set_raptor(1.0)
+	print("[DESCENT] STARTED_IN_CABIN alt=%.1f seated=%s" % [_ship_alt_m, str(_is_belted)])
+	_say("descent_begin", "Powered descent initiated. Remain buckled until touchdown.")
+	_refresh_hud(true)
+
+
+func unbuckle_cabin_seat() -> void:
+	if _player_deck != 0 or not _is_belted:
+		return
+	if _flight_stage in [FlightStage.DESCEND_RAIL, FlightStage.DESCEND_QUIET, FlightStage.DESCEND_AUTOLAND]:
+		_show_refusal_hint("DESCENT IN PROGRESS — STAY BELTED")
+		return
+	_is_belted = false
+	if _float_cabin:
+		_float_cabin.set_seatbelt_visible(false, "seat_port")
+		_float_cabin.animate_unbuckle(1.0)
+	player_pos = Vector3(-1.15, FLOAT_CABIN_Y, 1.10)
+	print("[SEAT] UNBUCKLED deck=float_cabin pos=(%.2f,%.2f,%.2f)" % [player_pos.x, player_pos.y, player_pos.z])
+	_update_guide_light()
+	_refresh_hud(true)
+
+
+func sit_cabin_seat() -> void:
+	if _player_deck != 0:
+		return
+	_is_belted = true
+	player_pos = FLOAT_SEAT_PORT_POS
+	if _float_cabin:
+		_float_cabin.animate_unbuckle(0.0)
+		_float_cabin.set_seatbelt_visible(true, "seat_port")
+	print("[SEAT] BELTED seat=seat_port")
+	_refresh_hud(true)
+
+
+func _tick_flight(dt: float) -> void:
+	if _flight_stage == FlightStage.LANDED or _flight_stage == FlightStage.ORBIT_HOLD:
+		return
+	_flight_t += dt
+	if _flight_stage == FlightStage.DESCEND_RAIL:
+		var u := clampf(_flight_t / 14.0, 0.0, 1.0)
+		var ease_u := 1.0 - pow(1.0 - u, 1.85)
+		_ship_alt_m = lerpf(1000.0, 100.0, ease_u)
+		if _flight_t >= 14.0:
+			_flight_stage = FlightStage.DESCEND_QUIET
+			_flight_t = 0.0
+			if _descent_audio:
+				_descent_audio.set_raptor(0.0)
+			print("[DESCENT] HANDOVER_QUIET alt=%.1f" % _ship_alt_m)
+	elif _flight_stage == FlightStage.DESCEND_QUIET:
+		_ship_alt_m = maxf(0.0, _ship_alt_m - 5.0 * dt)
+		if _flight_t >= 0.50:
+			_flight_stage = FlightStage.DESCEND_AUTOLAND
+			_flight_t = 0.0
+			if _descent_audio:
+				_descent_audio.set_ring(0.55)
+			print("[DESCENT] AUTOLAND_RING alt=%.1f" % _ship_alt_m)
+	elif _flight_stage == FlightStage.DESCEND_AUTOLAND:
+		var u2 := clampf(_flight_t / 11.5, 0.0, 1.0)
+		var ease_u2 := 1.0 - pow(1.0 - u2, 2.2)
+		_ship_alt_m = lerpf(97.5, 0.0, ease_u2)
+		if u2 >= 1.0 or _ship_alt_m <= 0.01:
+			_ship_alt_m = 0.0
+			_flight_stage = FlightStage.LANDED
+			if _descent_audio:
+				_descent_audio.set_ring(0.0)
+				_descent_audio.start_post_landing_silence()
+			print("[DESCENT] LANDED_IN_CABIN pos=(%.2f,%.2f,%.2f) unbuckle_available=true" % [player_pos.x, player_pos.y, player_pos.z])
+			_say("cabin_landed", "Touchdown at Shackleton Rim. Unbuckle and climb down the floor hatch to Deck 1 berths.")
+			_update_guide_light()
+			_refresh_hud(true)
+	if _ship_root:
+		_ship_root.position.y = _ship_alt_m
+	if _float_cabin:
+		_float_cabin.set_shader_y_offset(_ship_alt_m + FLOAT_CABIN_Y)

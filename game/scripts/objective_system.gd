@@ -3,7 +3,8 @@ class_name ObjectiveSystem
 extends RefCounted
 
 const DEFAULT_STEPS := [
-	{"id": "descend_to_surface", "text": "Descend to the surface (prospect -> extract -> haul -> process -> bank)", "anchor": "float_descent_hatch", "event": "descent_started"},
+	{"id": "descend_to_surface", "text": "01 DESCEND — Use main console to begin powered descent", "anchor": "float_console", "event": "descent_started"},
+	{"id": "unbuckle_and_hatch", "text": "Unbuckle and climb down the floor hatch to Deck 1 berths", "anchor": "float_floor_hatch", "event": "deck_transit_deck1"},
 	{"id": "take_floor_hatch", "text": "Take the floor hatch down to Deck 2 airlock", "anchor": "deck1_floor_hatch", "event": "deck_transit_airlock"},
 	{"id": "cycle_airlock_out", "text": "Enter the airlock and cycle out", "anchor": "airlock_inner_door", "event": "airlock_cycle_out_done"},
 	{"id": "ride_elevator_down", "text": "Board the elevator and ride it down", "anchor": "elevator_platform", "event": "elevator_bottom_exit"},
@@ -91,7 +92,8 @@ static func build_guide_light() -> Node3D:
 	root.add_child(pillar)
 
 	var m_chev := StandardMaterial3D.new()
-	m_chev.albedo_color = Color(0.32, 0.94, 1.0)
+	m_chev.albedo_color = Color(0.32, 0.94, 1.0, 1.0)
+	m_chev.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	m_chev.emission_enabled = true
 	m_chev.emission = Color(0.24, 0.88, 1.0)
 	m_chev.emission_energy_multiplier = 2.2
@@ -107,3 +109,19 @@ static func build_guide_light() -> Node3D:
 		root.add_child(arm)
 
 	return root
+
+
+static func update_guide_fade(guide: Node3D, cam_pos: Vector3, fade_radius: float = 1.5) -> void:
+	if guide == null or not guide.visible:
+		return
+	var d := cam_pos.distance_to(guide.global_position)
+	var fade := clampf((d - 0.55) / maxf(fade_radius - 0.55, 0.05), 0.0, 1.0)
+	for child in guide.get_children():
+		if child is MeshInstance3D:
+			var mi := child as MeshInstance3D
+			var mat := mi.material_override as StandardMaterial3D
+			if mat:
+				var base_a := 0.28 if mi.mesh is CylinderMesh else 1.0
+				mat.albedo_color.a = base_a * fade
+				mat.emission_energy_multiplier = (1.6 if mi.mesh is CylinderMesh else 2.2) * fade
+			mi.visible = fade > 0.02

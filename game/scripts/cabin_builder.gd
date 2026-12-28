@@ -31,6 +31,9 @@ var _buckle_nodes: Dictionary = {}
 var _belt_parts: Dictionary = {}
 var _floor_hatch_pivot: Node3D = null
 var _floor_hatch_open := false
+var shaft_collar_height: float = 2.40
+var floor_hatch_label_text: String = "DECK 1 BERTHS"
+var _cabin_shader_mats: Array[ShaderMaterial] = []
 
 # Shared materials (placeholder PBR tuned for GL Compatibility / ANGLE)
 var _mat_white: Material
@@ -91,6 +94,7 @@ uniform float rough = 0.56;
 uniform float metal = 0.04;
 uniform float cabin_radius = 3.90;
 uniform float cabin_height = 4.20;
+uniform float cabin_y_offset = 0.0;
 
 varying vec3 v_wp;
 
@@ -117,7 +121,8 @@ void fragment() {
 	float wall_w = smoothstep(3.55, 3.85, r);
 	float ao = 1.0;
 	// wall/deck/ceiling corner occlusion (distance to the nearest interior corner edge)
-	float dv = min(v_wp.y, cabin_height - v_wp.y);
+	float local_y = v_wp.y - cabin_y_offset;
+	float dv = min(local_y, cabin_height - local_y);
 	float dc = length(vec2(max(cabin_radius - r, 0.0), max(dv, 0.0)));
 	ao *= mix(0.70, 1.0, smoothstep(0.0, 0.75, dc));
 	// 1.83 m stacked-ring seams
@@ -153,6 +158,8 @@ func _make_cabin_surface(col: Color, rough: float, metal: float) -> ShaderMateri
 	m.set_shader_parameter("metal", metal)
 	m.set_shader_parameter("cabin_radius", CABIN_RADIUS)
 	m.set_shader_parameter("cabin_height", CABIN_HEIGHT)
+	m.set_shader_parameter("cabin_y_offset", 0.0)
+	_cabin_shader_mats.append(m)
 	return m
 
 
@@ -389,12 +396,13 @@ func _build_hull_and_window() -> void:
 	outer_cap_bot.name = "DeckSlab"
 	outer_cap_bot.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	hull.add_child(outer_cap_bot)
-	# Dark shaft collar walls below the floor hatch opening (y = -2.4..0.0)
+	# Dark shaft collar walls below the floor hatch opening
+	var col_h := maxf(shaft_collar_height, 0.10)
 	for sw in [
-		{"sz": Vector3(1.16, 2.40, 0.08), "pos": Vector3(0.0, -1.20, 0.50)},
-		{"sz": Vector3(1.16, 2.40, 0.08), "pos": Vector3(0.0, -1.20, 1.70)},
-		{"sz": Vector3(0.08, 2.40, 1.20), "pos": Vector3(-0.60, -1.20, 1.10)},
-		{"sz": Vector3(0.08, 2.40, 1.20), "pos": Vector3(0.60, -1.20, 1.10)},
+		{"sz": Vector3(1.16, col_h, 0.08), "pos": Vector3(0.0, -col_h * 0.5, 0.50)},
+		{"sz": Vector3(1.16, col_h, 0.08), "pos": Vector3(0.0, -col_h * 0.5, 1.70)},
+		{"sz": Vector3(0.08, col_h, 1.20), "pos": Vector3(-0.60, -col_h * 0.5, 1.10)},
+		{"sz": Vector3(0.08, col_h, 1.20), "pos": Vector3(0.60, -col_h * 0.5, 1.10)},
 	]:
 		_add_box(hull, sw["sz"], sw["pos"], _mat_dark_trim)
 
@@ -404,7 +412,8 @@ func _build_deck_and_ceiling() -> void:
 	dc.name = "DeckAndCeiling"
 	add_child(dc)
 
-	# Subtle concentric dark inlay rings on the deck for spatial scale readout
+	# Subtle concentric dark inlay rings on the deck (batched in 1 MultiMeshInstance3D)
+	var ring_xforms: Array[Transform3D] = []
 	for rad: float in [1.1, 2.35, 3.55]:
 		var segs := 24
 		var step := TAU / float(segs)
@@ -415,13 +424,22 @@ func _build_deck_and_ceiling() -> void:
 			var rz := -cos(a) * rad
 			if absf(rx) < 0.60 and rz > 0.50 and rz < 1.70:
 				continue
-			_add_box(
-				dc,
-				Vector3(len_s, 0.008, 0.032),
-				Vector3(rx, 0.004, rz),
-				_mat_seam,
-				Vector3(0.0, -rad_to_deg(a), 0.0)
-			)
+			var basis := Basis.from_euler(Vector3(0.0, -a, 0.0)) * Basis.from_scale(Vector3(len_s, 0.008, 0.032))
+			ring_xforms.append(Transform3D(basis, Vector3(rx, 0.004, rz)))
+	if not ring_xforms.is_empty():
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		var rbm := BoxMesh.new(); rbm.size = Vector3.ONE
+		mm.mesh = rbm
+		mm.instance_count = ring_xforms.size()
+		for idx in range(ring_xforms.size()):
+			mm.set_instance_transform(idx, ring_xforms[idx])
+		var mmi := MultiMeshInstance3D.new()
+		mmi.name = "DeckInlayRings"
+		mmi.multimesh = mm
+		mmi.material_override = _mat_seam
+		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		dc.add_child(mmi)
 
 	# Four radial floor seam inlays framing the central float corridor (avoiding the shaft cutout)
 	for deg in [45.0, 90.0, 135.0]:
@@ -457,7 +475,7 @@ func _build_deck_and_ceiling() -> void:
 	]:
 		_add_cyl(dc, 0.018, 0.016, b_pos, _mat_rail, 6)
 	var hatch_lbl := Label3D.new()
-	hatch_lbl.text = "HATCH — BEGIN DESCENT"
+	hatch_lbl.text = floor_hatch_label_text
 	hatch_lbl.double_sided = false
 	hatch_lbl.pixel_size = 0.0020
 	hatch_lbl.font_size = 34
@@ -684,7 +702,7 @@ func _build_crew_seats() -> void:
 	var chair_scene := preload("res://starship_rover_chairs/starship_chair.tscn")
 	# Two Starship chairs positioned wide enough to preserve a 2.2+ m unobstructed central float lane
 	var positions := [
-		{"pos": Vector3(-1.82, 0.0, 1.05), "yaw": -10.0, "name": "CrewSeatPort"},
+		{"pos": Vector3(-1.82, 0.0, 1.55), "yaw": -22.0, "name": "CrewSeatPort"},
 		{"pos": Vector3(1.82, 0.0, 1.05), "yaw": 10.0, "name": "CrewSeatStbd"},
 	]
 	for cfg in positions:
@@ -838,6 +856,16 @@ func get_buckle_world_pos(seat_id: String = "seat_port") -> Vector3:
 
 func open_floor_hatch() -> void:
 	_floor_hatch_open = true
+
+
+func get_floor_hatch_pivot() -> Node3D:
+	return _floor_hatch_pivot
+
+
+func set_shader_y_offset(y_off: float) -> void:
+	for sm in _cabin_shader_mats:
+		if is_instance_valid(sm):
+			sm.set_shader_parameter("cabin_y_offset", y_off)
 
 
 func reset_floor_hatch() -> void:

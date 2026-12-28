@@ -4,7 +4,7 @@ class_name SharedLook
 extends RefCounted
 
 const LOOK_SENS := 0.0032
-const DRAG_THRESHOLD_PX := 8.0
+const DRAG_THRESHOLD_PX := 6.0
 const XR_STICK_DEADZONE := 0.15
 const XR_TURN_RATE := 1.5707963
 const XR_PITCH_RATE := 1.1344640
@@ -55,6 +55,8 @@ func handle_mouse_event(event: InputEvent, pointer_locked: bool = false) -> bool
 			else:
 				_lmb_down = false
 				_last_mouse_pos = mb.position
+				if not _lmb_dragged and mb.position.distance_to(_lmb_press_pos) > DRAG_THRESHOLD_PX:
+					_lmb_dragged = true
 			return false
 	elif event is InputEventScreenTouch:
 		var st := event as InputEventScreenTouch
@@ -66,6 +68,8 @@ func handle_mouse_event(event: InputEvent, pointer_locked: bool = false) -> bool
 		else:
 			_lmb_down = false
 			_last_mouse_pos = st.position
+			if not _lmb_dragged and st.position.distance_to(_lmb_press_pos) > DRAG_THRESHOLD_PX:
+				_lmb_dragged = true
 		return false
 	elif event is InputEventMouseMotion:
 		var mm := event as InputEventMouseMotion
