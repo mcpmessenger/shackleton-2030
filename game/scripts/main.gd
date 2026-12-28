@@ -40,6 +40,7 @@ var computer: ShipComputer
 var _cabin_console: ConsoleKit = null
 var _cabin_registry: ActionRegistry = null
 var _cabin_console_timer := 0.0
+var _menu_visor_sheen: MeshInstance3D = null
 var orion_tunnel: OrionNdsTunnel
 var hls_companion: Node3D
 var displays: Array[CrewDisplay] = []
@@ -161,6 +162,8 @@ func _build_menu_rig() -> void:
 	menu_overlay = GlassMonitorOverlay.new()
 	menu_origin.add_child(menu_overlay)
 	menu_overlay.build(menu_cam)
+	_menu_visor_sheen = preload("res://scripts/visor_sheen.gd").attach(menu_cam, 1)
+	_menu_visor_sheen.visible = false
 
 
 func _start_xr() -> void:
@@ -267,6 +270,8 @@ func _enter_mode(mode: String, is_full_run: bool, from_beat5: bool = false) -> v
 	menu_origin.visible = true
 	menu_cam.current = true
 	menu_cam.far = 18500.0 if (mode == "descent" or mode == "surface") else 3600.0
+	if _menu_visor_sheen:
+		_menu_visor_sheen.visible = (mode == "descent")
 	_menu_recentered = false
 	_menu_recenter_frames = 0
 

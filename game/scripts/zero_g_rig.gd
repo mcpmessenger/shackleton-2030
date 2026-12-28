@@ -192,6 +192,7 @@ func build(handrail_registry: HandrailRegistry, colliders: Array[Dictionary]) ->
 	camera.far = 5000.0 # covers real NASA LOLA terrain + horizon skirt + Earth + stars
 	camera.cull_mask = 1 | 4 # cull RobotUnit head/visor layer (2) from FP camera
 	origin.add_child(camera)
+	preload("res://scripts/visor_sheen.gd").attach(camera, 1)
 
 	_robot = ROBOT_UNIT_SCRIPT.new()
 	_robot.name = "CabinRobotUnit"

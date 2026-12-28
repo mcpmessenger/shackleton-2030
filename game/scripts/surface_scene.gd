@@ -238,14 +238,14 @@ var _input_log_timer := 0.0
 var _xr_left: XRController3D = null
 var _xr_right: XRController3D = null
 const ROBOT_UNIT_SCRIPT = preload("res://scripts/robot_unit.gd")
-const MIRROR_PANEL_SCRIPT = preload("res://scripts/mirror_panel.gd")
+# MirrorPanels removed in 0.16.0 (replaced by screen-space VisorSheen)
 const HLS_SHELL_KIT = preload("res://scripts/hls_shell_kit.gd")
 const DECK_DISC_RADIUS := 4.22
 const AIRLOCK_CYL_RADIUS := 1.30
 const AIRLOCK_CYL_HEIGHT := 2.45
 const AIRLOCK_CYL_CENTER_Z := 3.585
 var _robot: Node3D = null
-var _mirror_panels: Array = []
+var _visor_sheen: MeshInstance3D = null
 var _inner_hatch_pivot: Node3D = null
 var _outer_hatch_pivot: Node3D = null
 var _floor_hatch_pivot: Node3D = null
@@ -314,7 +314,7 @@ func build(verify_cfg: Dictionary = {}) -> void:
 	_build_elevator()
 	_build_rover_and_crew()
 	_build_player_rig()
-	_build_mirror_panels()
+	_log_part5_geometry_audit()
 	_build_eva_stops_and_routes()
 	_build_orion_pass()
 	_build_rover_console()
@@ -1702,6 +1702,7 @@ void fragment() {
 	_frost_quad.position = Vector3(0.0, 0.0, -0.45)
 	_frost_quad.visible = false
 	_head_rig.add_child(_frost_quad)
+	_visor_sheen = preload("res://scripts/visor_sheen.gd").attach(_head_rig, 1)
 
 	# SpaceX Unit HUD panel (always readable in lower-left peripheral)
 	panel = BeatPanel.new()
@@ -3208,60 +3209,8 @@ func _process(delta: float) -> void:
 
 
 func _build_mirror_panels() -> void:
-	var total_tris := 0
-
-	# 1. Cabin (round Deck 1) aft hull-curve mirror
-	var m_cabin = MIRROR_PANEL_SCRIPT.new()
-	add_child(m_cabin)
-	m_cabin.build("cabin", Vector2(0.84, 1.04), Vector3(-DECK_DISC_RADIUS, DECK1_Y - 0.5, -DECK_DISC_RADIUS), Vector3(DECK_DISC_RADIUS, DECK1_Y + 2.5, 0.55), 320, 20.0, 3)
-	m_cabin.set_cyl_zone(Vector2.ZERO, DECK_DISC_RADIUS)
-	m_cabin.position = Vector3(0.0, DECK1_Y + 1.38, -4.02)
-	_mirror_panels.append(m_cabin)
-	total_tris += m_cabin.tri_count
-
-	# 2. Airlock (cylindrical pressure vessel) starboard curved-wall mirror
-	var m_airlock = MIRROR_PANEL_SCRIPT.new()
-	add_child(m_airlock)
-	m_airlock.build("airlock", Vector2(0.76, 0.96), Vector3(-AIRLOCK_CYL_RADIUS, ELEVATOR_TOP_Y - 0.5, AIRLOCK_INNER_Z), Vector3(AIRLOCK_CYL_RADIUS, ELEVATOR_TOP_Y + 2.5, AIRLOCK_OUTER_Z), 320, 20.0, 3)
-	m_airlock.set_cyl_zone(Vector2(0.0, AIRLOCK_CYL_CENTER_Z), AIRLOCK_CYL_RADIUS)
-	m_airlock.position = Vector3(1.14, ELEVATOR_TOP_Y + 1.38, AIRLOCK_CYL_CENTER_Z)
-	m_airlock.rotation_degrees = Vector3(0.0, -90.0, 0.0)
-	var brk_mesh := BoxMesh.new()
-	brk_mesh.size = Vector3(0.14, 1.04, 0.14)
-	var brk_mat := StandardMaterial3D.new()
-	brk_mat.albedo_color = Color(0.14, 0.16, 0.20); brk_mat.metallic = 0.80; brk_mat.roughness = 0.35
-	var brk := MeshInstance3D.new()
-	brk.name = "AirlockMirrorBracket"
-	brk.mesh = brk_mesh; brk.material_override = brk_mat
-	brk.position = Vector3(0.0, 0.0, -0.09)
-	brk.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	m_airlock.add_child(brk)
-	_mirror_panels.append(m_airlock)
-	total_tris += m_airlock.tri_count + 12
-
-	# 3. Surface hull-side mirror beside elevator (angled to reflect unit + lunar horizon + Earth in -Z sky)
-	var m_surface = MIRROR_PANEL_SCRIPT.new()
-	add_child(m_surface)
-	m_surface.build("surface", Vector2(0.96, 1.18), Vector3(4.2, -2.0, 0.8), Vector3(8.2, 4.0, 4.2), 384, 4600.0, 7)
-	m_surface.position = Vector3(6.2, sample_terrain_y(6.2, 3.8) + 1.38, 3.8)
-	m_surface.rotation_degrees = Vector3(-4.5, 179.0, 0.0)
-	var post_mesh := BoxMesh.new()
-	post_mesh.size = Vector3(0.08, 1.50, 0.08)
-	var post_mat := StandardMaterial3D.new()
-	post_mat.albedo_color = Color(0.14, 0.16, 0.20)
-	post_mat.metallic = 0.80
-	post_mat.roughness = 0.35
-	var post := MeshInstance3D.new()
-	post.name = "SurfaceMirrorStanchion"
-	post.mesh = post_mesh
-	post.material_override = post_mat
-	post.position = Vector3(0.0, -0.75, -0.06)
-	m_surface.add_child(post)
-	total_tris += m_surface.tri_count + 12
-	_mirror_panels.append(m_surface)
-
-	print("[MIRROR] BUILT count=%d total_tris=%d" % [_mirror_panels.size(), total_tris])
-	_log_part5_geometry_audit()
+	# Removed in 0.16.0 (no MirrorPanels or SubViewport mirror renders)
+	pass
 
 
 func _hide_meshes_recursive(n: Node) -> void:
@@ -3300,17 +3249,6 @@ func _update_mirrors(dt: float = 0.016) -> void:
 	if _floor_hatch_pivot and _floor_hatch_ctrl:
 		var fh_open := (_floor_hatch_asm != null and float(_floor_hatch_asm.call("get_open_amount")) > 0.50) or _hatch_carrying
 		_floor_hatch_pivot.rotation_degrees.y = lerpf(_floor_hatch_pivot.rotation_degrees.y, -92.0 if fh_open else 0.0, clampf(dt * 8.0, 0.0, 1.0))
-	if _mirror_panels.is_empty():
-		return
-	var cam := get_viewport().get_camera_3d()
-	var active_found := false
-	for m in _mirror_panels:
-		var should_be_active: bool = (not active_found) and m.is_player_in_zone(player_pos)
-		if should_be_active:
-			active_found = true
-		m.set_active(should_be_active)
-		if should_be_active and cam != null:
-			m.update_mirror(cam, dt)
 
 
 func _update_robot_unit(dt: float) -> void:
