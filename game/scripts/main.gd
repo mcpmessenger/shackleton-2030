@@ -757,8 +757,11 @@ func _process_menu_interaction() -> void:
 	var lmb_just_pressed := (_lmb_down and not _prev_lmb_down)
 	var lmb_just_released := (not _lmb_down and _prev_lmb_down)
 	var click_just_fired := (non_mouse_pressed and not _prev_menu_click) or mouse_click_released
-	if active_mode == "cabin" and lmb_just_pressed:
-		_lmb_pressed_on_hatch = _ray_hits_cabin_floor_hatch(ray_orig, ray_dir)
+	if lmb_just_pressed or lmb_just_released:
+		print("[SURF_CLICK_DIAG] mode=%s press=%s rel=%s dragged=%s drag_px=%.1f click_fired=%s" % [
+			active_mode, str(lmb_just_pressed), str(lmb_just_released), str(_lmb_dragged),
+			_ptr_pos.distance_to(_lmb_press_pos), str(click_just_fired)
+		])
 
 	if menu_overlay and menu_overlay.is_open():
 		menu_overlay.update_transform()
@@ -790,6 +793,11 @@ func _process_menu_interaction() -> void:
 				best_dist = float(mh["dist"])
 				best_hit = mh
 				best_mon = m
+		if click_just_fired:
+			print("[SURF_CLICK_DIAG] best_mon=%s dist=%.2f capsule=%s" % [
+				str(best_mon.get("display_id")) if best_mon else "none", best_dist,
+				str(active_scene != null and active_scene.get("capsule") != null)
+			])
 		for m in monitors:
 			if m == best_mon:
 				m.set_hover_uv(best_hit["uv"])
@@ -1221,7 +1229,7 @@ func _process_cabin_hatch_click() -> void:
 		])
 	if lmb_just_released or xr_just_fired:
 		var fs_open := rig._fs_overlay != null and rig._fs_overlay.is_open()
-		var hatch_ready := not rig.is_belted and not _hatch_sink_active and not fs_open and not hits_console_btn and drag_px <= 40.0 and (_lmb_pressed_on_hatch or hits_hatch)
+		var hatch_ready := not rig.is_belted and not _hatch_sink_active and not fs_open and not hits_console_btn and drag_px <= 60.0 and (_lmb_pressed_on_hatch or hits_hatch)
 		print("[CABIN_CLICK_DIAG] RELEASE branch=%s best_mon=%s console_btn=%s lmb_rel=%s xr=%s drag_px=%.1f pressed_on_hatch=%s hits_hatch=%s belted=%s" % [
 			"hatch" if hatch_ready else ("monitor" if hits_console_btn else "none"),
 			best_mon_id, str(hits_console_btn), str(lmb_just_released), str(xr_just_fired),
@@ -1236,7 +1244,7 @@ func _process_cabin_hatch_click() -> void:
 
 
 func _ray_hits_cabin_floor_hatch(ray_orig: Vector3, ray_dir: Vector3) -> bool:
-	var box := AABB(Vector3(-0.70, -0.20, 0.40), Vector3(1.40, 0.50, 1.40))
+	var box := AABB(Vector3(-0.85, -0.30, 0.25), Vector3(1.70, 0.70, 1.70))
 	var d_len := ray_dir.length()
 	if d_len < 0.0001:
 		return false

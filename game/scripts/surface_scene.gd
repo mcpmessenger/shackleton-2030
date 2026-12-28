@@ -1239,6 +1239,13 @@ func _build_elevator() -> void:
 	_floor_hatch_asm.add_child(fh["root"])
 	_floor_hatch_pivot = fh["door_pivot"]
 	_part5_gross_added += int(fh["tris"])
+	# Matching rounded-corner rectangle flange on the Deck 2 ceiling face of the shaft (y=37.48)
+	var fh_bot := HLS_SHELL_KIT.make_rounded_rect_hatch(1.08, 1.24, 0.20, 0.10, m_hatch, m_rail)
+	fh_bot["root"].rotation_degrees = Vector3(90.0, 0.0, 0.0)
+	fh_bot["root"].position = Vector3(0.0, -0.52, 0.0)
+	(fh_bot["door_pivot"] as Node).queue_free()
+	_floor_hatch_asm.add_child(fh_bot["root"])
+	_part5_gross_added += int(fh_bot["tris"])
 
 	# Ladder rungs inside the shaft (y = 35.4..37.9, aft shaft wall z = 0.94)
 	var shaft_ladder := Node3D.new()
