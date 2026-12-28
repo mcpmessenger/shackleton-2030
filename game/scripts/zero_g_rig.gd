@@ -69,6 +69,8 @@ var active_rail_label := "NO RAIL"
 signal movement_blocked_by_belt
 signal buckle_clicked
 signal crew_clicked(crew_id: String)
+signal seat_belted(seat: Dictionary)
+var external_sink_active := false
 
 var _left_visual: MeshInstance3D
 var _right_visual: MeshInstance3D
@@ -836,7 +838,8 @@ func _physics_process(delta: float) -> void:
 				_xr_recentered = true
 
 	var inp := _read_inputs(delta)
-	_step_locomotion(delta, inp)
+	if not external_sink_active:
+		_step_locomotion(delta, inp)
 	_update_fullscreen_transform()
 	_update_robot_unit(delta)
 
@@ -1562,7 +1565,8 @@ func _step_locomotion(delta: float, inp: Dictionary) -> void:
 						else:
 							_release_seat("toggle")
 					elif not is_belted:
-						_occupy_seat(s_hit)
+						occupy_seat_belted(s_hit)
+						seat_belted.emit(s_hit)
 				consumed = true
 		if consumed:
 			if tk == "lmb":
@@ -2028,15 +2032,26 @@ func occupy_seat_belted(seat: Dictionary) -> void:
 	_seat_glide_start = _seat_eye_world
 	_seat_glide_t = 1.0
 	var fwd := _seat_forward
-	_look_yaw = atan2(-fwd.x, -fwd.z)
-	_look_pitch = -0.05
+	_seat_yaw = atan2(-fwd.x, -fwd.z)
+	_belted_yaw_off = 0.0
+	_belted_pitch_off = -0.05
+	_look_yaw = _seat_yaw
+	_look_pitch = _belted_pitch_off
 	shared_look.set_angles(_look_yaw, _look_pitch)
-	origin.rotation.y = _look_yaw
+	var belted_basis := Basis.from_euler(Vector3(0.0, _seat_yaw, 0.0)) * Basis(Vector3.RIGHT, _belted_pitch_off)
+	if _desktop_mode:
+		origin.rotation = Vector3(0.0, _seat_yaw, 0.0)
+		camera.rotation = Vector3(_belted_pitch_off, 0.0, 0.0)
+	else:
+		origin.global_basis = belted_basis * camera.basis.inverse()
 	origin.position += (_seat_eye_world - camera.global_position)
 	velocity = Vector3.ZERO
 	frictionless_drift = false
 	_ambient_stall_timer = 0.0
 	_ambient_drift_suppressed = true
+	if _hud_banner_lbl:
+		_hud_banner_lbl.text = "SEATBELT FASTENED — DRAG TO LOOK AROUND · CLICK THE RELEASE TO UNBUCKLE"
+		_hud_banner_lbl.visible = true
 	print("[START] SEATED_BELTED seat=%s eye=(%.2f,%.2f,%.2f)" % [
 		seated_id, _seat_eye_world.x, _seat_eye_world.y, _seat_eye_world.z
 	])

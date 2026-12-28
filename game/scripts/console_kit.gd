@@ -6,6 +6,7 @@ extends Node3D
 
 signal button_pressed(btn_id: String)
 signal action_requested(action_id: String)
+signal page_changed(page_id: String)
 
 const REFRESH_INTERVAL_SEC := 0.25  # ~4 Hz max refresh
 const STATUS_NOMINAL := Color(0.18, 0.88, 0.45)
@@ -375,10 +376,18 @@ func set_registry(p_registry: ActionRegistry) -> void:
 		_canvas.registry = p_registry
 
 
+func get_page() -> String:
+	return _canvas.page if _canvas else "SYS"
+
+
 func set_page(p_page: String) -> void:
 	if _canvas and _canvas.pages.has(p_page):
-		_canvas.page = p_page
-		redraw(true)
+		if _canvas.page != p_page:
+			_canvas.page = p_page
+			redraw(true)
+			page_changed.emit(p_page)
+		else:
+			redraw(true)
 
 
 func tick_refresh(dt: float, p_state: Dictionary) -> void:

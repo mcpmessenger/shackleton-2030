@@ -38,8 +38,13 @@ var exterior: ExteriorView
 var rig: ZeroGRig
 var computer: ShipComputer
 var _cabin_console: ConsoleKit = null
+var _cabin_consoles: Array[ConsoleKit] = []
 var _cabin_registry: ActionRegistry = null
 var _cabin_console_timer := 0.0
+var _hatch_sink_active := false
+var _hatch_sink_t := 0.0
+var _lmb_pressed_on_hatch := false
+var _hatch_prompt_shown := false
 var _menu_visor_sheen: MeshInstance3D = null
 var _tour_fps_enabled := false
 var _tour_fps_label: Label3D = null
@@ -224,7 +229,12 @@ func _clear_active() -> void:
 	handrail_registry = null
 	computer = null
 	_cabin_console = null
+	_cabin_consoles.clear()
 	_cabin_registry = null
+	_hatch_sink_active = false
+	_hatch_sink_t = 0.0
+	_lmb_pressed_on_hatch = false
+	_hatch_prompt_shown = false
 	orion_tunnel = null
 	hls_companion = null
 	displays.clear()
@@ -484,6 +494,7 @@ func _enter_cabin(from_beat5: bool) -> void:
 		_cabin_console.action_requested.connect(func(aid: String) -> void:
 			if _cabin_registry: _cabin_registry.execute(aid)
 		)
+		_cabin_consoles.append(_cabin_console)
 
 	_float_guide_light = ObjectiveSystem.build_guide_light()
 	_float_guide_light.position = Vector3(0.0, 0.02, 1.10)
@@ -528,6 +539,28 @@ func _enter_cabin(from_beat5: bool) -> void:
 				"eye_world": eye_w,
 				"forward": fwd,
 			})
+			# Seat cockpit console within arm's reach (~0.70 m from seated eye), mirrored to main console
+			if _cabin_registry:
+				var s_con := ConsoleKit.new()
+				s_con.name = "SeatConsole_" + cid
+				cabin_root.add_child(s_con)
+				s_con.build(780, 390, Vector2(0.56, 0.28), "seat_console_" + cid, "SHACKLETON 2030 · MAIN CONSOLE", "COMMS", _cabin_registry, false)
+				s_con.position = eye_w + fwd * 0.68 + Vector3(0.0, -0.11, 0.0)
+				s_con.look_at(eye_w, Vector3.UP)
+				s_con.rotate_object_local(Vector3.UP, PI)
+				s_con.action_requested.connect(func(aid: String) -> void:
+					if _cabin_registry: _cabin_registry.execute(aid)
+				)
+				_cabin_consoles.append(s_con)
+				all_monitors.append(s_con)
+	# Sync page selection across ALL cabin consoles so every monitor says the same thing
+	for mc in _cabin_consoles:
+		mc.page_changed.connect(func(pg: String) -> void:
+			for other in _cabin_consoles:
+				if other != mc and other.get_page() != pg:
+					other.set_page(pg)
+		)
+	rig.set_displays(all_monitors)
 	if orion_tunnel and orion_tunnel.has_method("get_capsule_seat_targets"):
 		seat_list.append_array(orion_tunnel.get_capsule_seat_targets())
 	rig.set_seat_targets(seat_list)
@@ -538,8 +571,8 @@ func _enter_cabin(from_beat5: bool) -> void:
 				_seated_wakeup_active = true
 				objectives.set_briefing_active(true)
 				rig.occupy_seat_belted(s)
-				rig.set_buckle_target(cabin.get_buckle_world_pos(), 0.34)
-				cabin.set_seatbelt_visible(true)
+				rig.set_buckle_target(cabin.get_buckle_world_pos("seat_port"), 0.34)
+				cabin.set_seatbelt_visible(true, "seat_port")
 				if rig._robot and rig._robot.has_method("start_wakeup"):
 					rig._robot.call("start_wakeup")
 				break
@@ -547,6 +580,7 @@ func _enter_cabin(from_beat5: bool) -> void:
 		if _cabin_registry and rig and rig.is_belted:
 			_cabin_registry.execute("unbuckle_seatbelt")
 	)
+	rig.seat_belted.connect(_on_seat_belted)
 	rig.movement_blocked_by_belt.connect(_on_belt_movement_blocked)
 
 	# Spawn blue (Pilot) companion in HLS cabin in "float" pose, raised 12 cm above floor, clear of spawn/tunnel/displays
@@ -720,7 +754,11 @@ func _process_menu_interaction() -> void:
 		if Input.is_joy_button_pressed(joy, JOY_BUTTON_A):
 			non_mouse_pressed = true
 	var mouse_click_released := (not _lmb_down and _prev_lmb_down and not _lmb_dragged)
+	var lmb_just_pressed := (_lmb_down and not _prev_lmb_down)
+	var lmb_just_released := (not _lmb_down and _prev_lmb_down)
 	var click_just_fired := (non_mouse_pressed and not _prev_menu_click) or mouse_click_released
+	if active_mode == "cabin" and lmb_just_pressed:
+		_lmb_pressed_on_hatch = _ray_hits_cabin_floor_hatch(ray_orig, ray_dir)
 
 	if menu_overlay and menu_overlay.is_open():
 		menu_overlay.update_transform()
@@ -791,16 +829,13 @@ func _process_menu_interaction() -> void:
 				_held_beat4_ctrl = ""
 		elif active_scene and active_scene.has_method("handle_world_tap") and click_just_fired:
 			active_scene.call("handle_world_tap", ray_orig, ray_dir)
-		elif active_mode == "cabin" and click_just_fired:
-			var hatch_c := Vector3(0.0, 0.35, 1.10)
-			var oc := ray_orig - hatch_c
-			var b := oc.dot(ray_dir)
-			var c := oc.dot(oc) - 0.95 * 0.95
-			var disc := b * b - c
-			if disc >= 0.0:
-				var t := -b - sqrt(disc)
-				if t >= 0.2 and t <= 6.0:
-					_begin_descent("hatch")
+		elif active_mode == "cabin" and not _hatch_sink_active and not (rig and rig.is_belted):
+			var plate_released := lmb_just_released and _ptr_pos.distance_to(_lmb_press_pos) <= 40.0 and (_lmb_pressed_on_hatch or _ray_hits_cabin_floor_hatch(ray_orig, ray_dir))
+			if plate_released or ((non_mouse_pressed and not _prev_menu_click) and _ray_hits_cabin_floor_hatch(ray_orig, ray_dir)):
+				_lmb_pressed_on_hatch = false
+				_start_cabin_hatch_descent()
+			elif lmb_just_released:
+				_lmb_pressed_on_hatch = false
 	_prev_menu_click = non_mouse_pressed
 	_prev_lmb_down = _lmb_down
 
@@ -1018,7 +1053,7 @@ func _process(delta: float) -> void:
 	if _display_timer >= DISPLAY_REFRESH_SEC:
 		_display_timer = 0.0
 		_refresh_displays()
-		if _cabin_console and ship_state:
+		if not _cabin_consoles.is_empty() and ship_state:
 			_cabin_console_timer += delta
 			if _cabin_console_timer >= 0.35:
 				_cabin_console_timer = 0.0
@@ -1038,7 +1073,7 @@ func _process(delta: float) -> void:
 					v_status = _belt_hint_text
 				elif not _unit_boot_done and _unit_boot_stage >= 1:
 					v_status = "OPT-SHK-01 ONLINE · SHACKLETON 2030 · UNBUCKLE & DESCEND"
-				_cabin_console.update_state_now({
+				var con_state := {
 					"clock": "T+00:%02d:%02d" % [int(_mode_elapsed) / 60, int(_mode_elapsed) % 60],
 					"o2_pct": ship_state.cabin_pressure_kpa,
 					"power_pct": ship_state.batt1_pct,
@@ -1055,7 +1090,31 @@ func _process(delta: float) -> void:
 					"refusal": _belt_hint_text,
 					"footer_note": foot_txt,
 					"status_level": "caution" if (rig and rig.is_belted) else "nominal",
-				})
+				}
+				for mc in _cabin_consoles:
+					if is_instance_valid(mc):
+						mc.update_state_now(con_state)
+
+	if _hatch_sink_active and rig and rig.origin:
+		_hatch_sink_t += delta
+		var tgt_xz := Vector2(0.0, 1.10)
+		var head_xz := Vector2(rig.camera.global_position.x, rig.camera.global_position.z)
+		var delta_xz := (tgt_xz - head_xz) * clampf(delta * 4.5, 0.0, 1.0)
+		rig.origin.position += Vector3(delta_xz.x, -1.30 * delta, delta_xz.y)
+		if _hatch_sink_t >= 0.95:
+			_hatch_sink_active = false
+			rig.external_sink_active = false
+			_begin_descent("hatch")
+	elif active_mode == "cabin" and rig and rig.camera and rig._hud_banner_lbl:
+		if not rig.is_belted and rig._hud_hint_timer <= 0.0:
+			var near_hatch := rig.camera.global_position.distance_to(Vector3(0.0, 0.35, 1.10)) <= 2.2
+			if near_hatch:
+				rig._hud_banner_lbl.text = "CLICK THE HATCH — BEGIN DESCENT"
+				rig._hud_banner_lbl.visible = true
+				_hatch_prompt_shown = true
+			elif _hatch_prompt_shown:
+				rig._hud_banner_lbl.visible = false
+				_hatch_prompt_shown = false
 
 	_update_tour_fps_label()
 	_apply_tour_aim()
@@ -1139,8 +1198,49 @@ func _on_crew_clicked(_crew_id: String) -> void:
 		computer.speak_line("crew_vance_%d" % _crew_line_idx, "", line, comm_txt)
 
 
+func _ray_hits_cabin_floor_hatch(ray_orig: Vector3, ray_dir: Vector3) -> bool:
+	var box := AABB(Vector3(-0.70, -0.20, 0.40), Vector3(1.40, 0.50, 1.40))
+	var d_len := ray_dir.length()
+	if d_len < 0.0001:
+		return false
+	var hit: Variant = box.intersects_ray(ray_orig, ray_dir / d_len)
+	if hit == null:
+		return false
+	var d := ray_orig.distance_to(hit as Vector3)
+	return d >= 0.15 and d <= 6.5
+
+
+func _start_cabin_hatch_descent() -> void:
+	if active_mode != "cabin" or _hatch_sink_active:
+		return
+	_hatch_sink_active = true
+	_hatch_sink_t = 0.0
+	if cabin:
+		cabin.open_floor_hatch()
+	if rig:
+		rig.external_sink_active = true
+		rig.velocity = Vector3.ZERO
+		if rig._hud_banner_lbl:
+			rig._hud_banner_lbl.visible = false
+	print("[UX] CABIN_FLOOR_HATCH_OPENED sinking_into_shaft")
+
+
+func _on_seat_belted(seat: Dictionary) -> void:
+	var sid := str(seat.get("id", "seat_port"))
+	_belt_animating = false
+	_belt_anim_t = 0.0
+	_belt_hint_text = ""
+	_belt_hint_timer = 0.0
+	if cabin:
+		cabin.animate_unbuckle(0.0)
+		cabin.set_seatbelt_visible(true, sid)
+	if rig:
+		rig.set_buckle_target(cabin.get_buckle_world_pos(sid), 0.34)
+	print("[SEAT] BELTED seat=%s" % sid)
+
+
 func _execute_unbuckle() -> void:
-	if _has_unbuckled_once or rig == null or not rig.is_belted:
+	if rig == null or not rig.is_belted:
 		return
 	_has_unbuckled_once = true
 	_belt_animating = true

@@ -26,6 +26,11 @@ var _belt_right: MeshInstance3D = null
 var _belt_lap: MeshInstance3D = null
 var _buckle_node: Node3D = null
 var _buckle_latch_mat: StandardMaterial3D = null
+var _belt_roots: Dictionary = {}
+var _buckle_nodes: Dictionary = {}
+var _belt_parts: Dictionary = {}
+var _floor_hatch_pivot: Node3D = null
+var _floor_hatch_open := false
 
 # Shared materials (placeholder PBR tuned for GL Compatibility / ANGLE)
 var _mat_white: Material
@@ -379,9 +384,19 @@ func _build_hull_and_window() -> void:
 		var seg_w := 2.0 * r_out * tan(PI / float(SEGMENTS)) + 0.04
 		var seg := _add_box(roof_ring, Vector3(seg_w, 0.18, r_depth), Vector3(sin(a) * r_mid, CABIN_HEIGHT + 0.09, -cos(a) * r_mid), _mat_white_soft, Vector3(0.0, -rad_to_deg(a), 0.0))
 		seg.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var outer_cap_bot := _add_cyl(hull, CABIN_RADIUS + 0.32, 0.18, Vector3(0.0, -0.09, 0.0), _mat_deck, SEGMENTS)
+	var outer_cap_bot_res := HlsShellKit.make_round_disc_with_hole(CABIN_RADIUS + 0.32, 0.18, SEGMENTS, 0.56, 0.54, 1.66, _mat_deck)
+	var outer_cap_bot: MeshInstance3D = outer_cap_bot_res["mesh"]
 	outer_cap_bot.name = "DeckSlab"
 	outer_cap_bot.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	hull.add_child(outer_cap_bot)
+	# Dark shaft collar walls below the floor hatch opening (y = -2.4..0.0)
+	for sw in [
+		{"sz": Vector3(1.16, 2.40, 0.08), "pos": Vector3(0.0, -1.20, 0.50)},
+		{"sz": Vector3(1.16, 2.40, 0.08), "pos": Vector3(0.0, -1.20, 1.70)},
+		{"sz": Vector3(0.08, 2.40, 1.20), "pos": Vector3(-0.60, -1.20, 1.10)},
+		{"sz": Vector3(0.08, 2.40, 1.20), "pos": Vector3(0.60, -1.20, 1.10)},
+	]:
+		_add_box(hull, sw["sz"], sw["pos"], _mat_dark_trim)
 
 
 func _build_deck_and_ceiling() -> void:
@@ -396,17 +411,23 @@ func _build_deck_and_ceiling() -> void:
 		var len_s: float = 2.0 * rad * tan(step * 0.5) + 0.01
 		for i in range(segs):
 			var a := (float(i) + 0.5) * step
+			var rx := sin(a) * rad
+			var rz := -cos(a) * rad
+			if absf(rx) < 0.60 and rz > 0.50 and rz < 1.70:
+				continue
 			_add_box(
 				dc,
 				Vector3(len_s, 0.008, 0.032),
-				Vector3(sin(a) * rad, 0.004, -cos(a) * rad),
+				Vector3(rx, 0.004, rz),
 				_mat_seam,
 				Vector3(0.0, -rad_to_deg(a), 0.0)
 			)
 
-	# Four radial floor seam inlays framing the central float corridor
-	for deg in [0.0, 45.0, 90.0, 135.0]:
+	# Four radial floor seam inlays framing the central float corridor (avoiding the shaft cutout)
+	for deg in [45.0, 90.0, 135.0]:
 		_add_box(dc, Vector3(0.025, 0.008, 7.6), Vector3(0.0, 0.004, 0.0), _mat_seam, Vector3(0.0, deg, 0.0))
+	_add_box(dc, Vector3(0.025, 0.008, 4.34), Vector3(0.0, 0.004, -1.63), _mat_seam)
+	_add_box(dc, Vector3(0.025, 0.008, 2.14), Vector3(0.0, 0.004, 2.73), _mat_seam)
 
 	# Zero-g foot restraint toe bars on deck (aft launch/hatch + forward window station)
 	for pos in [
@@ -419,12 +440,16 @@ func _build_deck_and_ceiling() -> void:
 		_add_box(dc, Vector3(0.026, 0.05, 0.032), pos + Vector3(-0.16, -0.022, 0.0), _mat_dark_trim)
 		_add_box(dc, Vector3(0.026, 0.05, 0.032), pos + Vector3(0.16, -0.022, 0.0), _mat_dark_trim)
 
-	# Visual floor hatch fixture (continuity with landed Deck 1 -> Airlock shaft; non-functional in zero-g)
-	_add_box(dc, Vector3(1.10, 0.022, 1.10), Vector3(0.0, 0.011, 1.10), _mat_dark_trim)
+	# Functional hinged floor hatch plate ("HATCH — BEGIN DESCENT") over the shaft cutout
 	_add_box(dc, Vector3(1.18, 0.016, 0.05), Vector3(0.0, 0.014, 0.54), _mat_light_strip)
 	_add_box(dc, Vector3(1.18, 0.016, 0.05), Vector3(0.0, 0.014, 1.66), _mat_light_strip)
 	_add_box(dc, Vector3(0.05, 0.016, 1.10), Vector3(-0.56, 0.014, 1.10), _mat_light_strip)
 	_add_box(dc, Vector3(0.05, 0.016, 1.10), Vector3(0.56, 0.014, 1.10), _mat_light_strip)
+	_floor_hatch_pivot = Node3D.new()
+	_floor_hatch_pivot.name = "FloatFloorHatchPivot"
+	_floor_hatch_pivot.position = Vector3(-0.55, 0.011, 1.10)
+	dc.add_child(_floor_hatch_pivot)
+	_add_box(_floor_hatch_pivot, Vector3(1.10, 0.022, 1.10), Vector3(0.55, 0.0, 0.0), _mat_dark_trim)
 	var hatch_lbl := Label3D.new()
 	hatch_lbl.text = "HATCH — BEGIN DESCENT"
 	hatch_lbl.double_sided = false
@@ -433,9 +458,9 @@ func _build_deck_and_ceiling() -> void:
 	hatch_lbl.modulate = Color(0.68, 0.94, 1.0)
 	hatch_lbl.outline_size = 5
 	hatch_lbl.outline_modulate = Color(0.04, 0.08, 0.14)
-	hatch_lbl.position = Vector3(0.0, 0.04, 1.10)
+	hatch_lbl.position = Vector3(0.55, 0.029, 0.0)
 	hatch_lbl.rotation_degrees = Vector3(-90.0, 0.0, 0.0)
-	dc.add_child(hatch_lbl)
+	_floor_hatch_pivot.add_child(hatch_lbl)
 
 	# 8 radial structural ribs framing the overhead axial hatch collar + 4 clean linear LED light bars
 	for i in range(8):
@@ -679,8 +704,7 @@ func _build_crew_seats() -> void:
 		var sit_anc := s.get_node_or_null("SitAnchor") as Marker3D
 		if sit_anc:
 			seat_anchors[seat_id] = sit_anc
-		if seat_id == "seat_port":
-			_build_seatbelt_rig(s)
+		_build_seatbelt_rig(s, seat_id)
 		var seat_basis := Basis.from_euler(Vector3(0.0, deg_to_rad(float(cfg["yaw"])), 0.0))
 		var seat_center: Vector3 = cfg["pos"] + seat_basis * Vector3(0.0, 0.72, 0.02)
 		fixture_colliders.append({
@@ -691,11 +715,11 @@ func _build_crew_seats() -> void:
 		})
 
 
-func _build_seatbelt_rig(chair: Node3D) -> void:
-	_belt_root = Node3D.new()
-	_belt_root.name = "SeatbeltRig"
-	chair.add_child(_belt_root)
-	_belt_root.visible = false
+func _build_seatbelt_rig(chair: Node3D, seat_id: String = "seat_port") -> void:
+	var belt_root := Node3D.new()
+	belt_root.name = "SeatbeltRig_" + seat_id
+	chair.add_child(belt_root)
+	belt_root.visible = false
 	belt_tri_count = 0
 
 	var m_strap := StandardMaterial3D.new()
@@ -708,82 +732,118 @@ func _build_seatbelt_rig(chair: Node3D) -> void:
 	m_buckle.roughness = 0.35
 	m_buckle.metallic = 0.72
 
-	_buckle_latch_mat = StandardMaterial3D.new()
-	_buckle_latch_mat.albedo_color = Color(0.95, 0.56, 0.14)
-	_buckle_latch_mat.emission_enabled = true
-	_buckle_latch_mat.emission = Color(0.95, 0.56, 0.14)
-	_buckle_latch_mat.emission_energy_multiplier = 1.6
+	var latch_mat := StandardMaterial3D.new()
+	latch_mat.albedo_color = Color(0.95, 0.56, 0.14)
+	latch_mat.emission_enabled = true
+	latch_mat.emission = Color(0.95, 0.56, 0.14)
+	latch_mat.emission_energy_multiplier = 1.6
 
 	# Diagonal shoulder harness straps + lap strap + clickable center buckle (60 tris total)
-	_belt_left = MeshInstance3D.new()
+	var b_left := MeshInstance3D.new()
 	var blm := BoxMesh.new(); blm.size = Vector3(0.055, 0.54, 0.022)
-	_belt_left.mesh = blm; _belt_left.material_override = m_strap
-	_belt_left.position = Vector3(-0.09, 0.76, -0.15)
-	_belt_left.rotation_degrees = Vector3(14.0, 0.0, -22.0)
-	_belt_left.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_belt_root.add_child(_belt_left)
+	b_left.mesh = blm; b_left.material_override = m_strap
+	b_left.position = Vector3(-0.09, 0.76, -0.15)
+	b_left.rotation_degrees = Vector3(14.0, 0.0, -22.0)
+	b_left.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	belt_root.add_child(b_left)
 	belt_tri_count += 12
 
-	_belt_right = MeshInstance3D.new()
+	var b_right := MeshInstance3D.new()
 	var brm := BoxMesh.new(); brm.size = Vector3(0.055, 0.54, 0.022)
-	_belt_right.mesh = brm; _belt_right.material_override = m_strap
-	_belt_right.position = Vector3(0.09, 0.76, -0.15)
-	_belt_right.rotation_degrees = Vector3(14.0, 0.0, 22.0)
-	_belt_right.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_belt_root.add_child(_belt_right)
+	b_right.mesh = brm; b_right.material_override = m_strap
+	b_right.position = Vector3(0.09, 0.76, -0.15)
+	b_right.rotation_degrees = Vector3(14.0, 0.0, 22.0)
+	b_right.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	belt_root.add_child(b_right)
 	belt_tri_count += 12
 
-	_belt_lap = MeshInstance3D.new()
+	var b_lap := MeshInstance3D.new()
 	var lpm := BoxMesh.new(); lpm.size = Vector3(0.42, 0.055, 0.028)
-	_belt_lap.mesh = lpm; _belt_lap.material_override = m_strap
-	_belt_lap.position = Vector3(0.0, 0.53, -0.17)
-	_belt_lap.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_belt_root.add_child(_belt_lap)
+	b_lap.mesh = lpm; b_lap.material_override = m_strap
+	b_lap.position = Vector3(0.0, 0.53, -0.17)
+	b_lap.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	belt_root.add_child(b_lap)
 	belt_tri_count += 12
 
-	_buckle_node = Node3D.new()
-	_buckle_node.name = "SeatbeltBuckle"
-	# Armrest-forward release pod in the seated player's guaranteed default forward view (-28 deg)
-	_buckle_node.position = Vector3(0.16, 1.04, -0.44)
-	_belt_root.add_child(_buckle_node)
+	var buckle_node := Node3D.new()
+	buckle_node.name = "SeatbeltBuckle"
+	# Armrest-forward release pod pulled inward/forward so full "UNBUCKLE" reads in default view
+	buckle_node.position = Vector3(0.06, 1.00, -0.48)
+	belt_root.add_child(buckle_node)
 
 	var b_body := MeshInstance3D.new()
 	var bbm := BoxMesh.new(); bbm.size = Vector3(0.18, 0.09, 0.06)
 	b_body.mesh = bbm; b_body.material_override = m_buckle
 	b_body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_buckle_node.add_child(b_body)
+	buckle_node.add_child(b_body)
 	belt_tri_count += 12
 
 	var b_latch := MeshInstance3D.new()
 	var bltm := BoxMesh.new(); bltm.size = Vector3(0.14, 0.055, 0.068)
-	b_latch.mesh = bltm; b_latch.material_override = _buckle_latch_mat
+	b_latch.mesh = bltm; b_latch.material_override = latch_mat
 	b_latch.position = Vector3(0.0, 0.0, -0.004)
 	b_latch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_buckle_node.add_child(b_latch)
+	buckle_node.add_child(b_latch)
 	belt_tri_count += 12
 
 	var unbuckle_lbl := Label3D.new()
 	unbuckle_lbl.text = "UNBUCKLE"
 	unbuckle_lbl.double_sided = false
-	unbuckle_lbl.pixel_size = 0.0014
-	unbuckle_lbl.font_size = 38
+	unbuckle_lbl.pixel_size = 0.0011
+	unbuckle_lbl.font_size = 32
 	unbuckle_lbl.modulate = Color(1.0, 0.96, 0.85)
 	unbuckle_lbl.outline_size = 6
 	unbuckle_lbl.outline_modulate = Color(0.08, 0.04, 0.02)
-	unbuckle_lbl.position = Vector3(0.0, 0.068, 0.015)
+	unbuckle_lbl.position = Vector3(0.0, 0.062, 0.015)
 	unbuckle_lbl.rotation_degrees = Vector3(-28.0, 0.0, 0.0)
-	_buckle_node.add_child(unbuckle_lbl)
+	buckle_node.add_child(unbuckle_lbl)
+
+	_belt_roots[seat_id] = belt_root
+	_buckle_nodes[seat_id] = buckle_node
+	_belt_parts[seat_id] = {"left": b_left, "right": b_right, "lap": b_lap, "buckle": buckle_node, "latch_mat": latch_mat}
+	if seat_id == "seat_port":
+		_belt_root = belt_root
+		_belt_left = b_left
+		_belt_right = b_right
+		_belt_lap = b_lap
+		_buckle_node = buckle_node
+		_buckle_latch_mat = latch_mat
 
 
-func set_seatbelt_visible(vis: bool) -> void:
-	if _belt_root:
-		_belt_root.visible = vis
+func set_seatbelt_visible(vis: bool, seat_id: String = "") -> void:
+	if seat_id.is_empty():
+		for sid in _belt_roots.keys():
+			var br := _belt_roots[sid] as Node3D
+			if br:
+				br.visible = vis
+	else:
+		for sid in _belt_roots.keys():
+			var br := _belt_roots[sid] as Node3D
+			if br:
+				br.visible = vis and (str(sid) == seat_id)
 
 
-func get_buckle_world_pos() -> Vector3:
-	if _buckle_node and is_instance_valid(_buckle_node):
-		return _buckle_node.global_position
+func get_buckle_world_pos(seat_id: String = "seat_port") -> Vector3:
+	var bn := _buckle_nodes.get(seat_id, _buckle_node) as Node3D
+	if bn and is_instance_valid(bn):
+		return bn.global_position
 	return Vector3(-1.82, 0.54, 0.85)
+
+
+func open_floor_hatch() -> void:
+	_floor_hatch_open = true
+
+
+func reset_floor_hatch() -> void:
+	_floor_hatch_open = false
+	if _floor_hatch_pivot:
+		_floor_hatch_pivot.rotation_degrees.z = 0.0
+
+
+func _process(dt: float) -> void:
+	if _floor_hatch_pivot:
+		var tgt_z := -92.0 if _floor_hatch_open else 0.0
+		_floor_hatch_pivot.rotation_degrees.z = lerpf(_floor_hatch_pivot.rotation_degrees.z, tgt_z, clampf(dt * 7.5, 0.0, 1.0))
 
 
 func animate_unbuckle(t: float) -> void:

@@ -252,6 +252,7 @@ var _reactor_yard: Node3D = null
 var _viper_rover: Node3D = null
 var _visor_comm_lbl: Label3D = null
 var _visor_comm_timer := 0.0
+var _visor_hatch_lbl: Label3D = null
 var _surface_crew_idx := 0
 const SURFACE_CREW_LINES := [
 	"Haul the canisters from the prospect field up the elevator to the Deck 2 hopper — ISRU splits H2O, O2, and H2.",
@@ -1776,6 +1777,22 @@ void fragment() {
 	_visor_comm_lbl.visible = false
 	_head_rig.add_child(_visor_comm_lbl)
 
+	_visor_hatch_lbl = Label3D.new()
+	_visor_hatch_lbl.name = "SurfaceVisorHatchPrompt"
+	_visor_hatch_lbl.double_sided = false
+	_visor_hatch_lbl.pixel_size = 0.00125
+	_visor_hatch_lbl.font_size = 24
+	_visor_hatch_lbl.modulate = Color(1.0, 0.90, 0.45, 0.98)
+	_visor_hatch_lbl.outline_modulate = Color(0.04, 0.05, 0.09, 0.95)
+	_visor_hatch_lbl.outline_size = 8
+	_visor_hatch_lbl.no_depth_test = true
+	_visor_hatch_lbl.render_priority = 40
+	_visor_hatch_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_visor_hatch_lbl.width = 560.0
+	_visor_hatch_lbl.position = Vector3(0.0, -0.06, -1.10)
+	_visor_hatch_lbl.visible = false
+	_head_rig.add_child(_visor_hatch_lbl)
+
 	# SpaceX Unit HUD panel (always readable in lower-left peripheral)
 	panel = BeatPanel.new()
 	panel.name = "UnitHudPanel"
@@ -3261,6 +3278,22 @@ func _process(delta: float) -> void:
 		_visor_comm_timer = maxf(0.0, _visor_comm_timer - dt)
 		if _visor_comm_timer <= 0.0 and _visor_comm_lbl:
 			_visor_comm_lbl.visible = false
+	if _visor_hatch_lbl:
+		var show_hatch_p := false
+		if mode == Mode.WALKING and _on_airlock_deck and _floor_hatch_asm and _floor_hatch_ctrl:
+			var f_st := int(_floor_hatch_ctrl.get("state"))
+			if not (f_st in [2, 3, 4, 5]):
+				var near_shaft := Vector2(player_pos.x, player_pos.z - 1.50).length() <= 2.35
+				var looking_shaft := false
+				if _head_rig:
+					var eye_o := _head_rig.global_position
+					var eye_d := -_head_rig.global_basis.z.normalized()
+					var s_box := AABB(Vector3(-0.90, -0.45, -0.90), Vector3(1.80, 0.90, 1.80)) if _player_deck == 1 else AABB(Vector3(-0.90, -3.00, -0.90), Vector3(1.80, 3.45, 1.80))
+					looking_shaft = _ray_aabb_dist(eye_o, eye_d, _floor_hatch_asm.global_transform, s_box, 5.5) < INF
+				if near_shaft or looking_shaft:
+					_visor_hatch_lbl.text = "CLICK FLOOR HATCH — DESCEND TO AIRLOCK DECK" if _player_deck == 1 else "CLICK HATCH / LADDER — RETURN TO CABIN DECK"
+					show_hatch_p = true
+		_visor_hatch_lbl.visible = show_hatch_p
 	if _viper_rover:
 		_viper_rover.call("set_mast_pan", sin(_total_t * 0.65) * 60.0)
 
@@ -4044,7 +4077,7 @@ func _is_hatch_locked(hatch_id: String) -> bool:
 		return false
 	var step := _objectives.current_idx
 	if hatch_id == "deck1_floor":
-		return step < 1
+		return false
 	elif hatch_id == "airlock_inner":
 		return step < 2
 	elif hatch_id == "airlock_outer":
@@ -4071,13 +4104,7 @@ func _can_activate_hatch(hatch_id: String) -> bool:
 	if not ctrl:
 		return false
 	var st := int(ctrl.get("state"))
-	if hatch_id == "deck1_floor" and _hatch_needs_exit.get(hatch_id, false):
-		# Edge-triggered re-arm for floor shaft: must leave destination zone (ARRIVED -> IDLE) before re-arming.
-		if st == 6:
-			return false
-		_hatch_needs_exit.erase(hatch_id)
-		print("[HATCH] REARMED hatch=%s" % hatch_id)
-	elif _hatch_needs_exit.get(hatch_id, false):
+	if _hatch_needs_exit.get(hatch_id, false):
 		_hatch_needs_exit.erase(hatch_id)
 		print("[HATCH] REARMED hatch=%s" % hatch_id)
 	return bool(ctrl.call("can_activate"))
@@ -4265,7 +4292,8 @@ func handle_world_tap(ray_orig: Vector3, ray_dir: Vector3) -> bool:
 
 	if _on_airlock_deck:
 		if _floor_hatch_asm:
-			var df := _ray_aabb_dist(ray_orig, ray_dir, _floor_hatch_asm.global_transform, AABB(Vector3(-0.75, -0.25, -0.75), Vector3(2.30, 0.65, 1.50)), max_dist)
+			var f_box := AABB(Vector3(-0.90, -0.45, -0.90), Vector3(1.80, 0.90, 1.80)) if _player_deck == 1 else AABB(Vector3(-0.90, -3.00, -0.90), Vector3(1.80, 3.45, 1.80))
+			var df := _ray_aabb_dist(ray_orig, ray_dir, _floor_hatch_asm.global_transform, f_box, max_dist)
 			if df < best_d:
 				best_d = df; best_kind = "deck1_floor"
 		if _inner_hatch_asm:
