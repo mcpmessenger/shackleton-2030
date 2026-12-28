@@ -4,7 +4,7 @@ extends RefCounted
 
 const DEFAULT_STEPS := [
 	{"id": "descend_to_surface", "text": "Descend to the surface (prospect -> extract -> haul -> process -> bank)", "anchor": "float_descent_hatch", "event": "descent_started"},
-	{"id": "take_floor_hatch", "text": "Take the floor hatch down to the airlock deck", "anchor": "deck1_floor_hatch", "event": "deck_transit_airlock"},
+	{"id": "take_floor_hatch", "text": "Take the floor hatch down to Deck 2 airlock", "anchor": "deck1_floor_hatch", "event": "deck_transit_airlock"},
 	{"id": "cycle_airlock_out", "text": "Enter the airlock and cycle out", "anchor": "airlock_inner_door", "event": "airlock_cycle_out_done"},
 	{"id": "ride_elevator_down", "text": "Board the elevator and ride it down", "anchor": "elevator_platform", "event": "elevator_bottom_exit"},
 	{"id": "scan_shadow_ice", "text": "Cross into the permanent shadow and scan for ice", "anchor": "shadow_entry_point", "event": "prospect_scan_shadow"},

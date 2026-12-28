@@ -376,7 +376,7 @@ func build(verify_cfg: Dictionary = {}) -> void:
 	_click_move_beacon.visible = false
 	add_child(_click_move_beacon)
 	print("[UX] MAP_OPEN loc=cabin_deck")
-	_say("cabin_deck_wake", "Unit OPT-SHK-01 awake on Deck 1 — Cabin Deck. Follow the lit floor hatch down to the airlock deck.")
+	_say("cabin_deck_wake", "Unit OPT-SHK-01 awake in Deck 1 berths. Follow the lit floor hatch down to Deck 2 airlock.")
 	_refresh_hud(true)
 
 
@@ -1040,7 +1040,7 @@ func _build_elevator() -> void:
 	_inner_hatch_ctrl.set("from_id", "airlock_deck")
 	_inner_hatch_ctrl.set("to_id", "airlock")
 	_inner_hatch_ctrl.set("destination_text", "AIRLOCK")
-	_inner_hatch_ctrl.set("return_destination_text", "AIRLOCK DECK")
+	_inner_hatch_ctrl.set("return_destination_text", "DECK 2 AIRLOCK")
 	var inner_pts: Array[Vector3] = [Vector3(0.0, 0.0, 0.75), Vector3(0.0, -0.20, 0.0), Vector3(0.0, 0.0, -1.00)]
 	_inner_hatch_ctrl.set("path_points", inner_pts)
 	_inner_hatch_ctrl.set("glide_speed", 1.8)
@@ -1090,8 +1090,8 @@ func _build_elevator() -> void:
 	# In-world signage at deck boarding point ("ELEVATOR") & deck markers
 	for sspec in [
 		{"txt": "ELEVATOR", "pos": Vector3(-0.82, 1.44, 4.72), "yaw": 180.0},
-		{"txt": "DECK 2 — AIRLOCK", "pos": Vector3(-1.20, 2.05, 1.75), "yaw": 90.0},
-		{"txt": "DECK 1 — CABIN ↑", "pos": Vector3(0.0, 1.95, 0.96), "yaw": 0.0},
+		{"txt": "DECK 2 AIRLOCK", "pos": Vector3(-1.20, 2.05, 1.75), "yaw": 90.0},
+		{"txt": "DECK 1 BERTHS ↑", "pos": Vector3(0.0, 1.95, 0.96), "yaw": 0.0},
 	]:
 		var lbl := Label3D.new()
 		lbl.text = sspec["txt"]
@@ -1215,8 +1215,8 @@ func _build_elevator() -> void:
 	_floor_hatch_ctrl.set_script(HATCH_TRANSIT_SCRIPT)
 	_floor_hatch_ctrl.set("from_id", "cabin_deck")
 	_floor_hatch_ctrl.set("to_id", "airlock_deck")
-	_floor_hatch_ctrl.set("destination_text", "AIRLOCK DECK")
-	_floor_hatch_ctrl.set("return_destination_text", "CABIN DECK")
+	_floor_hatch_ctrl.set("destination_text", "DECK 2 AIRLOCK")
+	_floor_hatch_ctrl.set("return_destination_text", "DECK 1 BERTHS")
 	var floor_pts: Array[Vector3] = [
 		Vector3(0.0, 0.0, -0.85),
 		Vector3(0.0, 0.08, 0.0),
@@ -1271,7 +1271,7 @@ func _build_elevator() -> void:
 
 	# Deck 1 signage ("DECK 1 — CABIN" on forward bulkhead)
 	for d1s in [
-		{"txt": "DECK 1 — CABIN", "pos": Vector3(0.0, 2.02, 2.48), "yaw": 180.0, "sz": 42},
+		{"txt": "DECK 1 BERTHS", "pos": Vector3(0.0, 2.02, 2.48), "yaw": 180.0, "sz": 42},
 	]:
 		var d1lbl := Label3D.new()
 		d1lbl.text = d1s["txt"]
@@ -2034,7 +2034,7 @@ func _execute_phase_step() -> void:
 		_objectives.notify_event("deck_transit_airlock")
 		_update_guide_light()
 		print("[DECK] TRANSIT from=cabin to=airlock pos=(0.00,35.00,2.04)")
-		_say("deck2_arrive", "Deck 2 — Airlock Deck. Follow the lit frame forward to the airlock.")
+		_say("deck2_arrive", "Deck 2 airlock. Follow the lit frame forward to the airlock.")
 	elif idx == 2:
 		_on_airlock_deck = true
 		_player_deck = 2
@@ -2375,14 +2375,14 @@ func exit_rover() -> void:
 
 func _register_actions() -> void:
 	_registry.clear()
-	_registry.register_action("deck1_hatch_down", "CLIMB DOWN — AIRLOCK DECK",
+	_registry.register_action("deck1_hatch_down", "CLIMB DOWN — DECK 2 AIRLOCK",
 		func() -> bool: return mode == Mode.WALKING and _on_airlock_deck and _player_deck == 1 and _can_activate_hatch("deck1_floor"),
-		func() -> String: return "STEP CLOSER — AIRLOCK DECK",
+		func() -> String: return "STEP CLOSER — DECK 2 AIRLOCK",
 		func() -> void: _try_activate_hatch("deck1_floor")
 	)
-	_registry.register_action("deck2_hatch_up", "CLIMB UP — CABIN DECK",
+	_registry.register_action("deck2_hatch_up", "CLIMB UP — DECK 1 BERTHS",
 		func() -> bool: return mode == Mode.WALKING and _on_airlock_deck and _player_deck == 2 and player_pos.z <= 2.35 and _can_activate_hatch("deck1_floor"),
-		func() -> String: return "STEP CLOSER — CABIN DECK",
+		func() -> String: return "STEP CLOSER — DECK 1 BERTHS",
 		func() -> void: _try_activate_hatch("deck1_floor")
 	)
 	_registry.register_action("airlock_inner_in", "ENTER AIRLOCK",
@@ -2390,9 +2390,9 @@ func _register_actions() -> void:
 		func() -> String: return "STEP CLOSER — AIRLOCK",
 		func() -> void: _try_activate_hatch("airlock_inner")
 	)
-	_registry.register_action("airlock_inner_out", "EXIT TO AIRLOCK DECK",
+	_registry.register_action("airlock_inner_out", "EXIT TO DECK 2 AIRLOCK",
 		func() -> bool: return mode == Mode.WALKING and _on_airlock_deck and _player_deck == 2 and player_pos.z >= AIRLOCK_INNER_Z and _can_activate_hatch("airlock_inner"),
-		func() -> String: return "STEP CLOSER — AIRLOCK DECK",
+		func() -> String: return "STEP CLOSER — DECK 2 AIRLOCK",
 		func() -> void: _try_activate_hatch("airlock_inner")
 	)
 	_registry.register_action("airlock_outer_out", "EXIT TO ELEVATOR DECK",
@@ -2837,7 +2837,10 @@ func _build_console_state() -> Dictionary:
 	for md in _survey_markers:
 		m_pts.append(md["pos"])
 	var mode_names := ["ELEVATOR", "EVA WALK", "LTV DRIVE"]
-	var mode_lbl: String = ("DECK 1 · CABIN" if _player_deck == 1 else "DECK 2 · AIRLOCK") if (mode == Mode.WALKING and _on_airlock_deck) else mode_names[mode]
+	var mode_lbl: String = ("DECK 1 BERTHS" if _player_deck == 1 else "DECK 2 AIRLOCK") if (mode == Mode.WALKING and _on_airlock_deck) else mode_names[mode]
+	var p_zone := "elevator" if mode == Mode.ELEVATOR else (("deck1_berths" if _player_deck == 1 else "deck2_airlock") if _on_airlock_deck else "surface")
+	var anc := _objectives.get_current_anchor() if _objectives else ""
+	var o_zone := "deck1_berths" if anc == "deck1_floor_hatch" else ("deck2_airlock" if anc in ["airlock_inner_door", "airlock_outer_door"] else ("elevator" if anc == "elevator" else "surface"))
 	var status_lvl := "nominal"
 	if o2_pct < 25.0 or power_pct < 25.0 or dust_pct > 85.0:
 		status_lvl = "warning"
@@ -2856,6 +2859,9 @@ func _build_console_state() -> Dictionary:
 		"dust_pct": dust_pct,
 		"headlights": headlights_on,
 		"mode_label": mode_lbl,
+		"in_cabin": false,
+		"player_zone": p_zone,
+		"objective_zone": o_zone,
 		"inner_door_open": _inner_door_open,
 		"outer_door_open": _outer_door_open,
 		"airlock_pressure": p_state,
@@ -2949,13 +2955,13 @@ func _sync_companion_in_rover() -> void:
 func _register_interact_points() -> void:
 	_interact.clear_points()
 	_interact.register_point(
-		"deck1_hatch_down", "CLIMB DOWN — AIRLOCK DECK", Vector3(0.0, DECK1_Y, 0.85), 2.2,
+		"deck1_hatch_down", "CLIMB DOWN — DECK 2 AIRLOCK", Vector3(0.0, DECK1_Y, 0.85), 2.2,
 		func() -> bool: return mode == Mode.WALKING and _on_airlock_deck and _player_deck == 1 and _can_activate_hatch("deck1_floor"),
 		func() -> void:
 			_try_activate_hatch("deck1_floor")
 	)
 	_interact.register_point(
-		"deck2_hatch_up", "CLIMB UP — CABIN DECK", Vector3(0.0, ELEVATOR_TOP_Y, 1.50), 2.2,
+		"deck2_hatch_up", "CLIMB UP — DECK 1 BERTHS", Vector3(0.0, ELEVATOR_TOP_Y, 1.50), 2.2,
 		func() -> bool: return mode == Mode.WALKING and _on_airlock_deck and _player_deck == 2 and player_pos.z <= 2.35 and _can_activate_hatch("deck1_floor"),
 		func() -> void:
 			_try_activate_hatch("deck1_floor")
@@ -2967,7 +2973,7 @@ func _register_interact_points() -> void:
 			_try_activate_hatch("airlock_inner")
 	)
 	_interact.register_point(
-		"airlock_inner_out", "EXIT TO AIRLOCK DECK", Vector3(0.0, ELEVATOR_TOP_Y, 3.10), 2.0,
+		"airlock_inner_out", "EXIT TO DECK 2 AIRLOCK", Vector3(0.0, ELEVATOR_TOP_Y, 3.10), 2.0,
 		func() -> bool: return mode == Mode.WALKING and _on_airlock_deck and _player_deck == 2 and player_pos.z >= AIRLOCK_INNER_Z and _can_activate_hatch("airlock_inner"),
 		func() -> void:
 			_try_activate_hatch("airlock_inner")
@@ -3339,7 +3345,7 @@ func _process(delta: float) -> void:
 					var s_box := AABB(Vector3(-0.90, -0.45, -0.90), Vector3(1.80, 0.90, 1.80)) if _player_deck == 1 else AABB(Vector3(-0.65, -1.80, -0.70), Vector3(1.30, 2.25, 1.05))
 					looking_shaft = _ray_aabb_dist(eye_o, eye_d, _floor_hatch_asm.global_transform, s_box, 5.5) < INF
 				if near_shaft or looking_shaft:
-					_visor_hatch_lbl.text = "CLICK THE HATCH — DOWN TO THE AIRLOCK DECK" if _player_deck == 1 else "CLICK HATCH / LADDER — RETURN TO CABIN DECK"
+					_visor_hatch_lbl.text = "CLICK THE HATCH — DOWN TO DECK 2 AIRLOCK" if _player_deck == 1 else "CLICK HATCH / LADDER — RETURN TO DECK 1 BERTHS"
 					show_hatch_p = true
 		_visor_hatch_lbl.visible = show_hatch_p
 	if _viper_rover:
@@ -3695,7 +3701,7 @@ func _tick_walking(dt: float) -> void:
 						look_yaw = _look.yaw
 						look_pitch = _look.pitch
 					if _visor_comm_lbl:
-						_visor_comm_lbl.text = "AIRLOCK DECK — CLICK INNER HATCH OR WALK DECK"
+						_visor_comm_lbl.text = "DECK 2 AIRLOCK — CLICK INNER HATCH OR WALK DECK"
 						_visor_comm_lbl.visible = true
 						_visor_comm_timer = 5.0
 					print("[DECK] FALL_LANDED to=airlock pos=(%.2f,%.2f,%.2f)" % [player_pos.x, player_pos.y, player_pos.z])
@@ -4081,17 +4087,17 @@ func _connect_hatch_signals(hatch_name: String, ctrl: Node3D) -> void:
 					look_yaw = _look.yaw
 					look_pitch = _look.pitch
 				if _visor_comm_lbl:
-					_visor_comm_lbl.text = "AIRLOCK DECK — CLICK INNER HATCH OR WALK DECK"
+					_visor_comm_lbl.text = "DECK 2 AIRLOCK — CLICK INNER HATCH OR WALK DECK"
 					_visor_comm_lbl.visible = true
 					_visor_comm_timer = 5.0
 				print("[DECK] TRANSIT from=cabin to=airlock pos=(%.2f,%.2f,%.2f)" % [player_pos.x, player_pos.y, player_pos.z])
 				if _objectives and _objectives.notify_event("deck_transit_airlock"):
 					_update_guide_light()
-				_say("deck2_arrive", "Deck 2 — Airlock Deck. Follow the lit frame forward to the airlock.")
+				_say("deck2_arrive", "Deck 2 airlock. Follow the lit frame forward to the airlock.")
 			elif to_id == "cabin_deck":
 				_player_deck = 1
 				print("[DECK] TRANSIT from=airlock to=cabin pos=(%.2f,%.2f,%.2f)" % [player_pos.x, player_pos.y, player_pos.z])
-				_say("deck1_arrive", "Returned to Deck 1 — Cabin Deck.")
+				_say("deck1_arrive", "Returned to Deck 1 berths.")
 		elif hatch_name == "airlock_inner":
 			if to_id == "airlock":
 				_airlock_inner_entered = true
@@ -4182,9 +4188,9 @@ func _can_activate_hatch(hatch_id: String) -> bool:
 
 func _hatch_dest_label(hatch_id: String) -> String:
 	if hatch_id == "deck1_floor":
-		return "AIRLOCK DECK" if _player_deck == 1 else "CABIN DECK"
+		return "DECK 2 AIRLOCK" if _player_deck == 1 else "DECK 1 BERTHS"
 	elif hatch_id == "airlock_inner":
-		return "AIRLOCK" if player_pos.z < AIRLOCK_INNER_Z else "AIRLOCK DECK"
+		return "AIRLOCK" if player_pos.z < AIRLOCK_INNER_Z else "DECK 2 AIRLOCK"
 	elif hatch_id == "airlock_outer":
 		return "ELEVATOR DECK" if player_pos.z <= AIRLOCK_OUTER_Z else "AIRLOCK"
 	return "HATCH"
@@ -4620,7 +4626,7 @@ func sync_camera_origin(menu_origin: XROrigin3D, menu_cam: XRCamera3D) -> void:
 func _refresh_hud(_force: bool) -> void:
 	if panel:
 		var mode_names := ["ELEVATOR", "EVA WALK", "LTV DRIVE"]
-		var mode_lbl: String = ("DECK 1 · CABIN" if _player_deck == 1 else "DECK 2 · AIRLOCK") if (mode == Mode.WALKING and _on_airlock_deck) else mode_names[mode]
+		var mode_lbl: String = ("DECK 1 BERTHS" if _player_deck == 1 else "DECK 2 AIRLOCK") if (mode == Mode.WALKING and _on_airlock_deck) else mode_names[mode]
 		var btns: Array = []
 		if mode == Mode.ELEVATOR:
 			btns = [
@@ -4642,13 +4648,13 @@ func _refresh_hud(_force: bool) -> void:
 				var cid := str(ctx.get("id", ""))
 				var lbl := str(ctx["label"])
 				if cid == "deck1_hatch_down" and _is_hatch_locked("deck1_floor"):
-					lbl = "LOCKED — AIRLOCK DECK"
+					lbl = "LOCKED — DECK 2 AIRLOCK"
 				elif cid == "deck2_hatch_up" and _is_hatch_locked("deck1_floor"):
-					lbl = "LOCKED — CABIN DECK"
+					lbl = "LOCKED — DECK 1 BERTHS"
 				elif cid == "airlock_inner_in" and _is_hatch_locked("airlock_inner"):
 					lbl = "LOCKED — AIRLOCK"
 				elif cid == "airlock_inner_out" and _is_hatch_locked("airlock_inner"):
-					lbl = "LOCKED — AIRLOCK DECK"
+					lbl = "LOCKED — DECK 2 AIRLOCK"
 				elif cid == "airlock_outer_out" and _is_hatch_locked("airlock_outer"):
 					lbl = "LOCKED — ELEVATOR DECK"
 				elif cid == "airlock_outer_in" and _is_hatch_locked("airlock_outer"):

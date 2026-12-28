@@ -32,6 +32,7 @@ class _PanelCanvas extends Control:
 	var metrics: Array = []   # [{label, value}]
 	var bars: Array = []      # [{label, pct, text, color_tag}]
 	var buttons: Array = []   # [{id, label, rect: Rect2, accent: bool}]
+	var spatial_map: Dictionary = {}
 	var hover_id := ""
 	var hover_px := Vector2(-1.0, -1.0)
 	var is_fullscreen := false
@@ -47,6 +48,114 @@ class _PanelCanvas extends Control:
 
 	func _fs_btn_rect() -> Rect2:
 		return Rect2(size.x - 134, 14, 116, 38)
+
+	func _draw_spatial_map(sm: Dictionary, accent: Color, ok_col: Color, warn_col: Color, txt_main: Color, txt_dim: Color, line_dim: Color) -> void:
+		var r: Rect2 = sm.get("rect", Rect2(532, 74, 406, 256))
+		draw_rect(r, Color(0.03, 0.06, 0.11, 0.72), true)
+		draw_rect(r, line_dim, false, 1.2)
+		_t(Vector2(r.position.x + 12, r.position.y + 18), "SIDE SECTION · HULL R=4.5 M", 12, accent)
+
+		# Scaled vertical coordinates: y_m in [0.0 .. 52.1] -> sy inside diagram
+		var y_bot := r.end.y - 18.0
+		var y_top := r.position.y + 32.0
+		var sy := func(hm: float) -> float:
+			return lerpf(y_bot, y_top, clampf(hm / 52.1, 0.0, 1.0))
+		var cx := r.position.x + 92.0
+		var sx := func(zm: float) -> float:
+			return cx + zm * 7.2 # 4.5 m hull half-width = 32.4 px (64.8 px hull diameter)
+
+		# Lunar surface line (y = 0 m)
+		var surf_y: float = sy.call(0.0)
+		draw_line(Vector2(r.position.x + 12, surf_y), Vector2(r.end.x - 12, surf_y), Color(0.55, 0.62, 0.70, 0.85), 2.0)
+		_t(Vector2(r.end.x - 68, surf_y - 4), "SURFACE", 11, txt_dim)
+
+		# HLS hull outline (r=4.5 m cylinder y=0..40.5 m + ogive nose y=40.5..52.1 m)
+		var hull_pts := PackedVector2Array([
+			Vector2(sx.call(-4.5), sy.call(0.0)),
+			Vector2(sx.call(-4.5), sy.call(40.5)),
+			Vector2(sx.call(-3.2), sy.call(46.5)),
+			Vector2(sx.call(0.0), sy.call(52.1)),
+			Vector2(sx.call(3.2), sy.call(46.5)),
+			Vector2(sx.call(4.5), sy.call(40.5)),
+			Vector2(sx.call(4.5), sy.call(0.0)),
+		])
+		draw_polyline(hull_pts, Color(0.84, 0.89, 0.96, 0.92), 1.8, true)
+
+		# Float cabin level (y=40.5..44.7 m)
+		var fc_rect := Rect2(sx.call(-3.8), sy.call(44.5), sx.call(3.8) - sx.call(-3.8), sy.call(40.5) - sy.call(44.5))
+		draw_rect(fc_rect, Color(accent.r, accent.g, accent.b, 0.16), true)
+		draw_rect(fc_rect, accent, false, 1.0)
+
+		# Deck 1 berths (y=36.2..38.6 m)
+		var d1_rect := Rect2(sx.call(-4.2), sy.call(38.6), sx.call(4.2) - sx.call(-4.2), sy.call(36.2) - sy.call(38.6))
+		draw_rect(d1_rect, Color(accent.r, accent.g, accent.b, 0.14), true)
+		draw_rect(d1_rect, line_dim, false, 1.0)
+
+		# Deck 2 airlock bay (y=33.2..35.65 m) + Airlock cylinder + Blister crossing hull line (z=3.585..5.04 m)
+		var d2_rect := Rect2(sx.call(-4.2), sy.call(35.65), sx.call(2.4) - sx.call(-4.2), sy.call(33.2) - sy.call(35.65))
+		draw_rect(d2_rect, Color(accent.r, accent.g, accent.b, 0.14), true)
+		draw_rect(d2_rect, line_dim, false, 1.0)
+
+		# Deck shaft connecting Deck 1 <-> Deck 2 (z=1.50 m)
+		var sh_rect := Rect2(sx.call(0.95), sy.call(38.6), sx.call(2.05) - sx.call(0.95), sy.call(33.2) - sy.call(38.6))
+		draw_rect(sh_rect, Color(0.28, 0.78, 0.96, 0.30), true)
+		draw_rect(sh_rect, Color(0.28, 0.78, 0.96, 0.90), false, 1.0)
+
+		# Real airlock cylinder + exterior blister crossing the r=4.5 m hull line
+		var air_rect := Rect2(sx.call(2.285), sy.call(35.65), sx.call(4.885) - sx.call(2.285), sy.call(33.2) - sy.call(35.65))
+		draw_rect(air_rect, Color(0.20, 0.62, 0.86, 0.28), true)
+		draw_rect(air_rect, Color(0.45, 0.85, 1.0, 0.95), false, 1.2)
+		var blis_pts := PackedVector2Array([
+			Vector2(sx.call(4.50), sy.call(36.75)),
+			Vector2(sx.call(5.04), sy.call(35.70)),
+			Vector2(sx.call(5.04), sy.call(33.15)),
+			Vector2(sx.call(4.50), sy.call(32.05)),
+		])
+		draw_polyline(blis_pts, Color(0.98, 0.82, 0.36, 0.95), 2.0, false)
+
+		# Exterior elevator shaft from Deck 2 (y=33.2 m) down to surface (y=0 m) at z=5.4 m
+		var el_x: float = sx.call(5.45)
+		draw_line(Vector2(el_x, sy.call(33.2)), Vector2(el_x, surf_y), Color(0.55, 0.74, 0.90, 0.75), 1.6)
+		draw_rect(Rect2(el_x - 5.0, sy.call(33.2) - 4.0, 10.0, 6.0), accent, false, 1.2)
+
+		# Space labels with leader lines
+		var lbl_x := r.position.x + 196.0
+		var spaces := [
+			{"id": "float_cabin", "label": "Float cabin", "p": Vector2(sx.call(2.5), sy.call(42.5)), "ly": sy.call(43.5)},
+			{"id": "deck1_berths", "label": "Deck 1 berths", "p": Vector2(sx.call(3.8), sy.call(37.4)), "ly": sy.call(37.4)},
+			{"id": "deck2_airlock", "label": "Deck 2 airlock", "p": Vector2(sx.call(5.04), sy.call(34.4)), "ly": sy.call(31.2)},
+		]
+		var zone_pts := {
+			"float_cabin": Vector2(sx.call(0.0), sy.call(42.5)),
+			"deck1_berths": Vector2(sx.call(0.0), sy.call(37.4)),
+			"deck2_airlock": Vector2(sx.call(3.6), sy.call(34.4)),
+			"elevator": Vector2(el_x, sy.call(17.0)),
+			"surface": Vector2(sx.call(6.2), surf_y - 4.0),
+		}
+		for sp in spaces:
+			var p0: Vector2 = sp["p"]
+			var ly: float = sp["ly"]
+			draw_line(p0, Vector2(lbl_x - 6.0, ly - 4.0), line_dim, 1.0)
+			_t(Vector2(lbl_x, ly), str(sp["label"]), 13, txt_main)
+
+		# Player ("YOU ARE HERE") and Objective ("★ OBJ") markers
+		var cur_zone := str(sm.get("player_zone", "float_cabin"))
+		var obj_zone := str(sm.get("objective_zone", "float_cabin"))
+		var p_pt: Vector2 = zone_pts.get(cur_zone, zone_pts["float_cabin"])
+		var o_pt: Vector2 = zone_pts.get(obj_zone, zone_pts["float_cabin"])
+		draw_circle(p_pt, 5.5, ok_col)
+		draw_arc(p_pt, 8.5, 0.0, TAU, 16, ok_col, 1.8, true)
+		_t(Vector2(lbl_x, r.end.y - 34.0), "● YOU ARE HERE", 12, ok_col)
+		var star_col := Color(1.0, 0.80, 0.24)
+		var d_off := Vector2(6.5, 0.0) if p_pt.distance_to(o_pt) < 8.0 else Vector2.ZERO
+		draw_colored_polygon(PackedVector2Array([
+			o_pt + d_off + Vector2(0, -6),
+			o_pt + d_off + Vector2(5, 0),
+			o_pt + d_off + Vector2(0, 6),
+			o_pt + d_off + Vector2(-5, 0),
+		]), star_col)
+		_t(Vector2(lbl_x, r.end.y - 18.0), "◆ OBJECTIVE", 12, star_col)
+
 
 	func find_button(uv: Vector2) -> String:
 		var px := Vector2(clampf(uv.x, 0.0, 1.0) * size.x, clampf(uv.y, 0.0, 1.0) * size.y)
@@ -160,6 +269,10 @@ class _PanelCanvas extends Control:
 		if not credit.is_empty():
 			_t(Vector2(22, size.y - 8), credit, 11, txt_dim, HORIZONTAL_ALIGNMENT_RIGHT, size.x - 44)
 
+		# Optional spatial side-section map diagram
+		if not spatial_map.is_empty():
+			_draw_spatial_map(spatial_map, accent, ok_col, warn_col, txt_main, txt_dim, line_dim)
+
 		# Aim hover reticle ring
 		if hover_px.x >= 0.0 and hover_px.y >= 0.0:
 			draw_arc(hover_px, 8.0, 0.0, TAU, 16, accent, 1.8, true)
@@ -249,6 +362,7 @@ func set_content(data: Dictionary) -> void:
 	if data.has("metrics"): _canvas.metrics = data["metrics"]
 	if data.has("bars"): _canvas.bars = data["bars"]
 	if data.has("buttons"): _canvas.buttons = data["buttons"]
+	_canvas.spatial_map = data.get("spatial_map", {})
 	redraw()
 
 

@@ -167,13 +167,14 @@ static func build_hls_starship(legs_deployed: bool = false, add_plume: bool = fa
 		var a_v := a_sl + PI / 3.0
 		_add_cyl(root, 0.52, 1.15, 2.8, Vector3(cos(a_v) * 2.65, -0.6, sin(a_v) * 2.65), m_metal, 14)
 
-	# Optional 4 landing legs (deployed for Mission Select / surface reference)
+	# Optional 4 landing legs (deployed for Mission Select / surface reference) + Deck 2 airlock blister (+Z)
 	if legs_deployed:
 		for i in range(4):
 			var la := float(i) * TAU / 4.0 + PI * 0.25
 			var dir := Vector3(cos(la), 0.0, sin(la))
 			_add_box(root, Vector3(1.1, 5.2, 0.55), dir * 4.9 + Vector3(0.0, 2.0, 0.0), m_dark, Vector3(0.0, -rad_to_deg(la), -22.0))
 			_add_cyl(root, 0.55, 0.68, 0.25, dir * 6.45 + Vector3(0.0, -0.5, 0.0), m_metal, 12)
+		_build_airlock_blister(root, m_white, m_seam, m_metal, m_dark, m_accent)
 
 	if add_plume:
 		# 0.2.1: additive methalox plume glow + nozzle bloom sprite + flickering point light
@@ -184,6 +185,68 @@ static func build_hls_starship(legs_deployed: bool = false, add_plume: bool = fa
 		plume.visible = false
 
 	return root
+
+
+static func _build_airlock_blister(root: Node3D, m_white: Material, m_seam: Material, m_metal: Material, m_dark: Material, m_accent: Material) -> void:
+	# Encloses Deck 2 airlock cylinder (r=1.30 at z=3.585 -> outer tip z=4.885, +0.385 m past r=4.5 m hull).
+	# Deck 2 floor sits at y=33.20..35.65 in HLS_Starship local space (world y=35.0..37.45 with ship at y=1.8).
+	var blister := Node3D.new()
+	blister.name = "AirlockBlister"
+	root.add_child(blister)
+
+	# Hull-contact z = sqrt(4.50^2 - x^2) + 0.03 so the fairing meets the r=4.50 m cylinder cleanly without clipping
+	var rings := [
+		{"y": 32.05, "pts": [Vector2(-0.62, 4.55), Vector2(-0.52, 4.60), Vector2(-0.34, 4.66), Vector2(0.34, 4.66), Vector2(0.52, 4.60), Vector2(0.62, 4.55)]},
+		{"y": 33.15, "pts": [Vector2(-1.55, 4.32), Vector2(-1.42, 4.48), Vector2(-0.92, 5.04), Vector2(0.92, 5.04), Vector2(1.42, 4.48), Vector2(1.55, 4.32)]},
+		{"y": 35.70, "pts": [Vector2(-1.55, 4.32), Vector2(-1.42, 4.48), Vector2(-0.92, 5.04), Vector2(0.92, 5.04), Vector2(1.42, 4.48), Vector2(1.55, 4.32)]},
+		{"y": 36.75, "pts": [Vector2(-0.72, 4.54), Vector2(-0.56, 4.60), Vector2(-0.38, 4.65), Vector2(0.38, 4.65), Vector2(0.56, 4.60), Vector2(0.72, 4.54)]},
+	]
+	# Frame the +Z blister face with open central doorway (x=-0.62..+0.62, y=33.20..35.08) so the real AirlockOuterHatch is visible and passable
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for r_i in range(rings.size() - 1):
+		var y0 := float(rings[r_i]["y"])
+		var y1 := float(rings[r_i + 1]["y"])
+		var p0: Array = rings[r_i]["pts"]
+		var p1: Array = rings[r_i + 1]["pts"]
+		for k in range(p0.size() - 1):
+			# Leave center span (k == 2, x=-0.92..+0.92) open on the middle ring (r_i == 1) for the outer hatch doorway
+			if r_i == 1 and k == 2:
+				continue
+			var a := Vector3(p0[k].x, y0, p0[k].y)
+			var b := Vector3(p0[k + 1].x, y0, p0[k + 1].y)
+			var c := Vector3(p1[k + 1].x, y1, p1[k + 1].y)
+			var d := Vector3(p1[k].x, y1, p1[k].y)
+			st.add_vertex(a); st.add_vertex(b); st.add_vertex(c)
+			st.add_vertex(a); st.add_vertex(c); st.add_vertex(d)
+	var bot_p: Array = rings[0]["pts"]
+	var yb := float(rings[0]["y"])
+	for k in range(1, bot_p.size() - 1):
+		st.add_vertex(Vector3(bot_p[0].x, yb, bot_p[0].y))
+		st.add_vertex(Vector3(bot_p[k + 1].x, yb, bot_p[k + 1].y))
+		st.add_vertex(Vector3(bot_p[k].x, yb, bot_p[k].y))
+	var top_p: Array = rings[rings.size() - 1]["pts"]
+	var yt := float(rings[rings.size() - 1]["y"])
+	for k in range(1, top_p.size() - 1):
+		st.add_vertex(Vector3(top_p[0].x, yt, top_p[0].y))
+		st.add_vertex(Vector3(top_p[k].x, yt, top_p[k].y))
+		st.add_vertex(Vector3(top_p[k + 1].x, yt, top_p[k + 1].y))
+	st.generate_normals()
+	var fairing_mi := MeshInstance3D.new()
+	fairing_mi.name = "BlisterFairingShell"
+	fairing_mi.mesh = st.commit()
+	fairing_mi.material_override = m_white
+	blister.add_child(fairing_mi)
+
+	# White side cheeks & top lintel framing the doorway + metal collar trim (outer hatch door visible inside at z=4.52)
+	_add_box(blister, Vector3(0.30, 2.55, 0.14), Vector3(-0.77, 34.425, 4.97), m_white)
+	_add_box(blister, Vector3(0.30, 2.55, 0.14), Vector3(0.77, 34.425, 4.97), m_white)
+	_add_box(blister, Vector3(1.24, 0.62, 0.14), Vector3(0.0, 35.39, 4.97), m_white)
+	_add_box(blister, Vector3(0.12, 1.98, 0.16), Vector3(-0.62, 34.14, 4.98), m_metal)
+	_add_box(blister, Vector3(0.12, 1.98, 0.16), Vector3(0.62, 34.14, 4.98), m_metal)
+	_add_box(blister, Vector3(1.36, 0.12, 0.16), Vector3(0.0, 35.10, 4.98), m_metal)
+	_add_box(blister, Vector3(1.36, 0.10, 0.16), Vector3(0.0, 33.18, 4.98), m_dark)
+	_add_box(blister, Vector3(1.12, 0.06, 0.06), Vector3(0.0, 35.22, 5.04), m_accent)
 
 
 # 72.3 m x 9.0 m Super Heavy booster (stainless steel, grid fins, slatted hot-stage interstage, 33 Raptors)

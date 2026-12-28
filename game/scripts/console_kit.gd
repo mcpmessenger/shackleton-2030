@@ -193,37 +193,113 @@ class ConsoleCanvas extends Control:
 					_reg_btn("elev_down", "RIDE DOWN", Rect2(x + (bw + 6) * 3, by, bw, 36), true)
 					_reg_btn("elev_up", "RIDE UP", Rect2(x + (bw + 6) * 4, by, bw, 36), true)
 			"MAP":
-				var mr := Rect2(x, y, w, h - 4.0)
+				var left_w := w * 0.54
+				var mr := Rect2(x, y, left_w, h - 4.0)
 				draw_rect(mr, Color(0.02, 0.035, 0.055, 1.0))
 				draw_rect(mr, Color(0.18, 0.48, 0.68, 0.7), false, 1.2)
-				# Map coords: x [-100..340] -> mr.x..mr.x+w, z [-120..120] -> mr.y..mr.y+h
-				var map_fn := func(wp: Vector3) -> Vector2:
-					var ux := clampf((wp.x + 80.0) / 420.0, 0.03, 0.97)
-					var vz := clampf((wp.z + 100.0) / 200.0, 0.05, 0.95)
-					return Vector2(mr.position.x + ux * mr.size.x, mr.position.y + vz * mr.size.y)
-				# Shadow line at x=220
-				var sx := mr.position.x + ((220.0 + 80.0) / 420.0) * mr.size.x
-				draw_line(Vector2(sx, mr.position.y), Vector2(sx, mr.position.y + mr.size.y), Color(0.35, 0.45, 0.75, 0.6), 1.5)
-				# Ship & Elevator
-				var sp: Vector2 = map_fn.call(Vector3.ZERO)
-				draw_circle(sp, 5.0, Color(0.92, 0.96, 1.0))
-				_t(sp + Vector2(6, -8), "HLS", 11, Color(0.82, 0.90, 1.0))
-				# Hotspots
-				for hp in state.get("hotspots", []):
-					var hp2: Vector2 = map_fn.call(Vector3(float(hp.x), 0.0, float(hp.y)))
-					draw_arc(hp2, 6.0, 0.0, TAU, 12, Color(0.20, 0.85, 1.0, 0.8), 1.5)
-				# Survey markers
-				for mp in state.get("markers", []):
-					var mp2: Vector2 = map_fn.call(mp as Vector3)
-					draw_circle(mp2, 4.0, STATUS_CAUTION)
-				# Rover live position
-				var rp: Vector2 = map_fn.call(state.get("rover_pos", Vector3(-22, 0, -28)) as Vector3)
-				draw_rect(Rect2(rp - Vector2(5, 5), Vector2(10, 10)), Color(0.95, 0.72, 0.18))
-				_t(rp + Vector2(7, -6), "ROVER", 11, Color(0.95, 0.82, 0.35))
-				# Player live position
-				var pp: Vector2 = map_fn.call(state.get("player_pos", Vector3.ZERO) as Vector3)
-				draw_circle(pp, 4.5, STATUS_NOMINAL)
-				_t(pp + Vector2(6, -6), "YOU", 11, STATUS_NOMINAL)
+				if bool(state.get("in_cabin", false)):
+					_t(Vector2(mr.position.x + 10, mr.position.y + 18), "HLS VERTICAL STACK", 13, Color(0.45, 0.85, 1.0))
+					var stack_rows := [
+						"1. Float cabin  [YOU ARE HERE]",
+						"2. Deck 1 berths",
+						"3. Deck 2 airlock  (blister +0.39 m)",
+						"4. Elevator shaft  (35 m)",
+						"5. Lunar surface  (Shackleton rim)",
+					]
+					for si in range(stack_rows.size()):
+						_t(Vector2(mr.position.x + 10, mr.position.y + 42 + float(si) * 20.0), stack_rows[si], 12, STATUS_NOMINAL if si == 0 else Color(0.82, 0.90, 0.98))
+					_reg_btn("elev_down", "DESCEND TO SURFACE", Rect2(mr.position.x + 10, mr.end.y - 44, mr.size.x - 20, 34), true)
+				else:
+					# Map coords: x [-100..340] -> mr.x..mr.x+w, z [-120..120] -> mr.y..mr.y+h
+					var map_fn := func(wp: Vector3) -> Vector2:
+						var ux := clampf((wp.x + 80.0) / 420.0, 0.03, 0.97)
+						var vz := clampf((wp.z + 100.0) / 200.0, 0.05, 0.95)
+						return Vector2(mr.position.x + ux * mr.size.x, mr.position.y + vz * mr.size.y)
+					# Shadow line at x=220
+					var sx := mr.position.x + ((220.0 + 80.0) / 420.0) * mr.size.x
+					draw_line(Vector2(sx, mr.position.y), Vector2(sx, mr.position.y + mr.size.y), Color(0.35, 0.45, 0.75, 0.6), 1.5)
+					# Ship & Elevator
+					var sp: Vector2 = map_fn.call(Vector3.ZERO)
+					draw_circle(sp, 5.0, Color(0.92, 0.96, 1.0))
+					_t(sp + Vector2(6, -8), "HLS", 11, Color(0.82, 0.90, 1.0))
+					# Hotspots
+					for hp in state.get("hotspots", []):
+						var hp2: Vector2 = map_fn.call(Vector3(float(hp.x), 0.0, float(hp.y)))
+						draw_arc(hp2, 6.0, 0.0, TAU, 12, Color(0.20, 0.85, 1.0, 0.8), 1.5)
+					# Survey markers
+					for mp in state.get("markers", []):
+						var mp2: Vector2 = map_fn.call(mp as Vector3)
+						draw_circle(mp2, 4.0, STATUS_CAUTION)
+					# Rover live position
+					var rp: Vector2 = map_fn.call(state.get("rover_pos", Vector3(-22, 0, -28)) as Vector3)
+					draw_rect(Rect2(rp - Vector2(5, 5), Vector2(10, 10)), Color(0.95, 0.72, 0.18))
+					_t(rp + Vector2(7, -6), "ROVER", 11, Color(0.95, 0.82, 0.35))
+					# Player live position
+					var pp: Vector2 = map_fn.call(state.get("player_pos", Vector3.ZERO) as Vector3)
+					draw_circle(pp, 4.5, STATUS_NOMINAL)
+					_t(pp + Vector2(6, -6), "YOU", 11, STATUS_NOMINAL)
+
+				# Scaled HLS Side-Section Diagram (r=4.5 m hull, Float cabin, Deck 1 berths, Deck 2 airlock + blister, elevator -> surface)
+				var sr := Rect2(x + left_w + 8.0, y, w - left_w - 8.0, h - 4.0)
+				draw_rect(sr, Color(0.02, 0.035, 0.06, 1.0))
+				draw_rect(sr, Color(0.18, 0.48, 0.68, 0.7), false, 1.2)
+				_t(Vector2(sr.position.x + 8, sr.position.y + 15), "SIDE SECTION · R=4.5M", 11, Color(0.45, 0.85, 1.0))
+				var sy_bot := sr.end.y - 16.0
+				var sy_top := sr.position.y + 24.0
+				var sy_fn := func(hm: float) -> float:
+					return lerpf(sy_bot, sy_top, clampf(hm / 52.1, 0.0, 1.0))
+				var cx_s := sr.position.x + 56.0
+				var sx_fn := func(zm: float) -> float:
+					return cx_s + zm * 5.2
+				var surf_y: float = sy_fn.call(0.0)
+				draw_line(Vector2(sr.position.x + 8, surf_y), Vector2(sr.end.x - 8, surf_y), Color(0.55, 0.62, 0.70, 0.85), 1.6)
+				_t(Vector2(sr.end.x - 54, surf_y - 3), "SURFACE", 10, Color(0.65, 0.75, 0.85))
+				var hull_pts := PackedVector2Array([
+					Vector2(sx_fn.call(-4.5), sy_fn.call(0.0)),
+					Vector2(sx_fn.call(-4.5), sy_fn.call(40.5)),
+					Vector2(sx_fn.call(-3.2), sy_fn.call(46.5)),
+					Vector2(sx_fn.call(0.0), sy_fn.call(52.1)),
+					Vector2(sx_fn.call(3.2), sy_fn.call(46.5)),
+					Vector2(sx_fn.call(4.5), sy_fn.call(40.5)),
+					Vector2(sx_fn.call(4.5), sy_fn.call(0.0)),
+				])
+				draw_polyline(hull_pts, Color(0.84, 0.89, 0.96, 0.92), 1.5, true)
+				draw_rect(Rect2(sx_fn.call(-3.8), sy_fn.call(44.5), sx_fn.call(3.8) - sx_fn.call(-3.8), sy_fn.call(40.5) - sy_fn.call(44.5)), Color(0.24, 0.72, 0.96, 0.25), true)
+				draw_rect(Rect2(sx_fn.call(-4.2), sy_fn.call(38.6), sx_fn.call(4.2) - sx_fn.call(-4.2), sy_fn.call(36.2) - sy_fn.call(38.6)), Color(0.24, 0.72, 0.96, 0.18), true)
+				draw_rect(Rect2(sx_fn.call(-4.2), sy_fn.call(35.65), sx_fn.call(2.4) - sx_fn.call(-4.2), sy_fn.call(33.2) - sy_fn.call(35.65)), Color(0.24, 0.72, 0.96, 0.18), true)
+				# Deck shaft + airlock cylinder + blister crossing r=4.5 m hull line
+				draw_rect(Rect2(sx_fn.call(0.95), sy_fn.call(38.6), sx_fn.call(2.05) - sx_fn.call(0.95), sy_fn.call(33.2) - sy_fn.call(38.6)), Color(0.28, 0.78, 0.96, 0.35), true)
+				draw_rect(Rect2(sx_fn.call(2.285), sy_fn.call(35.65), sx_fn.call(4.885) - sx_fn.call(2.285), sy_fn.call(33.2) - sy_fn.call(35.65)), Color(0.25, 0.75, 1.0, 0.35), true)
+				draw_polyline(PackedVector2Array([
+					Vector2(sx_fn.call(4.50), sy_fn.call(36.75)),
+					Vector2(sx_fn.call(5.04), sy_fn.call(35.70)),
+					Vector2(sx_fn.call(5.04), sy_fn.call(33.15)),
+					Vector2(sx_fn.call(4.50), sy_fn.call(32.05)),
+				]), Color(0.98, 0.82, 0.36, 0.95), 1.8, false)
+				var el_x: float = sx_fn.call(5.45)
+				draw_line(Vector2(el_x, sy_fn.call(33.2)), Vector2(el_x, surf_y), Color(0.55, 0.74, 0.90, 0.75), 1.4)
+				var lbl_x := sr.position.x + 114.0
+				_t(Vector2(lbl_x, sy_fn.call(43.5)), "Float cabin", 11, Color(0.92, 0.96, 1.0))
+				_t(Vector2(lbl_x, sy_fn.call(37.4)), "Deck 1 berths", 11, Color(0.92, 0.96, 1.0))
+				_t(Vector2(lbl_x, sy_fn.call(31.2)), "Deck 2 airlock", 11, Color(0.92, 0.96, 1.0))
+				var z_pts := {
+					"float_cabin": Vector2(sx_fn.call(0.0), sy_fn.call(42.5)),
+					"deck1_berths": Vector2(sx_fn.call(0.0), sy_fn.call(37.4)),
+					"deck2_airlock": Vector2(sx_fn.call(3.6), sy_fn.call(34.4)),
+					"elevator": Vector2(el_x, sy_fn.call(17.0)),
+					"surface": Vector2(sx_fn.call(6.2), surf_y - 3.0),
+				}
+				var p_pt: Vector2 = z_pts.get(str(state.get("player_zone", "float_cabin")), z_pts["float_cabin"])
+				var o_pt: Vector2 = z_pts.get(str(state.get("objective_zone", "float_cabin")), z_pts["float_cabin"])
+				draw_circle(p_pt, 4.5, STATUS_NOMINAL)
+				draw_arc(p_pt, 7.0, 0.0, TAU, 14, STATUS_NOMINAL, 1.5, true)
+				_t(Vector2(lbl_x, sr.end.y - 30), "● YOU ARE HERE", 10, STATUS_NOMINAL)
+				var d_off := Vector2(6.0, 0.0) if p_pt.distance_to(o_pt) < 7.0 else Vector2.ZERO
+				draw_colored_polygon(PackedVector2Array([
+					o_pt + d_off + Vector2(0, -5), o_pt + d_off + Vector2(4, 0),
+					o_pt + d_off + Vector2(0, 5), o_pt + d_off + Vector2(-4, 0),
+				]), Color(1.0, 0.80, 0.24))
+				_t(Vector2(lbl_x, sr.end.y - 16), "◆ OBJECTIVE", 10, Color(1.0, 0.80, 0.24))
 			"OPS":
 				var scan_on := bool(state.get("scanner_active", false))
 				var conc := float(state.get("scan_conc", 0.0))

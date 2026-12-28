@@ -1360,7 +1360,7 @@ func _refresh_hud(_force: bool) -> void:
 		]
 	elif is_landed:
 		btns = [
-			{"id": "airlock", "label": "UNBUCKLE · EXIT TO CABIN DECK", "rect": Rect2(26, 162, 728, 72), "accent": true},
+			{"id": "airlock", "label": "UNBUCKLE · EXIT TO DECK 1 BERTHS", "rect": Rect2(26, 162, 728, 72), "accent": true},
 			{"id": "reset_ride", "label": "R · RESTART DESCENT (1,000 M)", "rect": Rect2(26, 248, 356, 56)},
 			{"id": "menu", "label": "M · MISSION SELECT", "rect": Rect2(398, 248, 356, 56)},
 		]

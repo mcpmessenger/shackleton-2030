@@ -23,6 +23,8 @@ var _ptt_down := false
 var _prev_ray_down := false
 var _tab := "map"
 var _objective_line := "OBJECTIVE — Descend to the surface"
+var _player_zone := "float_cabin"
+var _objective_zone := "float_cabin"
 
 
 func build(comp: ShipComputer, state: ShipState) -> void:
@@ -52,6 +54,12 @@ func set_objective_line(line: String) -> void:
 	_refresh()
 
 
+func set_map_state(player_zone: String, objective_zone: String) -> void:
+	_player_zone = player_zone
+	_objective_zone = objective_zone
+	_refresh()
+
+
 func _refresh() -> void:
 	if not panel:
 		return
@@ -61,16 +69,21 @@ func _refresh() -> void:
 		panel.set_content({
 			"dialect": "spacex",
 			"title": "HLS SHIP MAP  ·  VERTICAL STACK",
-			"subtitle": "AFTER LANDING: AIRLOCK IS FORWARD OF THE CABIN BAY — FOLLOW THE LIT FRAME.",
+			"subtitle": "AFTER LANDING: DECK 2 AIRLOCK IS FORWARD OF THE SHAFT — FOLLOW THE LIT FRAME.",
 			"badge": "FLOAT CABIN",
 			"buttons": [
-				{"id": "descent", "label": "DESCEND  (G)", "rect": Rect2(22, 84, 300, 56), "accent": true},
-				{"id": "tab_telemetry", "label": "TELEMETRY / COMMS", "rect": Rect2(336, 84, 300, 56)},
-				{"id": "menu", "label": "MISSION SELECT  (M)", "rect": Rect2(650, 84, 288, 56)},
-				{"id": "test_complete", "label": "TEST: COMPLETE PHASE", "rect": Rect2(22, 154, 448, 48)},
-				{"id": "test_advance", "label": "TEST: ADVANCE PHASE", "rect": Rect2(486, 154, 452, 48)},
+				{"id": "descent", "label": "DESCEND  (G)", "rect": Rect2(22, 80, 240, 52), "accent": true},
+				{"id": "tab_telemetry", "label": "TELEMETRY / COMMS", "rect": Rect2(274, 80, 242, 52)},
+				{"id": "menu", "label": "MISSION SELECT  (M)", "rect": Rect2(22, 144, 494, 48)},
+				{"id": "test_complete", "label": "TEST: COMPLETE PHASE", "rect": Rect2(22, 204, 240, 46)},
+				{"id": "test_advance", "label": "TEST: ADVANCE PHASE", "rect": Rect2(274, 204, 242, 46)},
 			],
-			"caption": "FLOAT CABIN [YOU ARE HERE · ★ OBJECTIVE]  →  DECK 1 · CABIN  →  DECK 2 · AIRLOCK  →  ELEVATOR  →  SURFACE",
+			"spatial_map": {
+				"rect": Rect2(532, 74, 406, 256),
+				"player_zone": _player_zone,
+				"objective_zone": _objective_zone,
+			},
+			"caption": "FLOAT CABIN [YOU ARE HERE · ★ OBJECTIVE]  →  DECK 1 BERTHS  →  DECK 2 AIRLOCK  →  ELEVATOR  →  SURFACE",
 			"status_line": _objective_line,
 			"credit": "TAP DESCEND (G) OR INTERACT WITH FLOOR HATCH",
 		})
