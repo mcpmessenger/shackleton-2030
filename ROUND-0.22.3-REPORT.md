@@ -45,4 +45,4 @@ With headlights ON, driving east across `x = 65..268` inside the permanent shado
 - **Layer 1 (`GdUnit4 v6.2.3`, `addons\gdUnit4\runtest.cmd -a tests -c`):** **10/10 PASSED**, 0 errors, 0 failures, exit code `0`.
 - **Layer 2 (`S1`–`S5`):** **ALL 5 PASSED** (`s1_belt_chain.py`, `s2_parked_gate.py`, `s3_optimus_v2.py`, `s4_descent_ride.py`, `s5_rover.py`).
 - **APK & Emulator (`emulator-5554`):** Exported `game/build/shackleton-wave1.apk` (`--export-debug "PICO OpenXR arm64"`), installed (`Success`), verified via `dumpsys package com.shackleton2030.game`: `versionCode=66`, `versionName=0.22.3`.
-- **Git Push (`origin/main`):** *(updated via `git ls-remote` after push)*.
+- **Git Push (`origin/main`):** `git push origin master:main` moved `refs/heads/main` to `86ffc1b4c395e3778e0686e4a65d552b8a6a7e1e` (verified via `git ls-remote https://github.com/mcpmessenger/shackleton-2030.git refs/heads/main`).
