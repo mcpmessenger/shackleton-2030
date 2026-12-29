@@ -2208,6 +2208,8 @@ func _on_hud_button(btn_id: String) -> void:
 		_registry.execute("respawn_airlock")
 	elif btn_id == "menu":
 		_registry.execute("menu")
+	elif btn_id == "unbuckle_seatbelt":
+		_registry.execute("unbuckle_seatbelt")
 	elif btn_id == "voice_ptt":
 		_voice.begin_ptt()
 		var v_res := _voice.end_ptt(_registry)
