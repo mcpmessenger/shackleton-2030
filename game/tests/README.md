@@ -37,3 +37,7 @@ Requires `npx breakpoint-mcp` (Node 18+) and `GODOT_BIN` (defaults to `C:\Users\
   ```powershell
   python game/tests/scenarios/s4_descent_ride.py
   ```
+- **S5 — Rover Seat & Clickable Drive** (board rover, side + FP screenshots, hold HUD `FWD` / `LEFT`, decel to 0, `exit_rover`):
+  ```powershell
+  python game/tests/scenarios/s5_rover.py
+  ```

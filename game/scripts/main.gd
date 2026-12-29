@@ -878,6 +878,17 @@ func _process_menu_interaction() -> void:
 			else:
 				m.clear_hover()
 		if best_mon != null:
+			var hud_panel_hold: BeatPanel = active_scene.get("panel") if active_scene else null
+			var hold_btn := ""
+			if best_mon == hud_panel_hold and hud_panel_hold.has_method("get_button_at_uv"):
+				hold_btn = str(hud_panel_hold.call("get_button_at_uv", best_hit["uv"]))
+			var is_hold_drive := hold_btn in ["rover_fwd", "rover_rev", "rover_left", "rover_right"]
+			if active_scene and active_scene.has_method("set_hud_hold"):
+				active_scene.call("set_hud_hold", hold_btn if (is_hold_drive and (_lmb_down or non_mouse_pressed)) else "")
+			if click_just_fired and is_hold_drive:
+				_prev_menu_click = non_mouse_pressed
+				_prev_lmb_down = _lmb_down
+				return
 			if click_just_fired and menu_overlay:
 				var hud_panel: BeatPanel = active_scene.get("panel") if active_scene else null
 				if best_mon == hud_panel or str(best_mon.get("display_id")) == "hatch_locked_panel":
@@ -911,6 +922,8 @@ func _process_menu_interaction() -> void:
 				_held_beat4_ctrl = ""
 		elif active_scene and active_scene.has_method("handle_world_tap") and click_just_fired:
 			active_scene.call("handle_world_tap", ray_orig, ray_dir)
+		if best_mon == null and active_scene and active_scene.has_method("set_hud_hold"):
+			active_scene.call("set_hud_hold", "")
 	_prev_menu_click = non_mouse_pressed
 	_prev_lmb_down = _lmb_down
 

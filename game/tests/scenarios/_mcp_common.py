@@ -95,6 +95,10 @@ def get_prop(mcp, path, prop):
     return r.get("value")
 
 
+def set_prop(mcp, path, prop, value):
+    return extract_json(mcp.call("runtime_set_property", {"path": path, "property": prop, "value": value, "confirm": True}))
+
+
 def call_m(mcp, path, method, args=None):
     r = extract_json(mcp.call("runtime_call_method", {
         "path": path, "method": method, "args": args or [], "confirm": True

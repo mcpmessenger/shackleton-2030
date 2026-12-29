@@ -426,6 +426,10 @@ func clear_hover() -> void:
 		redraw()
 
 
+func get_button_at_uv(uv: Vector2) -> String:
+	return _canvas.find_button(uv) if _canvas else ""
+
+
 func handle_tap(uv: Vector2, is_fs: bool = true) -> Dictionary:
 	if not _canvas:
 		return {"action": "noop", "ctrl": "", "state": ""}

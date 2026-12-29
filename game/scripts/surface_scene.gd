@@ -230,6 +230,7 @@ var look_yaw := 0.0
 var look_pitch := -0.05
 var _cam_origin: XROrigin3D = null
 var _cam_node: XRCamera3D = null
+var _hud_drive_held := ""
 
 var rover_pos := Vector3(-22.0, 0.0, -28.0)
 var rover_yaw := 0.25          # facing ~NNW along the sunlit rim toward Cargo HLS
@@ -2206,6 +2207,8 @@ func _on_hud_button(btn_id: String) -> void:
 		drop_survey_marker()
 	elif btn_id == "exit_rover":
 		exit_rover()
+	elif btn_id == "rover_fwd" or btn_id == "rover_rev" or btn_id == "rover_left" or btn_id == "rover_right":
+		pass  # hold-to-drive handled continuously while pressed in _gather_move_input()
 	elif btn_id == "reset_airlock":
 		_registry.execute("respawn_airlock")
 	elif btn_id == "menu":
@@ -3781,9 +3784,11 @@ func _update_robot_unit(_dt: float) -> void:
 	_robot.set_first_person(true)
 	_robot.set_seated(rover_seated or cabin_seated)
 	if rover_seated:
-		var seat_base: Vector3 = _rover.to_global(Vector3(-0.35, 0.0, 0.35))
-		var rover_fwd := -_rover.global_basis.z.normalized()
-		_robot.global_position = seat_base + rover_fwd * 0.43
+		var sd := _rover.get_node_or_null("SeatDriver") as Node3D
+		var sd_local := sd.position if sd else Vector3(-0.46, 1.0, -0.05)
+		# OptimusPlayer v2 seated contract: seat top y=0.46, seat centre z=+0.43 behind origin.
+		# Rover SeatDriver pan is y=0.88 (sd_local.y - 0.12), so origin y = sd_local.y - 0.58 (=0.42), z = sd_local.z - 0.43 (=-0.48).
+		_robot.global_position = _rover.to_global(Vector3(sd_local.x, sd_local.y - 0.58, sd_local.z - 0.43))
 		_robot.global_rotation = Vector3(0.0, rover_yaw, 0.0)
 		_robot.set_move_speed(0.0)
 		_robot.set_look_pitch(look_pitch)
@@ -4265,16 +4270,21 @@ func _tick_driving(dt: float) -> void:
 	player_pos = _rover.to_global((_rover.get_node("SeatDriver") as Node3D).position + Vector3(0.0, 0.0, -0.10))
 
 
+func set_hud_hold(btn_id: String) -> void:
+	_hud_drive_held = btn_id
+
+
 func _gather_move_input() -> Vector2:
 	if _wake_active or _is_menu_open():
+		_hud_drive_held = ""
 		_last_stick_raw = Vector2.ZERO
 		_last_key_raw = Vector2.ZERO
 		return Vector2.ZERO
 	var key_v := Vector2.ZERO
-	if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT): key_v.x -= 1.0
-	if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT): key_v.x += 1.0
-	if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP): key_v.y -= 1.0
-	if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN): key_v.y += 1.0
+	if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT) or _hud_drive_held == "rover_left": key_v.x -= 1.0
+	if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT) or _hud_drive_held == "rover_right": key_v.x += 1.0
+	if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP) or _hud_drive_held == "rover_fwd": key_v.y -= 1.0
+	if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN) or _hud_drive_held == "rover_rev": key_v.y += 1.0
 	for joy in Input.get_connected_joypads():
 		var lx := Input.get_joy_axis(joy, JOY_AXIS_LEFT_X)
 		var ly := Input.get_joy_axis(joy, JOY_AXIS_LEFT_Y)
@@ -5143,11 +5153,15 @@ func _refresh_hud(_force: bool) -> void:
 			]
 		elif mode == Mode.DRIVING:
 			btns = [
-				{"id": "toggle_scanner", "label": "C · SCAN (%s)" % ("ON" if scanner_active else "OFF"), "rect": Rect2(22, 232, 146, 54), "accent": scanner_active},
-				{"id": "drop_marker", "label": "B · MARK", "rect": Rect2(174, 232, 126, 54)},
-				{"id": "interact", "label": "F · STOP", "rect": Rect2(306, 232, 136, 54), "accent": true},
-				{"id": "exit_rover", "label": "STEP DOWN", "rect": Rect2(448, 232, 136, 54)},
-				{"id": "menu", "label": "M · MENU", "rect": Rect2(590, 232, 128, 54)},
+				{"id": "rover_fwd", "label": "FWD", "rect": Rect2(22, 232, 166, 42), "accent": _hud_drive_held == "rover_fwd"},
+				{"id": "rover_rev", "label": "REV", "rect": Rect2(194, 232, 166, 42), "accent": _hud_drive_held == "rover_rev"},
+				{"id": "rover_left", "label": "LEFT", "rect": Rect2(366, 232, 166, 42), "accent": _hud_drive_held == "rover_left"},
+				{"id": "rover_right", "label": "RIGHT", "rect": Rect2(538, 232, 180, 42), "accent": _hud_drive_held == "rover_right"},
+				{"id": "toggle_scanner", "label": "C · SCAN (%s)" % ("ON" if scanner_active else "OFF"), "rect": Rect2(22, 278, 146, 38), "accent": scanner_active},
+				{"id": "drop_marker", "label": "B · MARK", "rect": Rect2(174, 278, 126, 38)},
+				{"id": "interact", "label": "F · STOP", "rect": Rect2(306, 278, 136, 38), "accent": true},
+				{"id": "exit_rover", "label": "STEP DOWN", "rect": Rect2(448, 278, 136, 38)},
+				{"id": "menu", "label": "M · MENU", "rect": Rect2(590, 278, 128, 38)},
 			]
 		elif _on_airlock_deck:
 			if _player_deck == 0 and _is_belted and _registry.is_available("unbuckle_seatbelt"):
