@@ -80,6 +80,7 @@ var _belt_hint_text := ""
 var _lmb_down := false
 var _lmb_dragged := false
 var _lmb_press_pos := Vector2.ZERO
+var _lmb_travel_px: float = 0.0
 var _prev_lmb_down := false
 var _ptr_pos := Vector2.ZERO
 var _has_ptr := false
@@ -699,39 +700,67 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
 		if mb.button_index == MOUSE_BUTTON_LEFT:
-			_ptr_pos = mb.position
-			_has_ptr = true
 			if mb.pressed:
-				_lmb_down = true
-				_lmb_dragged = false
-				_lmb_press_pos = mb.position
+				if not _lmb_down:
+					_lmb_down = true
+					_lmb_dragged = false
+					_lmb_travel_px = 0.0
+					_lmb_press_pos = mb.position
 			else:
 				_lmb_down = false
-				if not _lmb_dragged and _ptr_pos.distance_to(_lmb_press_pos) > SharedLook.DRAG_THRESHOLD_PX:
+				if _has_ptr:
+					_lmb_travel_px += mb.position.distance_to(_ptr_pos)
+				if not _lmb_dragged and maxf(_lmb_travel_px, mb.position.distance_to(_lmb_press_pos)) > SharedLook.DRAG_THRESHOLD_PX:
 					_lmb_dragged = true
+			_ptr_pos = mb.position
+			_has_ptr = true
 	elif event is InputEventMouseMotion:
-		_ptr_pos = (event as InputEventMouseMotion).position
+		var mm := event as InputEventMouseMotion
+		if _lmb_down or (mm.button_mask & MOUSE_BUTTON_MASK_LEFT) != 0:
+			if not _lmb_down:
+				_lmb_down = true
+				_lmb_dragged = false
+				_lmb_travel_px = 0.0
+				_lmb_press_pos = mm.position - mm.relative
+			var step_d := maxf(mm.relative.length(), (mm.position - _ptr_pos).length() if _has_ptr else 0.0)
+			_lmb_travel_px += step_d
+			if not _lmb_dragged and maxf(_lmb_travel_px, mm.position.distance_to(_lmb_press_pos)) > SharedLook.DRAG_THRESHOLD_PX:
+				_lmb_dragged = true
+		_ptr_pos = mm.position
 		_has_ptr = true
-		if _lmb_down and not _lmb_dragged and _ptr_pos.distance_to(_lmb_press_pos) > SharedLook.DRAG_THRESHOLD_PX:
-			_lmb_dragged = true
 	elif event is InputEventScreenTouch:
 		var st := event as InputEventScreenTouch
-		_ptr_pos = st.position
-		_has_ptr = true
+		if st.index != 0:
+			return
 		if st.pressed:
-			_lmb_down = true
-			_lmb_dragged = false
-			_lmb_press_pos = st.position
+			if not _lmb_down:
+				_lmb_down = true
+				_lmb_dragged = false
+				_lmb_travel_px = 0.0
+				_lmb_press_pos = st.position
 		else:
 			_lmb_down = false
-			if not _lmb_dragged and _ptr_pos.distance_to(_lmb_press_pos) > SharedLook.DRAG_THRESHOLD_PX:
+			if _has_ptr:
+				_lmb_travel_px += st.position.distance_to(_ptr_pos)
+			if not _lmb_dragged and maxf(_lmb_travel_px, st.position.distance_to(_lmb_press_pos)) > SharedLook.DRAG_THRESHOLD_PX:
 				_lmb_dragged = true
+		_ptr_pos = st.position
+		_has_ptr = true
 	elif event is InputEventScreenDrag:
 		var sd := event as InputEventScreenDrag
+		if sd.index != 0:
+			return
+		if not _lmb_down:
+			_lmb_down = true
+			_lmb_dragged = false
+			_lmb_travel_px = 0.0
+			_lmb_press_pos = sd.position - sd.relative
+		var step_sd := maxf(sd.relative.length(), (sd.position - _ptr_pos).length() if _has_ptr else 0.0)
+		_lmb_travel_px += step_sd
+		if not _lmb_dragged and maxf(_lmb_travel_px, sd.position.distance_to(_lmb_press_pos)) > SharedLook.DRAG_THRESHOLD_PX:
+			_lmb_dragged = true
 		_ptr_pos = sd.position
 		_has_ptr = true
-		if _lmb_down and not _lmb_dragged and _ptr_pos.distance_to(_lmb_press_pos) > SharedLook.DRAG_THRESHOLD_PX:
-			_lmb_dragged = true
 	elif event is InputEventKey and (event as InputEventKey).pressed and not (event as InputEventKey).echo:
 		var kc := (event as InputEventKey).keycode
 		if kc == KEY_ESCAPE and active_mode != "cabin" and menu_overlay and menu_overlay.is_open():
@@ -780,15 +809,20 @@ func _process_menu_interaction() -> void:
 			non_mouse_pressed = true
 	var look_obj: Variant = active_scene.get("_look") if active_scene else null
 	var look_dragged := (look_obj is SharedLook) and (look_obj as SharedLook).is_lmb_drag()
-	var drag_px := _ptr_pos.distance_to(_lmb_press_pos)
+	var look_travel := (look_obj as SharedLook).get_lmb_travel_px() if (look_obj is SharedLook) else 0.0
+	var drag_px := maxf(_lmb_travel_px, maxf(_ptr_pos.distance_to(_lmb_press_pos), look_travel))
 	var mouse_click_released := (not _lmb_down and _prev_lmb_down and not _lmb_dragged and not look_dragged and drag_px <= SharedLook.DRAG_THRESHOLD_PX)
 	var lmb_just_pressed := (_lmb_down and not _prev_lmb_down)
 	var lmb_just_released := (not _lmb_down and _prev_lmb_down)
 	var click_just_fired := (non_mouse_pressed and not _prev_menu_click) or mouse_click_released
+	if lmb_just_released:
+		print("[TAP] dist=%.0f verdict=%s" % [drag_px, "accept" if mouse_click_released else "rejected_drag"])
+	elif non_mouse_pressed and not _prev_menu_click:
+		print("[TAP] dist=0 verdict=accept")
 	if lmb_just_pressed or lmb_just_released:
 		print("[SURF_CLICK_DIAG] mode=%s press=%s rel=%s dragged=%s drag_px=%.1f click_fired=%s" % [
-			active_mode, str(lmb_just_pressed), str(lmb_just_released), str(_lmb_dragged),
-			_ptr_pos.distance_to(_lmb_press_pos), str(click_just_fired)
+			active_mode, str(lmb_just_pressed), str(lmb_just_released), str(_lmb_dragged or look_dragged),
+			drag_px, str(click_just_fired)
 		])
 
 	if active_scene and active_scene.get("_wake_active") == true:

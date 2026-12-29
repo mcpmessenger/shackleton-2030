@@ -4785,6 +4785,9 @@ func _ray_sphere_dist(ray_orig: Vector3, ray_dir: Vector3, center: Vector3, radi
 
 
 func handle_world_tap(ray_orig: Vector3, ray_dir: Vector3) -> bool:
+	if _look and _look.is_lmb_drag():
+		print("[TAP] dist=%.0f verdict=rejected_drag" % _look.get_lmb_travel_px())
+		return false
 	if _wake_active:
 		if not _wake_ready_for_click:
 			_skip_wakeup_to_ready()

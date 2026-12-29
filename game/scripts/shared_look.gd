@@ -18,6 +18,7 @@ var _lmb_down := false
 var _lmb_dragged := false
 var _lmb_press_pos := Vector2.ZERO
 var _last_mouse_pos := Vector2.ZERO
+var _lmb_travel_px: float = 0.0
 
 
 func set_angles(new_yaw: float, new_pitch: float) -> void:
@@ -29,6 +30,10 @@ func is_lmb_drag() -> bool:
 	return _lmb_dragged
 
 
+func get_lmb_travel_px() -> float:
+	return maxf(_lmb_travel_px, _last_mouse_pos.distance_to(_lmb_press_pos))
+
+
 func is_dragging() -> bool:
 	return _mouse_dragging or _lmb_dragged
 
@@ -37,6 +42,7 @@ func release_lock() -> void:
 	_mouse_dragging = false
 	_lmb_down = false
 	_lmb_dragged = false
+	_lmb_travel_px = 0.0
 
 
 func handle_mouse_event(event: InputEvent, pointer_locked: bool = false) -> bool:
@@ -48,27 +54,35 @@ func handle_mouse_event(event: InputEvent, pointer_locked: bool = false) -> bool
 			return true
 		elif mb.button_index == MOUSE_BUTTON_LEFT:
 			if mb.pressed:
-				_lmb_down = true
-				_lmb_dragged = false
-				_lmb_press_pos = mb.position
+				if not _lmb_down:
+					_lmb_down = true
+					_lmb_dragged = false
+					_lmb_travel_px = 0.0
+					_lmb_press_pos = mb.position
 				_last_mouse_pos = mb.position
 			else:
 				_lmb_down = false
+				_lmb_travel_px += mb.position.distance_to(_last_mouse_pos)
 				_last_mouse_pos = mb.position
-				if not _lmb_dragged and mb.position.distance_to(_lmb_press_pos) > DRAG_THRESHOLD_PX:
+				if not _lmb_dragged and get_lmb_travel_px() > DRAG_THRESHOLD_PX:
 					_lmb_dragged = true
 			return false
 	elif event is InputEventScreenTouch:
 		var st := event as InputEventScreenTouch
+		if st.index != 0:
+			return false
 		if st.pressed:
-			_lmb_down = true
-			_lmb_dragged = false
-			_lmb_press_pos = st.position
+			if not _lmb_down:
+				_lmb_down = true
+				_lmb_dragged = false
+				_lmb_travel_px = 0.0
+				_lmb_press_pos = st.position
 			_last_mouse_pos = st.position
 		else:
 			_lmb_down = false
+			_lmb_travel_px += st.position.distance_to(_last_mouse_pos)
 			_last_mouse_pos = st.position
-			if not _lmb_dragged and st.position.distance_to(_lmb_press_pos) > DRAG_THRESHOLD_PX:
+			if not _lmb_dragged and get_lmb_travel_px() > DRAG_THRESHOLD_PX:
 				_lmb_dragged = true
 		return false
 	elif event is InputEventMouseMotion:
@@ -86,37 +100,41 @@ func handle_mouse_event(event: InputEvent, pointer_locked: bool = false) -> bool
 		elif _lmb_down or (mm.button_mask & MOUSE_BUTTON_MASK_LEFT) != 0:
 			if not _lmb_down:
 				_lmb_down = true
+				_lmb_travel_px = 0.0
 				_lmb_press_pos = mm.position - mm.relative
 				_last_mouse_pos = mm.position - mm.relative
-			if not _lmb_dragged:
-				if mm.position.distance_to(_lmb_press_pos) <= DRAG_THRESHOLD_PX and mm.relative.length() <= DRAG_THRESHOLD_PX:
-					return false
-				_lmb_dragged = true
-				_last_mouse_pos = mm.position
-				return true
 			var dl := mm.position - _last_mouse_pos
 			if dl.length_squared() < 0.0001 and mm.relative.length_squared() > 0.0001:
 				dl = mm.relative
+			_lmb_travel_px += maxf(dl.length(), mm.relative.length())
 			_last_mouse_pos = mm.position
+			if not _lmb_dragged:
+				if get_lmb_travel_px() <= DRAG_THRESHOLD_PX:
+					return false
+				_lmb_dragged = true
+				return true
 			yaw = wrapf(yaw - dl.x * LOOK_SENS, -PI, PI)
 			pitch = clampf(pitch - dl.y * LOOK_SENS, PITCH_MIN, PITCH_MAX)
 			return true
 	elif event is InputEventScreenDrag:
 		var sd := event as InputEventScreenDrag
+		if sd.index != 0:
+			return false
 		if not _lmb_down:
 			_lmb_down = true
+			_lmb_travel_px = 0.0
 			_lmb_press_pos = sd.position - sd.relative
 			_last_mouse_pos = sd.position - sd.relative
-		if not _lmb_dragged:
-			if sd.position.distance_to(_lmb_press_pos) <= DRAG_THRESHOLD_PX and sd.relative.length() <= DRAG_THRESHOLD_PX:
-				return false
-			_lmb_dragged = true
-			_last_mouse_pos = sd.position
-			return true
 		var ds := sd.position - _last_mouse_pos
 		if ds.length_squared() < 0.0001 and sd.relative.length_squared() > 0.0001:
 			ds = sd.relative
+		_lmb_travel_px += maxf(ds.length(), sd.relative.length())
 		_last_mouse_pos = sd.position
+		if not _lmb_dragged:
+			if get_lmb_travel_px() <= DRAG_THRESHOLD_PX:
+				return false
+			_lmb_dragged = true
+			return true
 		yaw = wrapf(yaw - ds.x * LOOK_SENS, -PI, PI)
 		pitch = clampf(pitch - ds.y * LOOK_SENS, PITCH_MIN, PITCH_MAX)
 		return true
