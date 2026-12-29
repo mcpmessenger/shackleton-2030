@@ -87,4 +87,4 @@ Because `_tick_driving()` zeroes forward throttle whenever `rover_pos.x > 65.0` 
 
 ## 4. Git Push Verification
 
-*(Updated after push via `git ls-remote https://github.com/mcpmessenger/shackleton-2030.git refs/heads/main`.)*
+- `git push origin master:main` moved `refs/heads/main` to `d022bdb0ab520dad6f51a95c05376d66d3993f4e` (verified via `git ls-remote https://github.com/mcpmessenger/shackleton-2030.git refs/heads/main`).
