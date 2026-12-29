@@ -1,4 +1,4 @@
-﻿class_name ReactorYard
+class_name ReactorYard
 extends Node3D
 ## Lunar fission reactor yard. All geometry is generated here; no assets.
 ## Units are metres, origin at yard centre, ground is y = 0, front is +Z.
@@ -7,7 +7,8 @@ const WHITE := Color(0.86, 0.87, 0.88)
 const GREY := Color(0.55, 0.57, 0.60)
 const DARK_GREY := Color(0.24, 0.25, 0.28)
 const RADIATOR := Color(0.88, 0.89, 0.91)
-const SEAM := Color(0.42, 0.44, 0.48)
+const RADIATOR_ALT := Color(0.72, 0.74, 0.78)
+const GOLD := Color(0.86, 0.60, 0.16)
 const ORANGE := Color(0.95, 0.42, 0.06)
 const CABLE := Color(0.90, 0.91, 0.92)
 const INK := Color(0.07, 0.07, 0.08)
@@ -136,6 +137,16 @@ func _build_base(parent: Node3D) -> void:
 	for x in [-2.7, 2.7]:
 		for z in [-1.8, 1.8]:
 			_box(b, DARK_GREY, Vector3(x, 0.075, z), Vector3(0.7, 0.15, 0.7))
+	for side in [-1.0, 1.0]:
+		var face := Vector3(0, 0, side)
+		for start in [-2.95, 2.15]:
+			for i in 4:
+				var p := Vector3(start + i * 0.2, 0.17, side * 2.103)
+				var color := ORANGE if i % 2 == 0 else INK
+				var w := Vector3(0.2, 0, 0)
+				var lean := Vector3(0.1, 0.16, 0)
+				_tri(b, color, p, p + w, p + w + lean, face)
+				_tri(b, color, p, p + w + lean, p + lean, face)
 	_part(parent, "BasePlatform", b)
 
 
@@ -165,8 +176,12 @@ func _build_base_lights(parent: Node3D) -> void:
 func _build_core(parent: Node3D) -> void:
 	var b := {}
 	_prism(b, WHITE, Vector3(0, 0.35, 0), Vector3(0, 1.75, 0), 1.3, 1.3, 12)
-	_prism(b, DARK_GREY, Vector3(0, 0.55, 0), Vector3(0, 0.72, 0), 1.37, 1.37, 12, false)
+	_prism(b, GOLD, Vector3(0, 0.5, 0), Vector3(0, 1.0, 0), 1.33, 1.33, 12, false)
 	_prism(b, DARK_GREY, Vector3(0, 1.38, 0), Vector3(0, 1.55, 0), 1.37, 1.37, 12, false)
+	for i in 6:
+		var a := TAU * (i + 0.5) / 6.0
+		var turn := Basis(Vector3.UP, -a)
+		_box(b, GREY, turn * Vector3(1.36, 1.05, 0), Vector3(0.09, 1.4, 0.14), false, turn)
 	# Radiation shield cap, the Kilopower-style truncated cone.
 	_prism(b, GREY, Vector3(0, 1.75, 0), Vector3(0, 2.25, 0), 1.2, 0.75, 12)
 	_part(parent, "CoreHousing", b)
@@ -197,8 +212,7 @@ func _build_tower(parent: Node3D, part_name: String, x: float) -> void:
 	var bottom := 1.0
 	var top := 6.6
 	var mid := (bottom + top) * 0.5
-	_box(b, RADIATOR, Vector3(x, mid, 0), Vector3(width, top - bottom, 0.1))
-	_panel_seams(b, Vector3(x, mid, 0), Vector2(width, top - bottom), 0.05, 10)
+	_folded_panel(b, Vector3(x, mid, 0), Vector2(width, top - bottom), 10)
 	# White side rails, header and footer, two legs and a coolant pipe.
 	for dx in [-0.94, 0.94]:
 		_box(b, WHITE, Vector3(x + dx, mid, 0), Vector3(0.08, top - bottom, 0.16), false)
@@ -218,27 +232,35 @@ func _build_secondary() -> void:
 	for dx in [-0.75, 0.75]:
 		for dz in [-0.45, 0.45]:
 			_box(b, GREY, o + Vector3(dx, 0.3, dz), Vector3(0.08, 0.6, 0.08), false)
-	_box(b, GREY, o + Vector3(0, 0.85, 0), Vector3(1.4, 0.7, 0.9))
+	_box(b, GOLD, o + Vector3(0, 0.85, 0), Vector3(1.4, 0.7, 0.9))
 	_box(b, DARK_GREY, o + Vector3(0, 1.23, 0), Vector3(1.46, 0.07, 0.96))
 	_box(b, WHITE, o + Vector3(0, 0.83, 0.55), Vector3(1.3, 0.55, 0.05), true, Basis(Vector3.RIGHT, -0.3))
 	var centre := o + Vector3(0, 2.75, -0.15)
-	_box(b, RADIATOR, centre, Vector3(1.2, 2.9, 0.09))
-	_panel_seams(b, centre, Vector2(1.2, 2.9), 0.045, 4)
+	_folded_panel(b, centre, Vector2(1.2, 2.9), 4)
 	_box(b, WHITE, centre + Vector3(0, 1.49, 0), Vector3(1.3, 0.08, 0.14))
 	for dx in [-0.63, 0.63]:
 		_box(b, WHITE, centre + Vector3(dx, 0, 0), Vector3(0.06, 2.9, 0.12), false)
 	_part(self, "SecondaryRadiator", b)
 
 
-## Seam lines and paired hinge tabs on both faces of a radiator panel.
-func _panel_seams(batch: Dictionary, centre: Vector3, size: Vector2, half_depth: float, segments: int) -> void:
+## Accordion-folded radiator: segments lean alternately so each catches light
+## differently, with paired hinge tabs on every fold.
+func _folded_panel(batch: Dictionary, centre: Vector3, size: Vector2, segments: int) -> void:
+	var half := size.x * 0.5
+	var step := size.y / segments
 	for side in [-1.0, 1.0]:
 		var face := Vector3(0, 0, side)
-		for i in range(1, segments):
-			var at := centre + Vector3(0, size.y * (float(i) / segments - 0.5), side * (half_depth + 0.006))
-			_quad(batch, SEAM, at, Vector3(size.x, 0, 0), Vector3(0, 0.03, 0), face)
-			for dx in [-0.25, 0.25]:
-				_quad(batch, GREY, at + Vector3(dx * size.x, 0, side * 0.003), Vector3(0.11, 0, 0), Vector3(0, 0.09, 0), face)
+		for i in segments:
+			var z0 := 0.035 if i % 2 == 0 else -0.035
+			var p := centre + Vector3(0, -size.y * 0.5 + step * i, z0 + side * 0.012)
+			var q := centre + Vector3(0, -size.y * 0.5 + step * (i + 1), -z0 + side * 0.012)
+			var color := RADIATOR if i % 2 == 0 else RADIATOR_ALT
+			var w := Vector3(half, 0, 0)
+			_tri(batch, color, p - w, p + w, q + w, face)
+			_tri(batch, color, p - w, q + w, q - w, face)
+			if i > 0:
+				for dx in [-0.25, 0.25]:
+					_quad(batch, GREY, p + Vector3(dx * size.x, 0, side * 0.006), Vector3(0.11, 0, 0), Vector3(0, 0.08, 0), face)
 
 
 func _build_cables() -> void:
@@ -257,6 +279,10 @@ func _build_cables() -> void:
 			for i in range(1, span.size()):
 				points.append(span[i])
 		_tube(b, CABLE, points, CABLE_RADIUS)
+		for end: int in [0, points.size() - 1]:
+			var next := 1 if end == 0 else end - 1
+			var along := (points[next] - points[end]).normalized()
+			_prism(b, DARK_GREY, points[end] - along * 0.04, points[end] + along * 0.2, 0.12, 0.12, 6, false)
 		for s in range(1, run.size() - 1):
 			var p: Vector3 = run[s]
 			var h := p.y - CABLE_RADIUS * 0.7
@@ -271,6 +297,8 @@ func _build_junction() -> void:
 	_box(b, WHITE, Vector3(0, 1.3, 0), Vector3(1.2, 1.1, 0.6))
 	_box(b, ORANGE, Vector3(0, 1.88, 0), Vector3(1.26, 0.07, 0.66))
 	_quad(b, INK, Vector3(0, 1.55, 0.305), Vector3(1.04, 0, 0), Vector3(0, 0.34, 0), Vector3.BACK)
+	for i in 3:
+		_quad(b, DARK_GREY, Vector3(0, 0.98 + i * 0.09, 0.305), Vector3(0.7, 0, 0), Vector3(0, 0.035, 0), Vector3.BACK)
 	_part(junction, "Cabinet", b)
 
 	_readout = MeshInstance3D.new()
@@ -296,16 +324,21 @@ func _build_fence() -> void:
 	for side in [-1.0, 1.0]:
 		_box(b, GREY, Vector3(0, 1.28, side * h), Vector3(2.0 * h + 0.08, 0.07, 0.07))
 		_box(b, GREY, Vector3(side * h, 1.28, 0), Vector3(0.07, 0.07, 2.0 * h - 0.08))
+		_box(b, GREY, Vector3(0, 0.45, side * h), Vector3(2.0 * h + 0.05, 0.05, 0.05))
+		_box(b, GREY, Vector3(side * h, 0.45, 0), Vector3(0.05, 0.05, 2.0 * h - 0.05))
+		for z in [-h, h]:
+			_box(b, ORANGE, Vector3(side * h, 1.36, z), Vector3(0.14, 0.12, 0.14), false)
 	_part(self, "Fence", b)
 
 
 func _build_placard() -> void:
 	var placard := _group(self, "Placard", Vector3(-1.65, 0.82, FENCE_HALF + 0.07))
 	var b := {}
-	_box(b, ORANGE, Vector3.ZERO, Vector3(2.7, 0.84, 0.04))
-	_quad(b, WHITE, Vector3(0, 0, 0.022), Vector3(2.56, 0, 0), Vector3(0, 0.7, 0), Vector3.BACK)
-	_text(b, INK, "LUNAR REACTOR-1", Vector3(0, 0.14, 0.026), 0.19, 0.03)
-	_text(b, INK, "KEEP OUT", Vector3(0, -0.17, 0.026), 0.24, 0.042)
+	_box(b, ORANGE, Vector3.ZERO, Vector3(3.2, 0.84, 0.04))
+	_quad(b, WHITE, Vector3(0, 0, 0.022), Vector3(3.06, 0, 0), Vector3(0, 0.7, 0), Vector3.BACK)
+	_text(b, INK, "LUNAR REACTOR-1", Vector3(0.24, 0.14, 0.026), 0.17, 0.028)
+	_text(b, INK, "KEEP OUT", Vector3(0.24, -0.17, 0.026), 0.23, 0.04)
+	_trefoil(b, INK, Vector3(-1.25, 0.0, 0.026), 0.24)
 	_part(placard, "PlacardMesh", b)
 
 
@@ -319,6 +352,9 @@ func _build_work_light(part_name: String, at: Vector3) -> void:
 	_box(b, DARK_GREY, Vector3(0, 0.05, 0), Vector3(0.6, 0.1, 0.6), false)
 	_prism(b, GREY, Vector3(0, 0.1, 0), head, 0.07, 0.05, 6, false)
 	_box(b, WHITE, head, Vector3(0.6, 0.35, 0.22), true, aim)
+	for i in 3:
+		var a := TAU * i / 3.0
+		_prism(b, GREY, Vector3(cos(a) * 0.6, 0.03, sin(a) * 0.6), Vector3(0, 1.4, 0), 0.04, 0.04, 3, false)
 	_part(root, "Pole", b)
 
 	var lens := {}
@@ -388,6 +424,13 @@ func _material(color: Color, emissive: bool) -> StandardMaterial3D:
 		m.albedo_color = color
 		m.roughness = 1.0
 		m.metallic_specular = 0.1
+		if color == RADIATOR or color == RADIATOR_ALT:
+			m.roughness = 0.35
+			m.metallic_specular = 0.5
+		elif color == GOLD:
+			m.roughness = 0.4
+			m.metallic = 0.55
+			m.metallic_specular = 0.6
 		if emissive:
 			m.emission_enabled = true
 			m.emission = color
@@ -497,6 +540,24 @@ func _catenary(p0: Vector3, p1: Vector3, sag: float, segments: int) -> Array[Vec
 	return result
 
 
+## Radiation warning symbol: three 60-degree blades round a hexagonal hub.
+func _trefoil(batch: Dictionary, color: Color, centre: Vector3, radius: float) -> void:
+	for blade in 3:
+		for i in 3:
+			var a0 := PI / 3.0 + blade * TAU / 3.0 + i * PI / 9.0
+			var a1 := a0 + PI / 9.0
+			var d0 := Vector3(cos(a0), sin(a0), 0)
+			var d1 := Vector3(cos(a1), sin(a1), 0)
+			_tri(batch, color, centre + d0 * radius * 0.32, centre + d0 * radius, centre + d1 * radius, Vector3.BACK)
+			_tri(batch, color, centre + d0 * radius * 0.32, centre + d1 * radius, centre + d1 * radius * 0.32, Vector3.BACK)
+	var hub: Array[Vector3] = []
+	for i in 6:
+		var a := TAU * i / 6.0
+		hub.append(centre + Vector3(cos(a), sin(a), 0) * radius * 0.2)
+	for i in range(1, 5):
+		_tri(batch, color, hub[0], hub[i], hub[i + 1], Vector3.BACK)
+
+
 ## Flat stroke lettering in the XY plane facing +Z, centred on `centre`.
 func _text(batch: Dictionary, color: Color, text: String, centre: Vector3, height: float, stroke: float) -> void:
 	var unit := height / 6.0
@@ -512,4 +573,3 @@ func _text(batch: Dictionary, color: Color, text: String, centre: Vector3, heigh
 			var across := Vector3(-dir.y, dir.x, 0.0) * stroke
 			_quad(batch, color, (a + b) * 0.5, b - a + dir * stroke, across, Vector3.BACK)
 		x += advance
-

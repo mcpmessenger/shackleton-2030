@@ -1,4 +1,4 @@
-﻿# ReactorYard: lunar fission reactor yard (Shackleton 2030)
+# ReactorYard: lunar fission reactor yard (Shackleton 2030)
 
 Godot 4.8, GDScript. All geometry is generated in code. No models, image textures, fonts or physics bodies.
 
@@ -19,7 +19,7 @@ func is_online() -> bool
 
 ## Footprint and orientation
 - Metres, origin at yard centre, ground at y = 0. **No ground mesh is included.**
-- Bounds: x -9.95 to 9.95, y 0 to 6.70, z -9.95 to 10.00 (about 20 x 20 m).
+- Bounds: x -9.97 to 9.97, y 0 to 6.70, z -9.97 to 10.00 (about 20 x 20 m).
 - Front is +Z: the placard faces outward and the readout faces +Z, from inside the fence.
 - The fence is closed (no gate). Nothing has collision.
 
@@ -30,38 +30,37 @@ Children are built at runtime, so the saved `.tscn` holds only the root.
 |---|---|---|
 | `ReactorYard` | Node3D | |
 | `  MainReactor` | Node3D | |
-| `    BasePlatform` | MeshInstance3D | 58 |
+| `    BasePlatform` | MeshInstance3D | 90 |
 | `    BaseLights` | Node3D | |
 | `      Lenses` | MeshInstance3D | 4 |
 | `      GlowFront`, `GlowBack` | OmniLight3D | 0 |
-| `    CoreHousing` | MeshInstance3D | 116 |
+| `    CoreHousing` | MeshInstance3D | 176 |
 | `    ConverterStack` | MeshInstance3D | 454 |
-| `    RadiatorTowerWest` | MeshInstance3D | 208 |
-| `    RadiatorTowerEast` | MeshInstance3D | 208 |
-| `  SecondaryRadiator` | MeshInstance3D | 156 |
-| `  CableRuns` (3 cables and stands) | MeshInstance3D | 666 |
+| `    RadiatorTowerWest` | MeshInstance3D | 200 |
+| `    RadiatorTowerEast` | MeshInstance3D | 200 |
+| `  SecondaryRadiator` | MeshInstance3D | 148 |
+| `  CableRuns` (3 cables and stands) | MeshInstance3D | 738 |
 | `  JunctionBox` | Node3D | |
-| `    Cabinet` | MeshInstance3D | 36 |
+| `    Cabinet` | MeshInstance3D | 42 |
 | `    Readout` | MeshInstance3D | up to 56 (varies with the number) |
 | `    StatusLight` | MeshInstance3D | 22 |
-| `  Fence` | MeshInstance3D | 288 |
+| `  Fence` | MeshInstance3D | 376 |
 | `  Placard` | Node3D | |
-| `    PlacardMesh` (board and lettering) | MeshInstance3D | 154 |
+| `    PlacardMesh` (board and lettering) | MeshInstance3D | 176 |
 | `  WorkLightWest` | Node3D | |
-| `    Pole` | MeshInstance3D | 34 |
+| `    Pole` | MeshInstance3D | 52 |
 | `    Lamp` | MeshInstance3D | 2 |
 | `    Spot` | SpotLight3D | 0 |
 | `  WorkLightEast` | Node3D | |
-| `    Pole` | MeshInstance3D | 34 |
+| `    Pole` | MeshInstance3D | 52 |
 | `    Lamp` | MeshInstance3D | 2 |
 | `    Spot` | SpotLight3D | 0 |
-| **Total, worst-case readout** | | **2,498 of 3,000** |
+| **Total, worst-case readout** | | **2,790 of 3,000** |
 
 Counts were read from the generated mesh arrays. The worst case was found by trying every readout value from 0.0 to 999.9.
 
 ## Art notes
-- Night lighting follows the NASA night render: cool white, with a glow round the base. The gold foil in that render is left out to keep the brief's palette.
+- Night lighting follows the NASA night render: cool white, with a glow round the base. Gold foil on the core and small unit comes from the same render. It is an addition to the brief's palette; set `GOLD` to `WHITE` to remove it.
 - Radiators and small unit follow NASA's concept image (hinge tabs on the seams, open frames, box-and-flap unit), arranged to the brief's two-tower layout.
 - The converter stack follows the Kilopower concept (canisters round a column, long heat pipes), without its umbrella radiator.
-- Render match applied Dec 27, 2026 (Will's call): `RADIATOR`, `SEAM` and `CABLE` at the top of the script were flipped from the brief's near-black panels / orange cable to the concept image's white/light-grey panels and white cable. The original brief values were RADIATOR Color(0.045, 0.05, 0.065), SEAM Color(0.17, 0.19, 0.23), CABLE orange.
-
+- The concept image shows **white/light grey** panels and a **white** cable. This package follows the brief: near-black panels, orange cables. To match the image, change `RADIATOR` (and `SEAM` for contrast) and `CABLE` at the top of the script.
