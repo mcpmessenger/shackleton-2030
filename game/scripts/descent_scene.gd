@@ -68,6 +68,9 @@ var camera_look_at := Vector3(0.0, PROFILE_START_ALT_M + CABIN_EYE_HEIGHT_M, -10
 var extra_monitors: Array = []
 var panel: BeatPanel  # Left HUD panel (also exposed as BeatPanel for main.gd interaction)
 var _panel_right: BeatPanel
+var _visor_unbuckle_panel: BeatPanel = null
+var _visor_hint_lbl: Label3D = null
+var _visor_hint_timer: float = 0.0
 var _objectives: ObjectiveSystem = null
 var _look := SharedLook.new()
 var _xr_right: XRController3D = null
@@ -810,8 +813,6 @@ func _build_ship_cabin_and_hud() -> void:
 	real_cabin.build(descent_hr)
 	_real_cabin = real_cabin
 	real_cabin.set_seatbelt_visible(true, "seat_port")
-	if real_cabin._buckle_node:
-		real_cabin._buckle_node.visible = false
 
 	_robot = OPTIMUS_PLAYER_SCRIPT.new()
 	_robot.name = "DescentOptimusPlayer"
@@ -866,7 +867,16 @@ func _build_ship_cabin_and_hud() -> void:
 	_panel_right.position = Vector3(1.12, -0.52, -2.18)
 	_panel_right.rotation_degrees = Vector3(-14.0, -22.0, 0.0)
 	_panel_right.button_pressed.connect(_on_hud_button)
-	extra_monitors = [_panel_right]
+
+	# Visor-fixed UNBUCKLE HUD chip (follows menu_cam in sync_camera_origin)
+	var visor_chip := BeatPanel.new()
+	visor_chip.name = "DescentVisorUnbuckle"
+	add_child(visor_chip)
+	visor_chip.build(520, 180, Vector2(0.42, 0.14), "spacex", "descent_visor_unbuckle")
+	visor_chip.button_pressed.connect(_on_hud_button)
+	_visor_unbuckle_panel = visor_chip
+
+	extra_monitors = [_panel_right, _visor_unbuckle_panel]
 
 
 func _box(sz: Vector3, pos: Vector3, mat: Material) -> MeshInstance3D:
@@ -894,9 +904,13 @@ func _on_hud_button(btn_id: String) -> void:
 		reset_to_handover()
 	elif btn_id == "menu":
 		menu_requested.emit()
-	elif btn_id == "airlock" and phase == Phase.LANDED:
-		print("[DESCENT] UNBUCKLED_AFTER_TOUCHDOWN seated_was=%s" % str(_robot.is_seated() if _robot else false))
-		airlock_ready.emit()
+	elif btn_id == "airlock":
+		if phase == Phase.LANDED:
+			print("[SEAT] UNBUCKLED deck=descent_cabin")
+			print("[DESCENT] UNBUCKLED_AFTER_TOUCHDOWN seated_was=%s" % str(_robot.is_seated() if _robot else false))
+			airlock_ready.emit()
+		else:
+			_show_visor_hint("SEATBELT FASTENED — WAIT FOR TOUCHDOWN", 2.2)
 
 
 func _say(key: String, txt: String) -> void:
@@ -988,6 +1002,11 @@ func _process(delta: float) -> void:
 
 	_process_script_events()
 
+	if _visor_hint_timer > 0.0:
+		_visor_hint_timer = maxf(0.0, _visor_hint_timer - dt)
+		if _visor_hint_timer <= 0.0 and _visor_hint_lbl:
+			_visor_hint_lbl.visible = false
+
 	_look.tick_controllers(dt, _xr_right)
 	_look.yaw = clampf(_look.yaw, deg_to_rad(-120.0), deg_to_rad(120.0))
 	_look.pitch = clampf(_look.pitch, deg_to_rad(-60.0), deg_to_rad(60.0))
@@ -1052,10 +1071,6 @@ func _tick_rail(dt: float) -> void:
 			_orion_node.rotation_degrees = Vector3(15.0 + ou * 24.0, 38.0, -12.0)
 		else:
 			_orion_node.visible = false
-
-	# Smoothly transition look pitch toward horizon as terrain rises
-	if not _mouse_dragging:
-		look_pitch = lerpf(-0.14, -0.05, u)
 
 	if u >= 1.0 or alt_agl <= HANDOVER_ALT_M:
 		phase = Phase.HANDOVER_QUIET
@@ -1217,8 +1232,6 @@ func _evaluate_contact() -> void:
 		ship_vel = Vector3.ZERO
 		pitch_deg = 0.0
 		roll_deg = 0.0
-		look_yaw = 0.0
-		look_pitch = 0.02  # frames lit rim + black crater + low upside-down Earth!
 		_audio.start_post_landing_silence()
 		if _real_cabin and _real_cabin._buckle_node:
 			_real_cabin._buckle_node.visible = true
@@ -1314,6 +1327,42 @@ func sync_camera_origin(menu_origin: XROrigin3D, menu_cam: XRCamera3D) -> void:
 	var head_rot := _look.get_basis()
 	menu_origin.global_basis = body_basis * head_rot
 	menu_origin.global_position = eye_world - (menu_origin.global_basis * menu_cam.position)
+	if _visor_unbuckle_panel:
+		_visor_unbuckle_panel.global_transform = menu_cam.global_transform * Transform3D(Basis.IDENTITY, Vector3(-0.26, -0.18, -0.78))
+	if _visor_hint_lbl:
+		_visor_hint_lbl.global_transform = menu_cam.global_transform * Transform3D(Basis.IDENTITY, Vector3(0.0, 0.14, -0.82))
+
+
+func _show_visor_hint(msg: String, dur: float = 2.2) -> void:
+	if _visor_hint_lbl == null:
+		_visor_hint_lbl = Label3D.new()
+		_visor_hint_lbl.name = "DescentVisorHint"
+		_visor_hint_lbl.double_sided = false
+		_visor_hint_lbl.pixel_size = 0.00105
+		_visor_hint_lbl.font_size = 22
+		_visor_hint_lbl.modulate = Color(1.0, 0.90, 0.45, 0.98)
+		_visor_hint_lbl.outline_modulate = Color(0.04, 0.05, 0.09, 0.95)
+		_visor_hint_lbl.outline_size = 7
+		_visor_hint_lbl.no_depth_test = true
+		_visor_hint_lbl.render_priority = 46
+		add_child(_visor_hint_lbl)
+	_visor_hint_lbl.text = msg
+	_visor_hint_lbl.visible = true
+	_visor_hint_timer = dur
+
+
+func handle_world_tap(ray_orig: Vector3, ray_dir: Vector3) -> bool:
+	var d_dir := ray_dir.normalized()
+	if _real_cabin:
+		var bpos := _real_cabin.get_buckle_world_pos("seat_port")
+		var oc := ray_orig - bpos
+		var b := oc.dot(d_dir)
+		var c := oc.dot(oc) - 0.38 * 0.38
+		if b * b - c >= 0.0 and -b >= 0.05 and -b <= 3.0:
+			_on_hud_button("airlock")
+			return true
+	_show_visor_hint("SEATBELT FASTENED — UNBUCKLE FIRST", 2.2)
+	return true
 
 
 func _refresh_hud(_force: bool) -> void:
@@ -1385,3 +1434,16 @@ func _refresh_hud(_force: bool) -> void:
 		"caption": _current_caption,
 		"buttons": btns,
 	})
+	if _visor_unbuckle_panel:
+		_visor_unbuckle_panel.set_content({
+			"dialect": "spacex",
+			"title": "RESTRAINT · %s" % ("LANDED" if is_landed else "BELTED"),
+			"subtitle": "CLICK TO EXIT TO DECK 1" if is_landed else "DESCENT IN PROGRESS",
+			"badge": "READY" if is_landed else "LOCKED",
+			"metrics": [],
+			"bars": [],
+			"status_line": "",
+			"credit": "",
+			"caption": "",
+			"buttons": [{"id": "airlock", "label": "UNBUCKLE", "rect": Rect2(20, 62, 480, 96), "accent": is_landed}],
+		})

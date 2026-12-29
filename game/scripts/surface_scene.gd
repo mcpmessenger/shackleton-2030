@@ -4806,6 +4806,10 @@ func handle_world_tap(ray_orig: Vector3, ray_dir: Vector3) -> bool:
 				var dbuck := _ray_sphere_dist(ray_orig, ray_dir, _float_cabin.get_buckle_world_pos("seat_port"), 0.42, 3.0)
 				if dbuck < best_d:
 					best_d = dbuck; best_kind = "unbuckle_seatbelt"
+				elif _float_hatch_asm:
+					var dff_b := _ray_aabb_dist(ray_orig, ray_dir, _float_hatch_asm.global_transform, AABB(Vector3(-0.85, -0.45, -0.85), Vector3(1.70, 0.90, 1.70)), max_dist)
+					if dff_b < best_d:
+						best_d = dff_b; best_kind = "belt_blocked_hint"
 			elif not _is_belted and _flight_stage in [FlightStage.ORBIT_HOLD, FlightStage.LANDED]:
 				var ship_y0 := _ship_root.position.y if _ship_root else 0.0
 				var dseat := _ray_sphere_dist(ray_orig, ray_dir, FLOAT_SEAT_PORT_POS + Vector3(0.0, ship_y0 + 0.65, 0.0), 0.65, 4.5)
@@ -4896,6 +4900,8 @@ func handle_world_tap(ray_orig: Vector3, ray_dir: Vector3) -> bool:
 		_say("crew_kowalski_%d" % _surface_crew_idx, comm_s)
 	elif best_kind == "unbuckle_seatbelt":
 		_registry.execute("unbuckle_seatbelt")
+	elif best_kind == "belt_blocked_hint":
+		_show_refusal_hint("SEATBELT FASTENED — UNBUCKLE FIRST")
 	elif best_kind == "sit_seat_port":
 		sit_cabin_seat()
 	elif best_kind == "float_floor":
@@ -4962,7 +4968,8 @@ func _try_ground_click_move(ray_orig: Vector3, ray_dir: Vector3) -> bool:
 	var found := false
 	if _on_airlock_deck:
 		if _player_deck == 0 and _is_belted:
-			return false
+			_show_refusal_hint("SEATBELT FASTENED — UNBUCKLE FIRST")
+			return true
 		var ship_y := _ship_root.position.y if _ship_root else 0.0
 		var py := (FLOAT_CABIN_Y if _player_deck == 0 else (DECK1_Y if _player_deck == 1 else ELEVATOR_TOP_Y)) + ship_y
 		var p := Vector3.ZERO
@@ -5090,7 +5097,13 @@ func _refresh_hud(_force: bool) -> void:
 		var mode_names := ["ELEVATOR", "EVA WALK", "LTV DRIVE"]
 		var mode_lbl: String = ("FLOAT CABIN" if _player_deck == 0 else ("DECK 1 BERTHS" if _player_deck == 1 else "DECK 2 AIRLOCK")) if (mode == Mode.WALKING and _on_airlock_deck) else mode_names[mode]
 		var btns: Array = []
-		if mode == Mode.ELEVATOR:
+		if _is_belted:
+			btns = [
+				{"id": "unbuckle_seatbelt", "label": "UNBUCKLE", "rect": Rect2(22, 232, 250, 54), "accent": true},
+				{"id": "voice_ptt", "label": "TALK", "rect": Rect2(282, 232, 140, 54)},
+				{"id": "menu", "label": "M · MENU", "rect": Rect2(432, 232, 170, 54)},
+			]
+		elif mode == Mode.ELEVATOR:
 			btns = [
 				{"id": "reset_airlock", "label": "R · AIRLOCK RESPAWN", "rect": Rect2(22, 232, 290, 54)},
 				{"id": "voice_ptt", "label": "TALK", "rect": Rect2(322, 232, 130, 54)},
