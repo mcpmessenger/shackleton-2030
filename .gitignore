@@ -8,3 +8,6 @@ evidence/
 __pycache__/ 
 *.apk 
 pt_out/ 
+
+game/reports/
+__pycache__/
