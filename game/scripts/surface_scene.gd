@@ -228,6 +228,8 @@ var walk_bob_phase: float = 0.0
 var step_audio_timer: float = 0.0
 var look_yaw := 0.0
 var look_pitch := -0.05
+var _cam_origin: XROrigin3D = null
+var _cam_node: XRCamera3D = null
 
 var rover_pos := Vector3(-22.0, 0.0, -28.0)
 var rover_yaw := 0.25          # facing ~NNW along the sunlit rim toward Cargo HLS
@@ -3642,8 +3644,8 @@ func _process(delta: float) -> void:
 	if _visor_directive_lbl and _wake_done and _objectives:
 		_visor_directive_lbl.text = _objectives.get_hud_line(_on_airlock_deck).to_upper()
 		_visor_directive_lbl.visible = true
-	_update_head_rig()
 	_update_robot_unit(dt)
+	_update_head_rig()
 	_update_mirrors(dt)
 	if _visor_comm_timer > 0.0:
 		_visor_comm_timer = maxf(0.0, _visor_comm_timer - dt)
@@ -3786,13 +3788,14 @@ func _update_robot_unit(_dt: float) -> void:
 		_robot.set_move_speed(0.0)
 		_robot.set_look_pitch(look_pitch)
 	elif cabin_seated:
-		_robot.global_position = FLOAT_SEAT_PORT_POS + Vector3(0.0, ship_y, 0.0)
+		var seat_world: Vector3 = _float_cabin.to_global(Vector3(FLOAT_SEAT_PORT_POS.x, 0.0, FLOAT_SEAT_PORT_POS.z)) if _float_cabin else (FLOAT_SEAT_PORT_POS + Vector3(0.0, ship_y, 0.0))
+		_robot.global_position = seat_world
 		_robot.global_rotation = Vector3(0.0, deg_to_rad(-22.0), 0.0)
 		_robot.set_move_speed(0.0)
 		_robot.set_look_pitch(look_pitch)
 	else:
 		var fwd_xz := Vector3(-sin(look_yaw), 0.0, -cos(look_yaw))
-		var signed_fwd := Vector3(player_vel.x, 0.0, player_vel.z).dot(fwd_xz)
+		var signed_fwd := 0.0 if (_player_deck == 0 and _flight_stage == FlightStage.ORBIT_HOLD) else Vector3(player_vel.x, 0.0, player_vel.z).dot(fwd_xz)
 		_robot.global_position = player_pos + (Vector3(0.0, ship_y, 0.0) if _on_airlock_deck else Vector3.ZERO)
 		_robot.global_rotation = Vector3(0.0, look_yaw, 0.0)
 		_robot.set_move_speed(signed_fwd)
@@ -4018,10 +4021,26 @@ func _tick_walking(dt: float) -> void:
 	var fwd := Vector3(-sin(look_yaw), 0.0, -cos(look_yaw))
 	var right := Vector3(cos(look_yaw), 0.0, -sin(look_yaw))
 	var wish := (right * move_in.x - fwd * move_in.y)
-	if wish.length() > 0.05:
+	var is_zero_g_drift := (_on_airlock_deck and _player_deck == 0 and not _is_belted and _flight_stage == FlightStage.ORBIT_HOLD)
+	if is_zero_g_drift:
+		if wish.length() > 0.05:
+			if wish.length() > 1.0:
+				wish = wish.normalized()
+			wish = wish * (WALK_SPEED * 0.72)
+			player_vel.x = lerpf(player_vel.x, wish.x, clampf(dt * 2.2, 0.0, 1.0))
+			player_vel.z = lerpf(player_vel.z, wish.z, clampf(dt * 2.2, 0.0, 1.0))
+		else:
+			player_vel.x = lerpf(player_vel.x, 0.0, clampf(dt * 0.65, 0.0, 1.0))
+			player_vel.z = lerpf(player_vel.z, 0.0, clampf(dt * 0.65, 0.0, 1.0))
+		player_pos.x += player_vel.x * dt
+		player_pos.z += player_vel.z * dt
+		walk_bob_phase = 0.0
+	elif wish.length() > 0.05:
 		if wish.length() > 1.0:
 			wish = wish.normalized()
 		wish = wish * WALK_SPEED
+		player_vel.x = wish.x
+		player_vel.z = wish.z
 		player_pos.x += wish.x * dt
 		player_pos.z += wish.z * dt
 		walk_bob_phase += dt * 4.8
@@ -4031,6 +4050,8 @@ func _tick_walking(dt: float) -> void:
 			_audio.play_step()
 		dust_pct = minf(100.0, dust_pct + dt * 0.45)
 	else:
+		player_vel.x = 0.0
+		player_vel.z = 0.0
 		walk_bob_phase = move_toward(walk_bob_phase, 0.0, dt * 4.0)
 
 	# Upper-deck / elevator continuity at y = 35.0 m (airlock deck <-> elevator platform)
@@ -4048,12 +4069,16 @@ func _tick_walking(dt: float) -> void:
 			_player_vel_y = 0.0
 			if _is_belted:
 				player_pos = FLOAT_SEAT_PORT_POS
+				player_vel = Vector3.ZERO
 			else:
 				var fc_r := Vector2(player_pos.x, player_pos.z)
 				if fc_r.length() > 3.55:
 					fc_r = fc_r.normalized() * 3.55
 					player_pos.x = fc_r.x; player_pos.z = fc_r.y
-				player_pos.y = FLOAT_CABIN_Y
+				if _flight_stage == FlightStage.ORBIT_HOLD:
+					player_pos.y = FLOAT_CABIN_Y + 0.14 + 0.04 * sin(_total_t * 1.1)
+				else:
+					player_pos.y = FLOAT_CABIN_Y
 			if _companion and not _script_cam_override:
 				var ctgt0 := Vector3(0.95, FLOAT_CABIN_Y + 0.12, -1.65)
 				_companion.position = _companion.position.lerp(ctgt0, clampf(dt * 3.0, 0.0, 1.0))
@@ -4383,6 +4408,8 @@ func _update_head_rig() -> void:
 		_terrain_mat.set_shader_parameter("lamp_on", lamp_active)
 		_terrain_mat.set_shader_parameter("lamp_pos", eye_pos)
 		_terrain_mat.set_shader_parameter("lamp_dir", -b.z)
+	if _cam_origin and _cam_node:
+		sync_camera_origin(_cam_origin, _cam_node)
 
 
 func _update_guide_light() -> void:
@@ -5088,6 +5115,8 @@ func hatch_get_move_input() -> Vector2:
 
 
 func sync_camera_origin(menu_origin: XROrigin3D, menu_cam: XRCamera3D) -> void:
+	_cam_origin = menu_origin
+	_cam_node = menu_cam
 	if not _head_rig or not menu_origin or not menu_cam:
 		return
 	menu_origin.global_basis = _head_rig.global_basis
@@ -5097,7 +5126,8 @@ func sync_camera_origin(menu_origin: XROrigin3D, menu_cam: XRCamera3D) -> void:
 func _refresh_hud(_force: bool) -> void:
 	if panel:
 		var mode_names := ["ELEVATOR", "EVA WALK", "LTV DRIVE"]
-		var mode_lbl: String = ("FLOAT CABIN" if _player_deck == 0 else ("DECK 1 BERTHS" if _player_deck == 1 else "DECK 2 AIRLOCK")) if (mode == Mode.WALKING and _on_airlock_deck) else mode_names[mode]
+		var deck0_lbl := "BELTED" if _is_belted else ("ZERO-G — DRIFT" if _flight_stage == FlightStage.ORBIT_HOLD else "SURFACE — WALK")
+		var mode_lbl: String = (deck0_lbl if _player_deck == 0 else ("DECK 1 BERTHS" if _player_deck == 1 else "DECK 2 AIRLOCK")) if (mode == Mode.WALKING and _on_airlock_deck) else mode_names[mode]
 		var btns: Array = []
 		if _is_belted:
 			btns = [

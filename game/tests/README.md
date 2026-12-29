@@ -33,3 +33,7 @@ Requires `npx breakpoint-mcp` (Node 18+) and `GODOT_BIN` (defaults to `C:\Users\
   ```powershell
   python game/tests/scenarios/s3_optimus_v2.py
   ```
+- **S4 — Descent Ride Pinning** (belted full descent, same-frame head-vs-seat offset `<= 0.05 m` at every phase):
+  ```powershell
+  python game/tests/scenarios/s4_descent_ride.py
+  ```
