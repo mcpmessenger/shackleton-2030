@@ -5,10 +5,10 @@ No models, textures, animation files or autoloads.
 
 | | |
 |---|---|
-| Triangles | **8,068** (budget 12,000) |
+| Triangles | **11,972** (budget 12,000) |
 | Height | 1.73 m, eye height 1.62 m standing, 1.248 m seated |
 | Materials | 4 `StandardMaterial3D` (off-white shell, matte black, gloss faceplate, pale-blue band) |
-| Draw calls | 24 surfaces per pass, before shadow passes and stereo |
+| Draw calls | 30 surfaces per pass, before shadow passes and stereo |
 | Origin / axes | floor between the feet, forward = -Z, +X = robot's right |
 
 ## Files

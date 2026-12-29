@@ -303,8 +303,11 @@ func _build() -> void:
 		return
 	_built = true
 	_mat_shell = _material(Color(0.86, 0.855, 0.83), 0.38, 0.5)
-	_mat_black = _material(Color(0.028, 0.028, 0.032), 0.78, 0.25)
+	_mat_black = _material(Color(0.045, 0.047, 0.054), 0.56, 0.45)
 	_mat_face = _material(Color(0.006, 0.007, 0.009), 0.07, 0.75)
+	_mat_face.rim_enabled = true
+	_mat_face.rim = 0.35
+	_mat_face.rim_tint = 0.3
 	_mat_band = _material(Color(0.55, 0.76, 0.95), 0.35, 0.5)
 	_mat_band.emission_enabled = true
 	_mat_band.emission = Color(0.45, 0.70, 1.0)
@@ -331,8 +334,10 @@ func _build_pelvis() -> void:
 	# Black hip block
 	_loft(b, _mat_black, [[-0.050, 0.045, 0.045], [-0.020, 0.085, 0.070], [0.040, 0.110, 0.078],
 			[0.095, 0.098, 0.070], [0.125, 0.080, 0.060]], 20, 2.6)
-	for side in [-1.0, 1.0]:
+	for side: float in [-1.0, 1.0]:
 		_disc(b, _mat_black, Vector3(side * _HIP_X, 0.0, 0.0), 0.060, 0.070, 16)
+		_disc(b, _mat_face, Vector3(side * 0.130, 0.004, 0.0), 0.034, 0.012, 16)
+	_loft(b, _mat_face, [[0.106, 0.095, 0.070], [0.114, 0.093, 0.069]], 20, 2.6)
 	_commit(b, _pelvis, "PelvisMesh")
 
 
@@ -345,20 +350,53 @@ func _build_torso() -> void:
 			[1.072, 0.090, 0.068], [1.094, 0.080, 0.062], [1.116, 0.094, 0.070],
 			[1.138, 0.084, 0.064], [1.175, 0.100, 0.070]], 18, 2.4, down)
 	# Chest shell: y, half width, half depth, z offset
-	_loft(b, _mat_shell, [[1.140, 0.094, 0.066, 0.000], [1.165, 0.112, 0.081, -0.002],
+	var chest := [[1.140, 0.094, 0.066, 0.000], [1.165, 0.112, 0.081, -0.002],
 			[1.220, 0.126, 0.086, -0.003], [1.290, 0.150, 0.093, -0.001],
 			[1.350, 0.168, 0.094, 0.002], [1.405, 0.170, 0.086, 0.006],
 			[1.445, 0.150, 0.078, 0.006], [1.470, 0.112, 0.064, 0.008],
-			[1.484, 0.070, 0.050, 0.008]], 32, 2.8, down)
+			[1.484, 0.070, 0.050, 0.008]]
+	_loft(b, _mat_shell, chest, 34, 2.8, down)
+	# Panel lines. Angles: -90 deg is dead ahead, +90 deg is the back.
+	for side: float in [-1.0, 1.0]:
+		var front := func(deg: float) -> float: return -90.0 + side * deg
+		# collarbone line running down into the sternum
+		_seam(b, _mat_black, chest, 2.8, [[front.call(58.0), 1.452], [front.call(36.0), 1.425],
+				[front.call(14.0), 1.392], [front.call(5.0), 1.350], [front.call(4.0), 1.250],
+				[front.call(9.0), 1.185], [front.call(22.0), 1.150]], 0.0028, down)
+		# lower edge of the chest plate, sweeping up toward the ribs
+		_seam(b, _mat_black, chest, 2.8, [[front.call(4.5), 1.278], [front.call(30.0), 1.268],
+				[front.call(55.0), 1.292], [front.call(80.0), 1.340], [front.call(100.0), 1.385]],
+				0.0026, down)
+		# side vents
+		for k in 3:
+			var y := 1.205 + 0.020 * k
+			_seam(b, _mat_black, chest, 2.8, [[front.call(62.0), y], [front.call(76.0), y + 0.007],
+					[front.call(92.0), y + 0.012]], 0.0042, down)
 	# Collar
 	_loft(b, _mat_black, [[1.476, 0.060, 0.050, 0.006], [1.496, 0.054, 0.046, 0.006],
 			[1.503, 0.044, 0.038, 0.006]], 20, 2.0, down)
 	# Back spine panel
-	_loft(b, _mat_black, [[1.205, 0.030, 0.010, 0.078], [1.240, 0.048, 0.016, 0.082],
-			[1.360, 0.055, 0.016, 0.086], [1.400, 0.036, 0.010, 0.082]], 12, 3.5, down)
-	# Shoulder actuators
-	for side in [-1.0, 1.0]:
+	_loft(b, _mat_black, [[1.205, 0.016, 0.010, 0.078], [1.240, 0.028, 0.014, 0.082],
+			[1.360, 0.032, 0.014, 0.086], [1.400, 0.020, 0.008, 0.082]], 12, 3.5, down)
+	for side: float in [-1.0, 1.0]:
+		var back := func(deg: float) -> float: return 90.0 - side * deg
+		_seam(b, _mat_black, chest, 2.8, [[back.call(52.0), 1.452], [back.call(24.0), 1.405],
+				[back.call(20.0), 1.280], [back.call(34.0), 1.175]], 0.0028, down)
+	# Small gloss sensor badge on the sternum
+	_loft(b, _mat_face, [[1.320, 0.005, 0.003, -0.0915], [1.326, 0.008, 0.004, -0.0915],
+			[1.338, 0.008, 0.004, -0.0915], [1.344, 0.005, 0.003, -0.0915]], 10, 3.0, down)
+	# Back vertebrae
+	for k in 4:
+		var y := 1.224 + 0.042 * k
+		_loft(b, _mat_face, [[y, 0.022, 0.005, 0.102], [y + 0.022, 0.022, 0.005, 0.102]], 8, 4.0, down)
+	# Shoulder actuators and waist pistons
+	for side: float in [-1.0, 1.0]:
 		_disc(b, _mat_black, Vector3(side * 0.172, _SHOULDER_Y - _WAIST_Y, 0.0), 0.048, 0.050, 16)
+		var low := Vector3(side * 0.052, 1.030 - _WAIST_Y, -0.064)
+		var high := Vector3(side * 0.068, 1.166 - _WAIST_Y, -0.068)
+		var mid := low.lerp(high, 0.55)
+		_bone(b, _mat_black, low, mid, 0.013, 0.013)
+		_bone(b, _mat_face, mid, high, 0.0075, 0.0075)
 	_commit(b, _chest, "TorsoMesh")
 
 
@@ -371,15 +409,22 @@ func _build_head() -> void:
 
 	var b := {}
 	var hd := Transform3D(Basis.IDENTITY, Vector3(0, -_HEAD_Y, 0))
-	# One smooth gloss-black shell, no facial features. Top of head = 1.73 m.
-	_loft(b, _mat_face, [[1.522, 0.026, 0.034, -0.018], [1.532, 0.045, 0.060, -0.014],
+	# Smooth head with no facial features. The front is the gloss faceplate, the
+	# rear is a matte skull, split by a raised trim line. Top of head = 1.73 m.
+	var skull := [[1.522, 0.026, 0.034, -0.018], [1.532, 0.045, 0.060, -0.014],
 			[1.552, 0.060, 0.078, -0.010], [1.578, 0.070, 0.089, -0.006],
 			[1.608, 0.077, 0.096, -0.003], [1.640, 0.079, 0.099, 0.000],
 			[1.670, 0.076, 0.096, 0.002], [1.696, 0.066, 0.084, 0.004],
 			[1.715, 0.050, 0.064, 0.005], [1.726, 0.030, 0.040, 0.005],
-			[1.734, 0.010, 0.014, 0.005]], 32, 2.3, hd)
-	for side in [-1.0, 1.0]:
-		_disc(b, _mat_black, Vector3(side * 0.077, 1.625 - _HEAD_Y, 0.008), 0.030, 0.014, 16)
+			[1.734, 0.010, 0.014, 0.005]]
+	_loft(b, _mat_face, skull, 36, 2.3, hd, func(a: float, _y: float) -> Material:
+			return _mat_black if sin(a) > 0.30 else _mat_face)
+	for side: float in [-1.0, 1.0]:
+		var edge := 90.0 - side * 73.0        # just ahead of the material split
+		_seam(b, _mat_black, skull, 2.3, [[edge, 1.540], [edge, 1.578], [edge, 1.640],
+				[edge, 1.696], [90.0 - side * 66.0, 1.718]], 0.0050, hd)
+		_disc(b, _mat_black, Vector3(side * 0.077, 1.625 - _HEAD_Y, 0.014), 0.030, 0.014, 18)
+		_disc(b, _mat_face, Vector3(side * 0.0845, 1.625 - _HEAD_Y, 0.014), 0.017, 0.005, 14)
 	_head_meshes.append(_commit(b, _head, "HeadMesh"))
 
 
@@ -398,6 +443,14 @@ func _build_leg(side: float, tag: String) -> void:
 			[-0.070, 0.073, 0.075, 0.000], [-0.030, 0.064, 0.066, 0.000],
 			[-0.012, 0.048, 0.050, 0.000]], 22, 2.4)
 	_loft(t, _mat_black, [[-0.425, 0.036, 0.038], [-0.365, 0.041, 0.043]], 14, 2.0)
+	var thigh := [[-0.375, 0.044, 0.046, 0.000], [-0.350, 0.051, 0.054, -0.002],
+			[-0.260, 0.060, 0.065, -0.005], [-0.150, 0.070, 0.074, -0.004],
+			[-0.070, 0.073, 0.075, 0.000], [-0.030, 0.064, 0.066, 0.000]]
+	var outer := 0.0 if side > 0.0 else 180.0
+	_seam(t, _mat_black, thigh, 2.4, [[outer, -0.060], [outer - side * 14.0, -0.150],
+			[outer - side * 14.0, -0.270], [outer, -0.358]], 0.0038)
+	_seam(t, _mat_black, thigh, 2.4, [[-90.0 - side * 38.0, -0.055], [-90.0 - side * 12.0, -0.105],
+			[-90.0 + side * 34.0, -0.130]], 0.0026)
 	_commit(t, hip, "ThighMesh" + tag)
 
 	var s := {}
@@ -407,6 +460,13 @@ func _build_leg(side: float, tag: String) -> void:
 	_loft(s, _mat_black, [[-0.385, 0.027, 0.030, 0.004], [-0.330, 0.031, 0.035, 0.006],
 			[-0.210, 0.044, 0.052, 0.008], [-0.110, 0.051, 0.058, 0.006],
 			[-0.050, 0.046, 0.050, 0.002], [-0.020, 0.034, 0.036, 0.000]], 18, 2.3)
+	# Gloss motor caps on the knee, a shin blade and two calf actuator rods
+	for cap: float in [-1.0, 1.0]:
+		_disc(s, _mat_face, Vector3(cap * 0.049, 0.0, 0.0), 0.028, 0.008, 16)
+		_bone(s, _mat_black, Vector3(cap * 0.024, -0.055, 0.048), Vector3(cap * 0.019, -0.210, 0.064), 0.010, 0.010)
+		_bone(s, _mat_face, Vector3(cap * 0.019, -0.210, 0.064), Vector3(cap * 0.014, -0.372, 0.034), 0.0058, 0.0058)
+	_loft(s, _mat_face, [[-0.340, 0.008, 0.004, -0.026], [-0.200, 0.019, 0.007, -0.042],
+			[-0.095, 0.025, 0.008, -0.049], [-0.062, 0.016, 0.005, -0.045]], 12, 3.0)
 	_commit(s, knee, "ShankMesh" + tag)
 
 	var f := {}
@@ -415,6 +475,10 @@ func _build_leg(side: float, tag: String) -> void:
 	_loft(f, _mat_black, [[-0.080, 0.050, 0.118, -0.048], [-0.068, 0.054, 0.124, -0.048],
 			[-0.048, 0.050, 0.115, -0.044], [-0.030, 0.040, 0.072, -0.018],
 			[-0.010, 0.028, 0.034, 0.000]], 20, 3.2)
+	# Toe split line and ankle motor caps
+	_loft(f, _mat_black, [[-0.073, 0.0545, 0.004, -0.118], [-0.050, 0.0525, 0.004, -0.118]], 16, 6.0)
+	for cap: float in [-1.0, 1.0]:
+		_disc(f, _mat_black, Vector3(cap * 0.039, 0.0, 0.0), 0.018, 0.006, 12)
 	_commit(f, ankle, "FootMesh" + tag)
 
 
@@ -435,6 +499,10 @@ func _build_arm(side: float, tag: String) -> void:
 	_loft(u, _mat_shell, [[-0.238, 0.031, 0.034], [-0.215, 0.037, 0.040], [-0.130, 0.042, 0.046],
 			[-0.070, 0.043, 0.047], [-0.052, 0.036, 0.040]], 20, 2.4)
 	_loft(u, _mat_black, [[-0.278, 0.025, 0.027], [-0.232, 0.028, 0.030]], 12, 2.0)
+	_disc(u, _mat_black, Vector3(side * 0.055, -0.010, 0.0), 0.023, 0.008, 16)
+	var arm := [[-0.215, 0.037, 0.040], [-0.130, 0.042, 0.046], [-0.070, 0.043, 0.047]]
+	var out := 0.0 if side > 0.0 else 180.0
+	_seam(u, _mat_black, arm, 2.4, [[out, -0.078], [out, -0.140], [out, -0.208]], 0.0055)
 	_commit(u, shoulder, "UpperArmMesh" + tag)
 
 	var f := {}
@@ -443,6 +511,10 @@ func _build_arm(side: float, tag: String) -> void:
 			[-0.060, 0.037, 0.041], [-0.022, 0.028, 0.030]], 18, 2.4)
 	# Pale-blue forearm band
 	_loft(f, _mat_band, [[-0.178, 0.0316, 0.0364], [-0.162, 0.0332, 0.0382]], 18, 2.4)
+	for cap: float in [-1.0, 1.0]:
+		_disc(f, _mat_face, Vector3(cap * 0.034, 0.0, 0.0), 0.019, 0.007, 14)
+	# Gloss wrist collar
+	_loft(f, _mat_face, [[-0.252, 0.0235, 0.0275], [-0.236, 0.0250, 0.0295]], 16, 2.4)
 	_commit(f, elbow, "ForearmMesh" + tag)
 
 	_build_hand(side, tag, wrist)
@@ -463,11 +535,15 @@ func _build_hand(side: float, tag: String, wrist: Node3D) -> void:
 		var tip: Vector3 = mid + Vector3(inward * 0.015, -float(lengths[k]) * 0.72, 0.0)
 		_bone(h, _mat_black, root, mid, 0.0095, 0.0085)
 		_bone(h, _mat_black, mid, tip, 0.0085, 0.0065)
+		_disc(h, _mat_black, mid, 0.0098, 0.014, 6)
 	var t0 := Vector3(inward * 0.008, -0.035, -0.030)
 	var t1 := t0 + Vector3(inward * 0.008, -0.034, -0.022)
 	var t2 := t1 + Vector3(inward * 0.008, -0.032, -0.004)
 	_bone(h, _mat_black, t0, t1, 0.012, 0.0105)
 	_bone(h, _mat_black, t1, t2, 0.010, 0.0075)
+	# Plate on the back of the hand
+	_loft(h, _mat_black, [[-0.080, 0.003, 0.026], [-0.060, 0.004, 0.031], [-0.032, 0.003, 0.022]], 10, 3.5,
+			Transform3D(Basis.IDENTITY, Vector3(side * 0.0165, 0, 0)))
 	_commit(h, wrist, "HandMesh" + tag)
 
 
@@ -483,7 +559,7 @@ func _surface(b: Dictionary, mat: Material) -> Array:
 ## Skins a stack of superellipse cross-sections, ordered bottom to top.
 ## ring = [y, half_width_x, half_depth_z, z_offset (optional)]
 func _loft(b: Dictionary, mat: Material, rings: Array, sides: int, power: float,
-		xform := Transform3D.IDENTITY) -> void:
+		xform := Transform3D.IDENTITY, pick := Callable()) -> void:
 	var pts: Array[PackedVector3Array] = []
 	var centres: Array[Vector3] = []
 	for r in rings:
@@ -520,7 +596,25 @@ func _loft(b: Dictionary, mat: Material, rings: Array, sides: int, power: float,
 			var b0 := base + i * sides + (j + 1) % sides
 			var c0 := a0 + sides
 			var d0 := b0 + sides
-			idx.append_array(PackedInt32Array([a0, b0, c0, b0, d0, c0]))
+			var quad := [a0, b0, c0, b0, d0, c0]
+			var other: Material = mat
+			if pick.is_valid():
+				other = pick.call(TAU * (j + 0.5) / sides, pts[i][j].y)
+			if other == mat:
+				idx.append_array(PackedInt32Array(quad))
+			else:
+				# Same vertices and normals, copied into the other material.
+				var o := _surface(b, other)
+				var ov: PackedVector3Array = o[0]
+				var on: PackedVector3Array = o[1]
+				var oi: PackedInt32Array = o[2]
+				for q in quad:
+					oi.append(ov.size())
+					ov.append(verts[q])
+					on.append(norms[q])
+				o[0] = ov
+				o[1] = on
+				o[2] = oi
 
 	# Flat end caps
 	for cap in [0, last]:
@@ -535,6 +629,75 @@ func _loft(b: Dictionary, mat: Material, rings: Array, sides: int, power: float,
 			else:
 				idx.append_array(PackedInt32Array([start, start + j + 1, start + j]))
 
+	surf[0] = verts
+	surf[1] = norms
+	surf[2] = idx
+
+
+## Point on the ideal surface described by a ring table, at angle a and height y.
+func _shell_point(rings: Array, power: float, a: float, y: float) -> Vector3:
+	var k := 0
+	while k < rings.size() - 2 and y > rings[k + 1][0]:
+		k += 1
+	var lo: Array = rings[k]
+	var hi: Array = rings[k + 1]
+	var t := clampf((y - lo[0]) / (hi[0] - lo[0]), 0.0, 1.0)
+	var rx := lerpf(lo[1], hi[1], t)
+	var rz := lerpf(lo[2], hi[2], t)
+	var zo := lerpf(lo[3] if lo.size() > 3 else 0.0, hi[3] if hi.size() > 3 else 0.0, t)
+	var c := cos(a)
+	var s := sin(a)
+	return Vector3(signf(c) * pow(absf(c), 2.0 / power) * rx, y,
+			signf(s) * pow(absf(s), 2.0 / power) * rz + zo)
+
+
+## Thin ribbon lying just proud of a shell, used for panel lines and inlays.
+## path = [[angle_degrees, y], ...]
+func _seam(b: Dictionary, mat: Material, rings: Array, power: float, path: Array, width: float,
+		xform := Transform3D.IDENTITY) -> void:
+	# Subdivide so the ribbon follows the curve of the shell.
+	var samples: Array[Vector2] = []
+	for k in path.size() - 1:
+		var from := Vector2(deg_to_rad(path[k][0]), path[k][1])
+		var to := Vector2(deg_to_rad(path[k + 1][0]), path[k + 1][1])
+		var steps := maxi(1, ceili(maxf(absf(to.x - from.x) / 0.17, absf(to.y - from.y) / 0.03)))
+		for i in steps:
+			samples.append(from.lerp(to, float(i) / steps))
+	samples.append(Vector2(deg_to_rad(path[-1][0]), path[-1][1]))
+
+	var centre := PackedVector3Array()
+	var normals := PackedVector3Array()
+	for q in samples:
+		var p := _shell_point(rings, power, q.x, q.y)
+		var du := _shell_point(rings, power, q.x + 0.02, q.y) - _shell_point(rings, power, q.x - 0.02, q.y)
+		var dv := _shell_point(rings, power, q.x, q.y + 0.004) - _shell_point(rings, power, q.x, q.y - 0.004)
+		var n := dv.cross(du).normalized()
+		var radial := Vector3(cos(q.x), 0.0, sin(q.x))
+		if n.dot(radial) < 0.0:
+			n = -n
+		centre.append(p + n * 0.0016)
+		normals.append(n)
+
+	var surf := _surface(b, mat)
+	var verts: PackedVector3Array = surf[0]
+	var norms: PackedVector3Array = surf[1]
+	var idx: PackedInt32Array = surf[2]
+	var base := verts.size()
+	var last := centre.size() - 1
+	for i in centre.size():
+		var along := centre[mini(i + 1, last)] - centre[maxi(i - 1, 0)]
+		var across := normals[i].cross(along).normalized() * width * 0.5
+		for edge in [-1.0, 1.0]:
+			verts.append(xform * (centre[i] + across * edge))
+			norms.append((xform.basis * normals[i]).normalized())
+	for i in last:
+		var v0 := base + i * 2
+		for tri in [[v0, v0 + 1, v0 + 2], [v0 + 1, v0 + 3, v0 + 2]]:
+			# Godot front faces wind clockwise seen from outside.
+			var face := (verts[tri[1]] - verts[tri[0]]).cross(verts[tri[2]] - verts[tri[0]])
+			if face.dot(norms[tri[0]]) > 0.0:
+				tri = [tri[0], tri[2], tri[1]]
+			idx.append_array(PackedInt32Array(tri))
 	surf[0] = verts
 	surf[1] = norms
 	surf[2] = idx
