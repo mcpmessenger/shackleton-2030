@@ -17,6 +17,7 @@ KEY_D = 68
 KEY_F = 70
 KEY_C = 67
 KEY_B = 66
+KEY_L = 76
 KEY_0 = 48
 
 
@@ -112,13 +113,17 @@ def walk_to(mcp, target_x, target_z, stop_dist=1.4, timeout=45.0):
         step_frames(mcp, 2)
 
 
-def drive_to(mcp, target_x, target_z, stop_dist=8.0, timeout=140.0):
+def drive_to(mcp, target_x, target_z, stop_dist=8.0, timeout=140.0, dark_shot_x=None):
     t0 = time.monotonic()
     key_hold(mcp, KEY_W, True)
     held_steer = None
+    dark_shot_taken = False
     try:
         while time.monotonic() - t0 < timeout:
             pos = parse_vec(get_prop(mcp, "SurfaceScene", "rover_pos"))
+            if dark_shot_x is not None and not dark_shot_taken and pos[0] >= dark_shot_x:
+                save_shot(mcp, "s6_2_east_dark_leg.png")
+                dark_shot_taken = True
             dist = math.hypot(target_x - pos[0], target_z - pos[2])
             if dist <= stop_dist:
                 return True
@@ -236,9 +241,15 @@ def main():
         assert walk_to(mcp, rp[0], rp[2], 3.5, 45.0), "Walk to rover"
         inject_key(mcp, KEY_F)
         poll_until(lambda: get_prop(mcp, "SurfaceScene", "mode") == 2, 8.0, "Mode.DRIVING")
+        if not get_prop(mcp, "SurfaceScene", "headlights_on"):
+            inject_key(mcp, KEY_L)
+            step_frames(mcp, 2)
 
-        assert drive_to(mcp, 268.0, 18.0, 8.0, 140.0), "Drive to teaching hotspot (268, 18)"
-        click_hud_rect(mcp, 174, 278, 126, 38)  # drop_marker in Mode.DRIVING
+        assert drive_to(mcp, 261.0, 18.0, 8.0, 140.0, dark_shot_x=160.0), "Drive to teaching hotspot (268, 18)"
+        click_hud_rect(mcp, 448, 278, 136, 38)  # exit_rover in Mode.DRIVING
+        poll_until(lambda: get_prop(mcp, "SurfaceScene", "mode") == 1, 8.0, "Mode.WALKING")
+        assert walk_to(mcp, 268.0, 18.0, 2.5, 25.0), "Walk 6m east of rover to teaching hotspot"
+        inject_key(mcp, KEY_B)  # drop_marker clear of rover board radius
         step_frames(mcp, 3)
         markers = get_prop(mcp, "SurfaceScene", "_survey_markers")
         assert len(markers) >= 1 and float(markers[-1]["conc"]) >= 60.0, f"Expected rich marker >=60, got {markers}"
@@ -246,11 +257,9 @@ def main():
         dump_loop_state(mcp, "S6.2")
         step("S6.2 prospect_marker", True, f"conc={markers[-1]['conc']:.1f}")
 
-        # S6.3 Extract: exit rover, step to marker, extract regolith
+        # S6.3 Extract: at marker (clear of rover), extract regolith
         stage = "S6.3"
-        site1_before = float(get_prop(mcp, "SurfaceScene", "_loop:site_reserves")[1]["remaining_kg"])
-        click_hud_rect(mcp, 448, 278, 136, 38)  # exit_rover in Mode.DRIVING
-        poll_until(lambda: get_prop(mcp, "SurfaceScene", "mode") == 1, 8.0, "Mode.WALKING")
+        site1_before = float(get_prop(mcp, "SurfaceScene", "_loop:site_reserves")["1"]["remaining_kg"])
 
         mpos = parse_vec(markers[-1]["pos"])
         assert walk_to(mcp, mpos[0], mpos[2], 3.5, 20.0), "Walk to marker"
@@ -263,7 +272,7 @@ def main():
         inject_key(mcp, KEY_F)  # load_rover
         poll_until(lambda: get_prop(mcp, "SurfaceScene", "_carrying_canister") is False, 8.0, "loaded onto rover")
 
-        site1_after = float(get_prop(mcp, "SurfaceScene", "_loop:site_reserves")[1]["remaining_kg"])
+        site1_after = float(get_prop(mcp, "SurfaceScene", "_loop:site_reserves")["1"]["remaining_kg"])
         rcargo = get_prop(mcp, "SurfaceScene", "_loop:rover_cargo")
         extracted_kg = float(rcargo[0]["kg"])
         expected_yield = round(12.0 + float(markers[-1]["conc"]) * 0.45, 1)
@@ -288,7 +297,11 @@ def main():
         click_hud_rect(mcp, 448, 278, 136, 38)  # exit_rover
         poll_until(lambda: get_prop(mcp, "SurfaceScene", "mode") == 1, 8.0, "Mode.WALKING")
         assert walk_to(mcp, 0.0, 5.4, 2.5, 25.0), "Walk to elevator base"
-        inject_key(mcp, KEY_F)  # freight_up
+        for _ in range(3):
+            inject_key(mcp, KEY_F)  # may clear one-time stop_legs first, then freight_up
+            step_frames(mcp, 4)
+            if len(get_prop(mcp, "SurfaceScene", "_loop:freight_cargo")) > 0:
+                break
         poll_until(lambda: len(get_prop(mcp, "SurfaceScene", "_loop:freight_cargo")) > 0, 8.0, "freight loaded")
         fkg = float(get_prop(mcp, "SurfaceScene", "_loop:freight_cargo")[0]["kg"])
         rc_after = get_prop(mcp, "SurfaceScene", "_loop:rover_cargo")

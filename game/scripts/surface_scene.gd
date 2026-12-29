@@ -4388,12 +4388,6 @@ func _tick_driving(dt: float) -> void:
 	var throt := clampf(-drv.y, -1.0, 1.0)
 	var steer := clampf(drv.x, -1.0, 1.0)
 
-	# Keep rover on the sunlit rim (never enters deep shadow route)
-	if rover_pos.x > 65.0 and throt > 0.0:
-		var fwd_test := Vector3(-sin(rover_yaw), 0.0, -cos(rover_yaw))
-		if fwd_test.x > 0.2:
-			throt = 0.0
-
 	var sc := _loop.get_rover_speed_scale()
 	var max_spd := ROVER_MAX_SPEED * sc
 	var acc := ROVER_ACCEL * sc
