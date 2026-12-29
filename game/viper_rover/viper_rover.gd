@@ -100,7 +100,6 @@ func _ensure_built() -> void:
 	_build_chassis()
 	_build_solar_panels()
 	_build_top_equipment()
-	_build_antenna()
 	_build_drill()
 	_build_mast()
 	_build_wheel_module("FL", -1.0, -1.0)
@@ -157,8 +156,9 @@ func _build_chassis() -> void:
 		_box(g, "white", Vector3(x, 0.97, 0.73), Vector3(0.035, 0.92, 0.04))
 	_box(g, "silver", Vector3(0, 1.43, 0), Vector3(1.48, 0.03, 1.42))  # top deck
 	# Slanted foil-wrapped box hanging over the front edge.
-	var tilt := Basis(Vector3.BACK, deg_to_rad(38.0))
-	_box(g, "silver", Vector3(-0.12, 1.38, -0.80), Vector3(0.34, 0.16, 0.12), tilt)
+	var tilt := Basis(Vector3.BACK, deg_to_rad(-42.0))
+	_foil_prism(g, "silver", [Vector2(-0.21, -0.075), Vector2(0.21, -0.075), Vector2(0.21, 0.075), Vector2(-0.21, 0.075)],
+			Vector3(-0.15, 1.32, -0.81), 0.13, 0.014, 31, tilt)
 	_mesh(_rig, "Chassis", g)
 
 
@@ -210,50 +210,32 @@ func _build_solar_panels() -> void:
 	_mesh(_rig, "SolarPanels", g)
 
 
-## Rounded foil-wrapped housing with its checkerboard target.
+## Deck instruments: radiators, foil-wrapped dome with checker target, tray.
 func _build_top_equipment() -> void:
 	var g := {}
-	var prof: Array[Vector2] = [Vector2(-0.23, 0), Vector2(0.23, 0), Vector2(0.20, 0.25),
-		Vector2(0.14, 0.40), Vector2(0.04, 0.47), Vector2(-0.08, 0.45), Vector2(-0.17, 0.32)]
-	var o := Vector3(0.40, 1.445, -0.12)
-	var front: Array[Vector3] = []
-	var back: Array[Vector3] = []
-	for q in prof:
-		front.append(o + Vector3(q.x, q.y, -0.16))
-		back.append(o + Vector3(q.x * 0.9, q.y * 0.94, 0.16))
-	var n := prof.size()
-	for i in n:
-		var j := (i + 1) % n
-		_quad(g, "silver", front[i], front[j], back[j], back[i])
-	for i in range(1, n - 1):
-		_tri(g, "silver", front[0], front[i + 1], front[i])
-		_tri(g, "silver", back[0], back[i], back[i + 1])
-	# Target: 5 x 5 checker on the front face.
-	var t := o + Vector3(-0.04, 0.17, -0.166)
-	_box(g, "white", t, Vector3(0.18, 0.18, 0.008))
-	for ix in 5:
-		for iy in 5:
+	for x in [-0.37, 0.37]:  # four radiators
+		for z in [-0.34, 0.34]:
+			_box(g, "white", Vector3(x, 1.453, z), Vector3(0.66, 0.016, 0.62), Basis.IDENTITY, false)
+	var dome: Array[Vector2] = [Vector2(-0.23, 0), Vector2(0.27, 0), Vector2(0.23, 0.17), Vector2(0.18, 0.33),
+		Vector2(0.11, 0.42), Vector2(0.01, 0.46), Vector2(-0.10, 0.43), Vector2(-0.18, 0.34), Vector2(-0.22, 0.20)]
+	var o := Vector3(0.42, 1.46, -0.18)
+	_foil_prism(g, "silver", dome, o, 0.28, 0.02, 7)
+	# Checkerboard target, low on the inboard half of the dome face.
+	var t := o + Vector3(-0.055, 0.17, -0.168)
+	_box(g, "white", t, Vector3(0.22, 0.28, 0.012))
+	const CELL := 0.022
+	for ix in 7:
+		for iy in 10:
 			if (ix + iy) % 2 == 0:
-				var c := t + Vector3((ix - 2) * 0.031, (iy - 2) * 0.031, -0.006)
-				var h := 0.0155
+				var c := t + Vector3((ix - 3) * CELL, (iy - 4.5) * CELL, -0.008)
+				var h := CELL * 0.5
 				_quad(g, "dark", c + Vector3(h, -h, 0), c + Vector3(-h, -h, 0), c + Vector3(-h, h, 0), c + Vector3(h, h, 0))
+	# Low open tray behind the mast foot.
+	for z in [-0.50, -0.30]:
+		_box(g, "white", Vector3(0.12, 1.485, z), Vector3(0.20, 0.05, 0.02))
+	for x in [0.02, 0.22]:
+		_box(g, "white", Vector3(x, 1.485, -0.40), Vector3(0.02, 0.05, 0.20))
 	_mesh(_rig, "TopEquipment", g)
-
-
-func _build_antenna() -> void:
-	var g := {}
-	var base := Vector3(-0.45, 1.445, 0.40)
-	_cyl(g, "grey", base + Vector3(0, 0.11, 0), 0.025, 0.025, 0.22, 6)
-	_box(g, "dark", base + Vector3(0, 0.23, 0), Vector3(0.07, 0.06, 0.07))
-	# Dish axis: up and aft, toward a low Earth on the horizon.
-	var axis := Basis(Vector3.RIGHT, deg_to_rad(55.0))
-	var hub := base + Vector3(0, 0.27, 0)
-	var up := axis.y
-	_cyl(g, "white", hub + up * 0.03, 0.04, 0.17, 0.06, 12, axis, false)  # back
-	_cyl(g, "grey", hub + up * 0.03, 0.04, 0.17, 0.06, 12, axis, false, true)  # inside
-	_cyl(g, "dark", hub + up * 0.09, 0.008, 0.008, 0.12, 4, axis)
-	_cyl(g, "gold", hub + up * 0.16, 0.028, 0.018, 0.035, 6, axis)
-	_mesh(_rig, "Antenna", g)
 
 
 func _build_drill() -> void:
@@ -276,45 +258,58 @@ func _build_drill() -> void:
 
 func _build_mast() -> void:
 	var g := {}
-	const MX := -0.10
-	const MZ := -0.52
-	_box(g, "silver", Vector3(MX, 1.48, MZ), Vector3(0.22, 0.07, 0.22))
-	_cyl(g, "silver", Vector3(MX, 1.66, MZ), 0.075, 0.06, 0.34, 7)
-	# Diagonal brace back to the deck.
-	var from := Vector3(0.20, 1.45, MZ + 0.10)
-	var to := Vector3(MX, 1.77, MZ)
-	var dir := (to - from).normalized()
-	_cyl(g, "grey", (from + to) * 0.5, 0.012, 0.012, from.distance_to(to), 5,
-		Basis(Quaternion(Vector3.UP, dir)))
+	const MZ := -0.56
+	_box(g, "silver", Vector3(0, 1.47, MZ), Vector3(0.18, 0.05, 0.18))
+	# Foil-wrapped post, swelling into the gimbal joint at the top.
+	_tube(g, "silver", [Vector3(0.0, 1.44, MZ), Vector3(0.012, 1.58, MZ), Vector3(-0.004, 1.70, MZ),
+		Vector3(0.0, 1.77, MZ), Vector3(0.0, 1.83, MZ)], [0.075, 0.062, 0.058, 0.095, 0.07], 8, 0.012, 11)
+	# Dark diagonal strut from the deck beside the dome.
+	_rod(g, "dark", Vector3(0.24, 1.45, MZ - 0.06), Vector3(0.04, 1.76, MZ), 0.012, 5)
 	_mesh(_rig, "MastPost", g)
 
-	_mast_head = _node(_rig, "MastHead", Vector3(MX, 1.83, MZ))
+	_mast_head = _node(_rig, "MastHead", Vector3(0, 1.83, MZ))
 	var h := {}
 	var face_front := Basis(Vector3.RIGHT, -PI / 2.0)
-	_cyl(h, "dark", Vector3(0, 0.015, 0), 0.07, 0.07, 0.03, 8)  # pan joint
-	_box(h, "silver", Vector3(0, 0.08, 0), Vector3(0.14, 0.11, 0.12))
-	_box(h, "silver", Vector3(0, 0.11, 0), Vector3(0.70, 0.065, 0.075))  # camera bar
-	for x in [-0.20, 0.20]:  # stereo cameras with white bezels
-		_cyl(h, "white", Vector3(x, 0.10, -0.06), 0.075, 0.075, 0.06, 10, face_front)
-		_cyl(h, "dark", Vector3(x, 0.10, -0.095), 0.045, 0.045, 0.014, 10, face_front)
-	for x in [-0.38, 0.38]:  # lamp housings
-		_box(h, "grey", Vector3(x, 0.11, -0.02), Vector3(0.15, 0.13, 0.10))
-	_cyl(h, "silver", Vector3(0, 0.19, 0), 0.055, 0.055, 0.12, 8)  # neck
-	_cyl(h, "silver", Vector3(0, 0.36, 0), 0.19, 0.10, 0.26, 6)  # faceted head
-	_box(h, "gold", Vector3(0.17, 0.42, 0.03), Vector3(0.11, 0.13, 0.13))
-	_cyl(h, "grey", Vector3(0, 0.58, 0.02), 0.012, 0.012, 0.18, 5)  # whip antenna
+	# Camera and light gimbal: a wrapped crossbar.
+	_tube(h, "silver", [Vector3(-0.32, 0.12, 0), Vector3(-0.19, 0.135, 0), Vector3(-0.07, 0.11, 0),
+		Vector3(0.07, 0.115, 0), Vector3(0.19, 0.14, 0), Vector3(0.32, 0.12, 0)],
+		[0.04, 0.05, 0.062, 0.062, 0.05, 0.04], 8, 0.01, 23)
+	_cyl(h, "silver", Vector3(0, 0.05, 0), 0.065, 0.06, 0.10, 8)
+	for x in [-0.22, 0.22]:  # navigation cameras in white clamp rings
+		_cyl(h, "dark", Vector3(x, 0.12, -0.055), 0.058, 0.058, 0.07, 10, face_front)
+		_ring(h, "white", Vector3(x, 0.12, -0.10), 0.082, 0.056, 0.035, 10)
+		for y in [0.036, 0.204]:
+			_box(h, "white", Vector3(x, y, -0.10), Vector3(0.055, 0.025, 0.035))
+	for x in [-0.39, 0.39]:  # square LED lamps with dark frames
+		_box(h, "dark", Vector3(x, 0.12, -0.025), Vector3(0.15, 0.14, 0.09))
+		for d in [-0.019, 0.019]:
+			_box(h, "grey", Vector3(x + d, 0.12, -0.085), Vector3(0.004, 0.11, 0.004))
+			_box(h, "grey", Vector3(x, 0.12 + d, -0.085), Vector3(0.12, 0.004, 0.004))
+	# High-gain antenna: faceted wrapped housing on its own short neck.
+	_cyl(h, "silver", Vector3(-0.04, 0.215, 0.01), 0.06, 0.055, 0.09, 8)
+	var head: Array[Vector2] = [Vector2(-0.21, 0.26), Vector2(-0.10, 0.235), Vector2(0.12, 0.26),
+		Vector2(0.13, 0.42), Vector2(0.07, 0.54), Vector2(0.0, 0.575), Vector2(-0.07, 0.55), Vector2(-0.21, 0.37)]
+	_foil_prism(h, "silver", head, Vector3(-0.04, 0, 0), 0.20, 0.012, 5)
+	# Dark gimbal wrapping and the gold unit beside it.
+	var wedge: Array[Vector2] = [Vector2(-0.07, -0.06), Vector2(0.06, -0.12), Vector2(0.07, 0.09),
+		Vector2(-0.02, 0.10), Vector2(-0.13, 0.07)]
+	_foil_prism(h, "grey", wedge, Vector3(0.145, 0.41, 0.05), 0.16, 0.022, 13)
+	_box(h, "gold", Vector3(0.14, 0.49, 0.02), Vector3(0.12, 0.13, 0.09), Basis(Vector3.UP, 0.35))
+	_box(h, "gold", Vector3(0.17, 0.33, 0.06), Vector3(0.05, 0.10, 0.07))
+	_cyl(h, "grey", Vector3(0.0, 0.595, 0.02), 0.014, 0.014, 0.15, 6)  # low-gain antenna
+	_cyl(h, "white", Vector3(0.0, 0.66, 0.02), 0.011, 0.011, 0.02, 6)
 	_mesh(_mast_head, "MastHeadMesh", h)
 
 	var lens := {}
-	for x in [-0.38, 0.38]:
-		_box(lens, "lamp_on", Vector3(x, 0.11, -0.076), Vector3(0.12, 0.10, 0.012))
+	for x in [-0.39, 0.39]:
+		_box(lens, "lamp_on", Vector3(x, 0.12, -0.076), Vector3(0.12, 0.11, 0.012))
 	_lenses = _mesh(_mast_head, "HeadlightLenses", lens)
 
 	for i in 2:
 		var lamp := SpotLight3D.new()
 		lamp.name = "HeadlightL" if i == 0 else "HeadlightR"
-		lamp.position = Vector3(-0.38 if i == 0 else 0.38, 0.11, -0.10)
-		lamp.rotation_degrees = Vector3(-20.0, 0.0, 0.0)
+		lamp.position = Vector3(-0.39 if i == 0 else 0.39, 0.12, -0.10)
+		lamp.rotation_degrees = Vector3(-20.0, 7.0 if i == 0 else -7.0, 0.0)
 		lamp.light_color = Color(0.82, 0.89, 1.0)
 		lamp.light_energy = 5.0
 		lamp.spot_range = 16.0
@@ -444,6 +439,77 @@ func _helix(g: Dictionary, mat: String, y0: float, length: float, ri: float, ro:
 		var h1 := Vector3(0, y0 + length * t1, 0)
 		_quad(g, mat, h0 + u * ri, h0 + u * ro, h1 + v * ro, h1 + v * ri)
 		_quad(g, mat, h0 + u * ri, h1 + v * ri, h1 + v * ro, h0 + u * ro)
+
+
+## Extruded outline (counter-clockwise seen from +Z) with every face pushed
+## into a shallow, irregular fan so it reads as wrapped foil. Deterministic.
+func _foil_prism(g: Dictionary, mat: String, outline: Array[Vector2], c: Vector3, depth: float,
+		crinkle: float, seed_value: int, b := Basis.IDENTITY) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value
+	var front: Array[Vector3] = []
+	var back: Array[Vector3] = []
+	for q in outline:
+		front.append(c + b * Vector3(q.x, q.y, -depth * 0.5))
+		back.append(c + b * Vector3(q.x, q.y, depth * 0.5))
+	var faces := []
+	var reversed_front := front.duplicate()
+	reversed_front.reverse()
+	faces.append(reversed_front)
+	faces.append(back)
+	for i in outline.size():
+		var j := (i + 1) % outline.size()
+		faces.append([front[i], front[j], back[j], back[i]])
+	for face: Array in faces:
+		var mid := Vector3.ZERO
+		for v: Vector3 in face:
+			mid += v
+		mid /= face.size()
+		var normal: Vector3 = (face[0] - mid).cross(face[1] - mid).normalized()
+		mid += normal * rng.randf_range(0.3, 1.0) * crinkle
+		for i in face.size():
+			_tri(g, mat, mid, face[i], face[(i + 1) % face.size()])
+
+
+## Irregular tube through a list of points, for wrapped struts.
+func _tube(g: Dictionary, mat: String, path: Array, radii: Array, sides: int,
+		jitter: float, seed_value: int) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value
+	var b := Basis(Quaternion(Vector3.UP, (path[-1] - path[0]).normalized()))
+	var rings := []
+	for k in path.size():
+		var ring: Array[Vector3] = []
+		for i in sides:
+			var a := TAU * i / sides
+			ring.append(path[k] + (b.x * cos(a) + b.z * sin(a)) * (radii[k] + rng.randf_range(-jitter, jitter)))
+		rings.append(ring)
+	for k in path.size() - 1:
+		for i in sides:
+			var j := (i + 1) % sides
+			_quad(g, mat, rings[k][i], rings[k + 1][i], rings[k + 1][j], rings[k][j])
+	for i in sides:  # end caps
+		var j := (i + 1) % sides
+		_tri(g, mat, path[0], rings[0][i], rings[0][j])
+		_tri(g, mat, path[-1], rings[-1][j], rings[-1][i])
+
+
+func _rod(g: Dictionary, mat: String, from: Vector3, to: Vector3, radius: float, sides: int) -> void:
+	_cyl(g, mat, (from + to) * 0.5, radius, radius, from.distance_to(to), sides,
+			Basis(Quaternion(Vector3.UP, (to - from).normalized())))
+
+
+## Flat ring facing -Z.
+func _ring(g: Dictionary, mat: String, c: Vector3, ro: float, ri: float, depth: float, sides: int) -> void:
+	var z := Vector3(0, 0, depth * 0.5)
+	for i in sides:
+		var a0 := TAU * i / sides
+		var a1 := TAU * (i + 1) / sides
+		var u := Vector3(cos(a0), sin(a0), 0)
+		var v := Vector3(cos(a1), sin(a1), 0)
+		_quad(g, mat, c - z + u * ro, c - z + u * ri, c - z + v * ri, c - z + v * ro)  # front
+		_quad(g, mat, c - z + u * ro, c - z + v * ro, c + z + v * ro, c + z + u * ro)  # outer
+		_quad(g, mat, c - z + u * ri, c + z + u * ri, c + z + v * ri, c - z + v * ri)  # inner
 
 
 ## One MeshInstance3D per part, one surface per material used.

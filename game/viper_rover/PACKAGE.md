@@ -22,11 +22,11 @@ Methods may be called before the node enters the tree.
 
     ViperRover (Node3D)
       Rig (Node3D)
-        Chassis, SolarPanels, TopEquipment, Antenna, DrillHousing (MeshInstance3D)
+        Chassis, SolarPanels, TopEquipment, DrillHousing (MeshInstance3D)
         DrillString (Node3D)            moves and spins
           DrillMesh
         MastPost
-        MastHead (Node3D)               pans
+        MastHead (Node3D)               pans: antennas, cameras and lights together
           MastHeadMesh, HeadlightLenses
           HeadlightL, HeadlightR (SpotLight3D)
         Knuckle_FL / FR / RL / RR (Node3D)
@@ -38,26 +38,29 @@ Methods may be called before the node enters the tree.
 
 | Part | Triangles |
 |---|---|
-| Chassis (incl. silver insulation) | 288 |
+| Chassis (incl. silver insulation) | 300 |
 | SolarPanels | 236 |
-| TopEquipment | 62 |
-| Antenna | 124 |
+| TopEquipment (radiators, dome, checker target, tray) | 224 |
 | DrillHousing | 48 |
 | DrillMesh | 368 |
-| MastPost | 60 |
-| MastHeadMesh | 328 |
+| MastPost | 112 |
+| MastHeadMesh (antennas, cameras, lamp bodies) | 678 |
 | HeadlightLenses | 24 |
 | KnuckleMesh x4 | 72 each = 288 |
 | WheelMesh x4 | 356 each = 1,424 |
-| **Total** | **3,250 / 4,000** |
+| **Total** | **3,702 / 4,000** |
 
 ## Rendering notes
 
-- 8 flat-shaded materials; 46 mesh surfaces (roughly 46 draw calls before shadow passes and lights).
-- Headlights: range 16 m, half-angle 36 deg, energy 5, pitched 20 deg down, **shadows off** for headset performance.
+- 8 flat-shaded materials; 42 mesh surfaces (roughly 42 draw calls before shadow passes and lights).
+- Headlights: range 16 m, half-angle 36 deg, energy 5, pitched 20 deg down and toed out 7 deg, **shadows off** for headset performance.
 
 ## Layout
 
 Modelled on NASA's VIPER render and real proportions: vertical solar arrays on the left, right and rear,
 silver insulation on the front, tall mast. This replaces the first version's 1.4 m flat-deck layout,
 so check clearances, camera framing and any collision shapes made for that size.
+
+Instrument shapes follow one official render, seen from the front. Surfaces it does not show are estimates.
+The separate deck dish from the brief is gone: the high-gain antenna is the faceted housing on the mast.
+On the real rover the antennas and cameras have separate gimbals; here `set_mast_pan` turns them together.
