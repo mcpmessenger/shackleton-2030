@@ -53,3 +53,5 @@ Inspected at VIPER's live parking spot `(198.0, -41.299, 18.0)`:
   - Exported `game/build/shackleton-wave1.apk` (`--export-debug "PICO OpenXR arm64"`).
   - Installed via `adb -s emulator-5554 install -r` -> `Success`.
   - Verified via `adb shell dumpsys package com.shackleton2030.game`: `versionCode=65`, `versionName=0.22.2`.
+- **Git Push Verification (`origin/main`):**
+  - `git push origin master:main` advanced `refs/heads/main` to `c10f947d5dbdfd71f28e12af0a7fc2fb07619f2f` (verified via `git ls-remote https://github.com/mcpmessenger/shackleton-2030.git refs/heads/main`).
