@@ -258,6 +258,11 @@ func _align_menu_camera(anchor: Vector3, look_tgt: Vector3) -> void:
 
 
 func _enter_mode(mode: String, is_full_run: bool, from_beat5: bool = false) -> void:
+	if mode == "mission_control" or mode == "beat4" or mode == "beat5":
+		print("[GAME] BLOCKED parked=%s" % mode)
+		if active_scene and active_scene.has_method("show_parked_notice"):
+			active_scene.call("show_parked_notice", mode)
+		return
 	_clear_active()
 	active_mode = mode
 	full_run = is_full_run

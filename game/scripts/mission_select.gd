@@ -9,6 +9,7 @@ var camera_anchor := Vector3(0.0, 1.72, 0.0)
 var camera_look_at := Vector3(0.0, 1.72, -2.5)
 var _display_hls: Node3D
 var _computer_status := "LOCAL MODE"
+var _parked_notice_id := ""
 
 
 func build(computer_status_label: String = "LOCAL MODE") -> void:
@@ -73,6 +74,11 @@ func set_computer_status(status_label: String) -> void:
 	_refresh_panel()
 
 
+func show_parked_notice(mode_id: String) -> void:
+	_parked_notice_id = mode_id
+	_refresh_panel()
+
+
 func _refresh_panel() -> void:
 	if not panel:
 		return
@@ -85,7 +91,12 @@ func _refresh_panel() -> void:
 		{"id": "descent", "label": "7  ·  POWERED DESCENT  (1,000 M → SHACKLETON RIM)", "sub": "Raptor profile → 100 m methox ring handover → dust sheet → landing", "rect": Rect2(26, 386, 446, 80), "accent": true},
 		{"id": "surface", "label": "8  ·  SURFACE / EVA  (AIRLOCK → ROVER)", "sub": "Walkable airlock cycle, 35 m elevator, EVA-1 & LTV rover", "rect": Rect2(488, 386, 446, 80), "accent": true},
 	]
+	for b in btns:
+		if str(b.get("id", "")) == _parked_notice_id:
+			b["sub"] = "PARKED — NOT IN THIS BUILD"
+			b["accent"] = true
 	var depot_s := "DEPOT (SESSION) — SHIPMENT %d · WATER %.1f L · PROPELLANT %.1f KG" % [LoopState.session_depot_shipments, LoopState.session_depot_water_L, LoopState.session_depot_h2_kg]
+	var cap_s := "PARKED — NOT IN THIS BUILD  ·  SELECT 0 NEW GAME OR 6–8 DIRECT" if not _parked_notice_id.is_empty() else "SELECT WITH RAY + TRIGGER / LMB / GAMEPAD A  ·  OR KEYS 0, 1, 4–8"
 	panel.set_content({
 		"dialect": "spacex",
 		"title": "SHACKLETON 2030  ·  MISSION SELECT",
@@ -93,7 +104,7 @@ func _refresh_panel() -> void:
 		"badge": _computer_status,
 		"status_line": depot_s,
 		"credit": "EARTH: NASA GIBS (RECENT)  ·  MOON: NASA LOLA",
-		"caption": "SELECT WITH RAY + TRIGGER / LMB / GAMEPAD A  ·  OR KEYS 0, 1, 4–8",
+		"caption": cap_s,
 		"buttons": btns,
 	})
 
