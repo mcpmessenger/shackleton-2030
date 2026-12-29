@@ -124,7 +124,7 @@ func handle_mouse_event(event: InputEvent, pointer_locked: bool = false) -> bool
 
 
 func tick_controllers(dt: float, xr_right: XRController3D) -> void:
-	if xr_right and xr_right.get_is_active():
+	if xr_right != null:
 		var r_stick := xr_right.get_vector2(&"primary")
 		if absf(r_stick.x) > XR_STICK_DEADZONE:
 			yaw = wrapf(yaw - r_stick.x * XR_TURN_RATE * dt, -PI, PI)

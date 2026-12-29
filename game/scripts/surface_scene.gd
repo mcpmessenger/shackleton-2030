@@ -260,6 +260,7 @@ var _current_caption := ""
 var _hud_timer := 0.0
 var _total_t := 0.0
 var _input_log_timer := 0.0
+var _stick_log_timer := 0.0
 var _xr_left: XRController3D = null
 var _xr_right: XRController3D = null
 const OPTIMUS_PLAYER_SCRIPT = preload("res://optimus_player/optimus_player.gd")
@@ -1947,32 +1948,34 @@ void fragment() {
 	_wake_text_lbl = Label3D.new()
 	_wake_text_lbl.name = "WakeBootText"
 	_wake_text_lbl.double_sided = false
-	_wake_text_lbl.pixel_size = 0.00066
+	_wake_text_lbl.pixel_size = 0.00050
 	_wake_text_lbl.font_size = 18
 	_wake_text_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_wake_text_lbl.vertical_alignment = VERTICAL_ALIGNMENT_TOP
 	_wake_text_lbl.modulate = Color(0.62, 0.96, 1.0, 0.98)
 	_wake_text_lbl.outline_modulate = Color(0.01, 0.03, 0.06, 0.95)
-	_wake_text_lbl.outline_size = 6
+	_wake_text_lbl.outline_size = 5
 	_wake_text_lbl.no_depth_test = true
 	_wake_text_lbl.render_priority = 50
-	_wake_text_lbl.position = Vector3(-0.30, 0.20, -0.68)
+	_wake_text_lbl.position = Vector3(-0.21, 0.22, -0.78)
 	_wake_text_lbl.visible = false
 	_head_rig.add_child(_wake_text_lbl)
 
 	_visor_directive_lbl = Label3D.new()
 	_visor_directive_lbl.name = "VisorDirectivePinned"
 	_visor_directive_lbl.double_sided = false
-	_visor_directive_lbl.pixel_size = 0.00080
+	_visor_directive_lbl.pixel_size = 0.00050
 	_visor_directive_lbl.font_size = 15
 	_visor_directive_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_visor_directive_lbl.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+	_visor_directive_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_visor_directive_lbl.width = 520.0
 	_visor_directive_lbl.modulate = Color(0.62, 0.94, 1.0, 0.92)
 	_visor_directive_lbl.outline_modulate = Color(0.02, 0.04, 0.08, 0.90)
 	_visor_directive_lbl.outline_size = 5
 	_visor_directive_lbl.no_depth_test = true
 	_visor_directive_lbl.render_priority = 42
-	_visor_directive_lbl.position = Vector3(-0.74, 0.44, -0.78)
+	_visor_directive_lbl.position = Vector3(-0.25, 0.26, -0.78)
 	_visor_directive_lbl.visible = false
 	_head_rig.add_child(_visor_directive_lbl)
 
@@ -3518,11 +3521,20 @@ func _process_script_events() -> void:
 					print("[PROSPECT] ROVER_CONSOLE page=%s ice=%.1f%%" % [_rover_console._canvas.page, _scan_conc])
 
 
+func _is_menu_open() -> bool:
+	var p := get_parent()
+	if p == null:
+		return false
+	var mo: Variant = p.get("menu_overlay")
+	return mo != null and bool(mo.call("is_open"))
+
+
 func _process(delta: float) -> void:
 	var dt := minf(delta, 0.05)
 	_total_t += dt
 	_hud_timer += dt
 	_input_log_timer += dt
+	_stick_log_timer += dt
 
 	_process_script_events()
 
@@ -3538,9 +3550,20 @@ func _process(delta: float) -> void:
 	_tick_flight(dt)
 
 	# Contract 1: One shared look resolver in every mode (float, descent, Deck 1, Deck 2, airlock, elevator, EVA walk, rover)
-	_look.tick_controllers(dt, _xr_right)
+	var menu_open := _is_menu_open()
+	if not menu_open:
+		_look.tick_controllers(dt, _xr_right)
 	look_yaw = _look.yaw
 	look_pitch = _look.pitch
+
+	if not menu_open and _stick_log_timer >= 0.5:
+		var l_raw := _xr_left.get_vector2(&"primary") if _xr_left != null else Vector2.ZERO
+		var r_raw := _xr_right.get_vector2(&"primary") if _xr_right != null else Vector2.ZERO
+		if l_raw.length() > XR_STICK_DEADZONE or r_raw.length() > XR_STICK_DEADZONE:
+			_stick_log_timer = 0.0
+			print("[STICK] left=(%.2f,%.2f) right=(%.2f,%.2f) pos=(%.2f,%.2f,%.2f) deck=%d" % [
+				l_raw.x, l_raw.y, r_raw.x, r_raw.y, player_pos.x, player_pos.y, player_pos.z, _player_deck
+			])
 
 	if _xr_right and _xr_right.get_is_active():
 		var xr_interact := _xr_right.is_button_pressed(&"ax_button") or _xr_right.is_button_pressed(&"trigger_click") or _xr_right.get_float(&"trigger") > 0.45
@@ -3994,7 +4017,9 @@ func _tick_walking(dt: float) -> void:
 	var right := Vector3(cos(look_yaw), 0.0, -sin(look_yaw))
 	var wish := (right * move_in.x - fwd * move_in.y)
 	if wish.length() > 0.05:
-		wish = wish.normalized() * WALK_SPEED
+		if wish.length() > 1.0:
+			wish = wish.normalized()
+		wish = wish * WALK_SPEED
 		player_pos.x += wish.x * dt
 		player_pos.z += wish.z * dt
 		walk_bob_phase += dt * 4.8
@@ -4214,6 +4239,10 @@ func _tick_driving(dt: float) -> void:
 
 
 func _gather_move_input() -> Vector2:
+	if _wake_active or _is_menu_open():
+		_last_stick_raw = Vector2.ZERO
+		_last_key_raw = Vector2.ZERO
+		return Vector2.ZERO
 	var key_v := Vector2.ZERO
 	if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT): key_v.x -= 1.0
 	if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT): key_v.x += 1.0
@@ -4229,7 +4258,7 @@ func _gather_move_input() -> Vector2:
 
 	var stick_raw := Vector2.ZERO
 	var stick_v := Vector2.ZERO
-	if _xr_left and _xr_left.get_is_active():
+	if _xr_left != null:
 		stick_raw = _xr_left.get_vector2(&"primary")
 		if stick_raw.length() > XR_STICK_DEADZONE:
 			stick_v = Vector2(stick_raw.x, -stick_raw.y)
@@ -4774,7 +4803,7 @@ func handle_world_tap(ray_orig: Vector3, ray_dir: Vector3) -> bool:
 				var dbuck := _ray_sphere_dist(ray_orig, ray_dir, _float_cabin.get_buckle_world_pos("seat_port"), 0.42, 3.0)
 				if dbuck < best_d:
 					best_d = dbuck; best_kind = "unbuckle_seatbelt"
-			elif not _is_belted and _flight_stage == FlightStage.ORBIT_HOLD:
+			elif not _is_belted and _flight_stage in [FlightStage.ORBIT_HOLD, FlightStage.LANDED]:
 				var ship_y0 := _ship_root.position.y if _ship_root else 0.0
 				var dseat := _ray_sphere_dist(ray_orig, ray_dir, FLOAT_SEAT_PORT_POS + Vector3(0.0, ship_y0 + 0.65, 0.0), 0.65, 4.5)
 				if dseat < best_d:
@@ -5073,28 +5102,33 @@ func _refresh_hud(_force: bool) -> void:
 				{"id": "menu", "label": "M · MENU", "rect": Rect2(590, 232, 128, 54)},
 			]
 		elif _on_airlock_deck:
-			var ctx := _interact.resolve_active(player_pos)
-			if not ctx.is_empty():
-				var cid := str(ctx.get("id", ""))
-				var lbl := str(ctx["label"])
-				if cid == "deck1_hatch_down" and _is_hatch_locked("deck1_floor"):
-					lbl = "LOCKED — DECK 2 AIRLOCK"
-				elif cid == "deck2_hatch_up" and _is_hatch_locked("deck1_floor"):
-					lbl = "LOCKED — DECK 1 BERTHS"
-				elif cid == "airlock_inner_in" and _is_hatch_locked("airlock_inner"):
-					lbl = "LOCKED — AIRLOCK"
-				elif cid == "airlock_inner_out" and _is_hatch_locked("airlock_inner"):
-					lbl = "LOCKED — DECK 2 AIRLOCK"
-				elif cid == "airlock_outer_out" and _is_hatch_locked("airlock_outer"):
-					lbl = "LOCKED — ELEVATOR DECK"
-				elif cid == "airlock_outer_in" and _is_hatch_locked("airlock_outer"):
-					lbl = "LOCKED — AIRLOCK"
-				btns.append({"id": "ctx_interact", "label": "F · " + lbl, "rect": Rect2(22, 232, 390, 54), "accent": true})
-				btns.append({"id": "voice_ptt", "label": "TALK", "rect": Rect2(420, 232, 120, 54)})
-				btns.append({"id": "menu", "label": "M · MENU", "rect": Rect2(548, 232, 170, 54)})
+			if _player_deck == 0 and _is_belted and _registry.is_available("unbuckle_seatbelt"):
+				btns.append({"id": "unbuckle_seatbelt", "label": "UNBUCKLE", "rect": Rect2(22, 232, 250, 54), "accent": true})
+				btns.append({"id": "voice_ptt", "label": "TALK", "rect": Rect2(282, 232, 140, 54)})
+				btns.append({"id": "menu", "label": "M · MENU", "rect": Rect2(432, 232, 170, 54)})
 			else:
-				btns.append({"id": "voice_ptt", "label": "TALK", "rect": Rect2(22, 232, 220, 54)})
-				btns.append({"id": "menu", "label": "M · MENU", "rect": Rect2(252, 232, 240, 54)})
+				var ctx := _interact.resolve_active(player_pos)
+				if not ctx.is_empty():
+					var cid := str(ctx.get("id", ""))
+					var lbl := str(ctx["label"])
+					if cid == "deck1_hatch_down" and _is_hatch_locked("deck1_floor"):
+						lbl = "LOCKED — DECK 2 AIRLOCK"
+					elif cid == "deck2_hatch_up" and _is_hatch_locked("deck1_floor"):
+						lbl = "LOCKED — DECK 1 BERTHS"
+					elif cid == "airlock_inner_in" and _is_hatch_locked("airlock_inner"):
+						lbl = "LOCKED — AIRLOCK"
+					elif cid == "airlock_inner_out" and _is_hatch_locked("airlock_inner"):
+						lbl = "LOCKED — DECK 2 AIRLOCK"
+					elif cid == "airlock_outer_out" and _is_hatch_locked("airlock_outer"):
+						lbl = "LOCKED — ELEVATOR DECK"
+					elif cid == "airlock_outer_in" and _is_hatch_locked("airlock_outer"):
+						lbl = "LOCKED — AIRLOCK"
+					btns.append({"id": "ctx_interact", "label": "F · " + lbl, "rect": Rect2(22, 232, 390, 54), "accent": true})
+					btns.append({"id": "voice_ptt", "label": "TALK", "rect": Rect2(420, 232, 120, 54)})
+					btns.append({"id": "menu", "label": "M · MENU", "rect": Rect2(548, 232, 170, 54)})
+				else:
+					btns.append({"id": "voice_ptt", "label": "TALK", "rect": Rect2(22, 232, 220, 54)})
+					btns.append({"id": "menu", "label": "M · MENU", "rect": Rect2(252, 232, 240, 54)})
 		else:
 			var ctx_sf := _interact.resolve_active(player_pos)
 			if not ctx_sf.is_empty():
