@@ -373,6 +373,7 @@ func build(verify_cfg: Dictionary = {}) -> void:
 	_build_earth_viirs()
 	_build_landed_ships()
 	_build_reactor_and_viper()
+	_build_surface_props_and_rocks()
 	_build_elevator()
 	_build_rover_and_crew()
 	_build_player_rig()
@@ -476,9 +477,13 @@ func _build_environment() -> void:
 	_sun_light = DirectionalLight3D.new()
 	_sun_light.name = "PolarGrazingSun"
 	_sun_light.transform = Transform3D(Basis.looking_at(Vector3(0.82, -0.06, 0.57).normalized(), Vector3.UP), Vector3.ZERO)
-	_sun_light.light_color = Color(1.0, 0.98, 0.95)
+	_sun_light.light_color = Color(1.0, 0.97, 0.93)
 	_sun_light.light_energy = 1.45
-	_sun_light.shadow_enabled = false
+	_sun_light.shadow_enabled = true
+	_sun_light.shadow_blur = 1.6
+	_sun_light.shadow_bias = 0.08
+	_sun_light.directional_shadow_blend_splits = true
+	_sun_light.directional_shadow_max_distance = 220.0
 	add_child(_sun_light)
 
 
@@ -595,6 +600,9 @@ uniform vec3 lamp_pos = vec3(0.0, 2.0, 0.0);
 uniform vec3 lamp_dir = vec3(0.0, 0.0, -1.0);
 uniform float lamp_on = 0.0;
 uniform float shadow_x_start = 215.0;
+uniform sampler2D regolith_albedo : source_color, filter_linear_mipmap, repeat_enable;
+uniform sampler2D regolith_normal : hint_normal, filter_linear_mipmap, repeat_enable;
+uniform float has_regolith_tex = 0.0;
 
 varying vec2 v_uv;
 varying vec3 v_world_pos;
@@ -633,10 +641,20 @@ void fragment() {
 	float grain = (g_mid - 0.5) * 0.14 + (g_fine - 0.5) * 0.11;
 
 	vec3 l = normalize(sun_dir_local);
-	vec3 n_hi = normalize(vec3(n.x * 2.3, n.y, n.z * 2.3));
+	vec3 n_detail = vec3(0.0);
+	float tex_alb = 1.0;
+	if (has_regolith_tex > 0.5) {
+		vec2 uv_a = v_world_pos.xz * 0.085;
+		vec2 uv_b = v_world_pos.xz * 0.017;
+		vec3 ra = mix(texture(regolith_albedo, uv_a).rgb, texture(regolith_albedo, uv_b).rgb, 0.42);
+		tex_alb = dot(ra, vec3(0.3333)) * 1.18;
+		vec3 rn = texture(regolith_normal, uv_a).xyz * 2.0 - 1.0;
+		n_detail = vec3(rn.x, 0.0, rn.y) * 0.42;
+	}
+	vec3 n_hi = normalize(vec3(n.x * 2.3, n.y, n.z * 2.3) + n_detail);
 	float relief = max(dot(n_hi, l), 0.0) / (max(l.y, 0.04) + 0.28);
 	float lommel = pow(clamp(relief, 0.0, 2.2), 0.85);
-	float base_albedo = clamp(mix(0.28, 0.80, norm_elev) + grain, 0.10, 0.90);
+	float base_albedo = clamp((mix(0.28, 0.80, norm_elev) + grain) * tex_alb, 0.10, 0.92);
 
 	// Permanent shadow boundary along +X into Shackleton crater
 	float psr = 1.0 - smoothstep(shadow_x_start - 22.0, shadow_x_start + 16.0, v_world_pos.x);
@@ -666,6 +684,12 @@ void fragment() {
 	_terrain_mat.set_shader_parameter("sun_dir_local", baked_sun)
 	_terrain_mat.set_shader_parameter("is_skirt", 0.0)
 	_terrain_mat.set_shader_parameter("shadow_x_start", SHADOW_ENTER_X)
+	var reg_alb := ResourceLoader.load("res://assets/textures/regolith_albedo.png") as Texture2D
+	var reg_nrm := ResourceLoader.load("res://assets/textures/regolith_normal.png") as Texture2D
+	if reg_alb != null and reg_nrm != null:
+		_terrain_mat.set_shader_parameter("regolith_albedo", reg_alb)
+		_terrain_mat.set_shader_parameter("regolith_normal", reg_nrm)
+		_terrain_mat.set_shader_parameter("has_regolith_tex", 1.0)
 
 	var tm := MeshInstance3D.new()
 	tm.name = "ShackletonSurfaceDEM"
@@ -956,6 +980,139 @@ func _build_reactor_and_viper() -> void:
 	_set_layer_recursive(_viper_rover, 4)
 
 
+func _spawn_glb_prop(parent: Node3D, res_path: String, pos: Vector3, yaw_deg: float = 0.0, scl: Vector3 = Vector3.ONE, layer_mask: int = 4, cast_shadows: bool = false) -> Node3D:
+	var ps := ResourceLoader.load(res_path) as PackedScene
+	if ps == null:
+		return null
+	var inst := ps.instantiate() as Node3D
+	if inst == null:
+		return null
+	inst.position = pos
+	inst.rotation_degrees = Vector3(0.0, yaw_deg, 0.0)
+	inst.scale = scl
+	parent.add_child(inst)
+	if layer_mask > 0:
+		_set_layer_recursive(inst, layer_mask)
+	var shadow_mode := GeometryInstance3D.SHADOW_CASTING_SETTING_ON if cast_shadows else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var stack: Array[Node] = [inst]
+	while not stack.is_empty():
+		var cur: Node = stack.pop_back()
+		if cur is MeshInstance3D:
+			(cur as MeshInstance3D).cast_shadow = shadow_mode
+		for c in cur.get_children():
+			stack.append(c)
+	return inst
+
+
+func _extract_glb_mesh(res_path: String) -> Mesh:
+	var ps := ResourceLoader.load(res_path) as PackedScene
+	if ps == null:
+		return null
+	var inst := ps.instantiate()
+	var found: Mesh = null
+	var stack: Array[Node] = [inst]
+	while not stack.is_empty():
+		var cur: Node = stack.pop_back()
+		if cur is MeshInstance3D and (cur as MeshInstance3D).mesh != null:
+			found = (cur as MeshInstance3D).mesh
+			break
+		for c in cur.get_children():
+			stack.append(c)
+	inst.queue_free()
+	return found
+
+
+func _is_rock_clear_zone(x: float, z: float) -> bool:
+	# Keep walking/driving corridor (lander -> rover -> prospect site) clear
+	if x >= -25.0 and x <= 325.0 and absf(z) < 42.0:
+		return false
+	# Lander LZ pad
+	if Vector2(x, z).length() < 22.0:
+		return false
+	# Reactor yard (-82, -195)
+	if Vector2(x + 82.0, z + 195.0).length() < 26.0:
+		return false
+	# Cargo depot (-265, -240)
+	if Vector2(x + 265.0, z + 240.0).length() < 26.0:
+		return false
+	return true
+
+
+func _build_surface_props_and_rocks() -> void:
+	var props_root := Node3D.new()
+	props_root.name = "SurfacePropKit"
+	add_child(props_root)
+
+	# Lander LZ staging props
+	var lz_props := [
+		{"path": "res://assets/props/supply_crates.glb", "x": 8.5, "z": -5.5, "yaw": 28.0, "scl": Vector3(0.85, 0.85, 0.85), "sh": true},
+		{"path": "res://assets/props/o2_h2_tanks.glb", "x": -8.2, "z": -4.8, "yaw": -42.0, "scl": Vector3(0.95, 0.95, 0.95), "sh": true},
+		{"path": "res://assets/props/cable_spool.glb", "x": 5.8, "z": 6.4, "yaw": 65.0, "scl": Vector3(0.85, 0.85, 0.85), "sh": false},
+		{"path": "res://assets/props/light_mast.glb", "x": 11.2, "z": 3.5, "yaw": -125.0, "scl": Vector3(1.0, 1.0, 1.0), "sh": true},
+	]
+	# Prospect / mining work site props (near teaching hotspot (268, 18), clear of rover drive line)
+	lz_props.append_array([
+		{"path": "res://assets/props/mining_rig.glb", "x": 274.0, "z": 25.0, "yaw": -135.0, "scl": Vector3(1.15, 1.15, 1.15), "sh": true},
+		{"path": "res://assets/props/cable_spool.glb", "x": 270.0, "z": 28.5, "yaw": 18.0, "scl": Vector3(0.9, 0.9, 0.9), "sh": false},
+		{"path": "res://assets/props/light_mast.glb", "x": 278.0, "z": 21.0, "yaw": 140.0, "scl": Vector3(1.0, 1.0, 1.0), "sh": true},
+	])
+	# Reactor yard support props (around (-82, -195))
+	lz_props.append_array([
+		{"path": "res://assets/props/o2_h2_tanks.glb", "x": -71.0, "z": -188.0, "yaw": 20.0, "scl": Vector3(1.05, 1.05, 1.05), "sh": true},
+		{"path": "res://assets/props/supply_crates.glb", "x": -73.5, "z": -201.0, "yaw": -15.0, "scl": Vector3(0.95, 0.95, 0.95), "sh": true},
+		{"path": "res://assets/props/light_mast.glb", "x": -91.0, "z": -186.0, "yaw": 48.0, "scl": Vector3(1.0, 1.0, 1.0), "sh": true},
+	])
+	for p in lz_props:
+		var px: float = p["x"]
+		var pz: float = p["z"]
+		var py: float = sample_terrain_y(px, pz) - 0.03
+		_spawn_glb_prop(props_root, p["path"], Vector3(px, py, pz), p["yaw"], p["scl"], 4, p["sh"])
+
+	# Lunar rocks (4 Blender-modeled variants instanced via MultiMeshInstance3D, denser near rim)
+	var rock_paths := [
+		"res://assets/props/rock_01.glb",
+		"res://assets/props/rock_02.glb",
+		"res://assets/props/rock_03.glb",
+		"res://assets/props/rock_04.glb",
+	]
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 20300625
+	var rocks_per_variant := 70
+	for v_idx in range(rock_paths.size()):
+		var mesh := _extract_glb_mesh(rock_paths[v_idx])
+		if mesh == null:
+			continue
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = mesh
+		mm.instance_count = rocks_per_variant
+		var placed := 0
+		var attempts := 0
+		while placed < rocks_per_variant and attempts < 800:
+			attempts += 1
+			var ang := rng.randf_range(0.0, TAU)
+			# Bias distribution toward rim (sqrt/pow < 1 pushes samples outward)
+			var u := pow(rng.randf(), 0.55)
+			var rad := lerpf(28.0, 420.0, u)
+			var rx := cos(ang) * rad
+			var rz := sin(ang) * rad
+			if not _is_rock_clear_zone(rx, rz):
+				continue
+			var ry := sample_terrain_y(rx, rz) - 0.06
+			var s := rng.randf_range(0.45, 2.15) * (1.25 if rad > 190.0 else 0.90)
+			var basis := Basis.from_euler(Vector3(rng.randf_range(-0.18, 0.18), rng.randf_range(0.0, TAU), rng.randf_range(-0.18, 0.18)))
+			basis = basis.scaled(Vector3(s, s * rng.randf_range(0.68, 1.15), s))
+			mm.set_instance_transform(placed, Transform3D(basis, Vector3(rx, ry, rz)))
+			placed += 1
+		mm.visible_instance_count = placed
+		var mmi := MultiMeshInstance3D.new()
+		mmi.name = "LunarRocks_V%d" % (v_idx + 1)
+		mmi.multimesh = mm
+		mmi.layers = 4
+		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		props_root.add_child(mmi)
+
+
 func _build_landed_ships() -> void:
 	# Main crewed Starship HLS at LZ (0, 0, 0) with legs deployed
 	_hls_main = SpacecraftModels.build_hls_starship(true, false)
@@ -995,12 +1152,10 @@ func _build_elevator() -> void:
 	airlock_deck.position = Vector3(0.0, ELEVATOR_TOP_Y, 0.0)
 	_ship_root.add_child(airlock_deck)
 
-	var m_deck := StandardMaterial3D.new()
-	m_deck.albedo_color = Color(0.24, 0.28, 0.33); m_deck.metallic = 0.6; m_deck.roughness = 0.42
+	var m_deck := VisualGrade.make_floor_tread_material(Color(0.56, 0.60, 0.66))
 	var m_rail := StandardMaterial3D.new()
 	m_rail.albedo_color = Color(0.58, 0.68, 0.78); m_rail.metallic = 0.65; m_rail.roughness = 0.28
-	var m_wall := StandardMaterial3D.new()
-	m_wall.albedo_color = Color(0.82, 0.85, 0.89); m_wall.roughness = 0.50
+	var m_wall := VisualGrade.make_interior_wall_material(Color(0.95, 0.92, 0.88))
 	var m_hatch := StandardMaterial3D.new()
 	m_hatch.albedo_color = Color(0.16, 0.20, 0.26); m_hatch.metallic = 0.5; m_hatch.roughness = 0.38
 	var m_freight := StandardMaterial3D.new()
@@ -1095,9 +1250,9 @@ func _build_elevator() -> void:
 
 	# Deck 2, shaft, and airlock chamber navigation lights (shadowless)
 	for lspec in [
-		{"pos": Vector3(0.0, 2.2, 1.35), "energy": 1.8, "range": 6.0, "col": Color(0.82, 0.92, 1.0)},
-		{"pos": Vector3(0.0, 2.2, -0.80), "energy": 1.8, "range": 7.5, "col": Color(0.88, 0.93, 1.0)},
-		{"pos": Vector3(0.0, 2.1, AIRLOCK_CYL_CENTER_Z), "energy": 1.5, "range": 4.5, "col": Color(0.85, 0.94, 1.0)},
+		{"pos": Vector3(0.0, 2.2, 1.35), "energy": 1.55, "range": 6.0, "col": Color(0.96, 0.92, 0.86)},
+		{"pos": Vector3(0.0, 2.2, -0.80), "energy": 1.55, "range": 7.5, "col": Color(0.97, 0.93, 0.88)},
+		{"pos": Vector3(0.0, 2.1, AIRLOCK_CYL_CENTER_Z), "energy": 1.45, "range": 4.5, "col": Color(0.94, 0.93, 0.90)},
 	]:
 		var dl := OmniLight3D.new()
 		dl.position = lspec["pos"]
@@ -1296,8 +1451,8 @@ func _build_elevator() -> void:
 	# Hatch light over Deck 1 shaft opening
 	var hatch_light := OmniLight3D.new()
 	hatch_light.position = Vector3(0.0, 2.10, 1.50)
-	hatch_light.light_color = Color(0.75, 0.92, 1.0)
-	hatch_light.light_energy = 1.6
+	hatch_light.light_color = Color(0.96, 0.92, 0.86)
+	hatch_light.light_energy = 1.45
 	hatch_light.omni_range = 5.5
 	hatch_light.shadow_enabled = false
 	cabin_deck.add_child(hatch_light)
@@ -1707,6 +1862,7 @@ func _build_deck2_hopper_and_processor(airlock_deck: Node3D) -> void:
 	throat.mesh = tm; throat.material_override = m_bin; throat.position = Vector3(0.0, 0.65, 0.62)
 	throat.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_processor_node.add_child(throat)
+	_spawn_glb_prop(airlock_deck, "res://assets/props/supply_crates.glb", Vector3(-2.35, 0.0, 0.35), 25.0, Vector3(0.45, 0.45, 0.45), 1)
 
 	_proc_run_light_mat = StandardMaterial3D.new()
 	_proc_run_light_mat.albedo_color = Color(0.18, 0.24, 0.28); _proc_run_light_mat.emission_enabled = true; _proc_run_light_mat.emission = Color(0.12, 0.20, 0.26)

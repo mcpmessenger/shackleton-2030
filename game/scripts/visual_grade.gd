@@ -36,10 +36,14 @@ uniform float metal = 0.22;
 uniform float y_offset = 0.0;
 uniform float seam_on = 1.0;
 uniform float seam_pitch = 1.83;
+uniform sampler2D hull_tex : source_color, filter_linear_mipmap, repeat_enable;
+uniform float has_hull_tex = 0.0;
 
 varying float v_y;
+varying vec3 v_local;
 
 void vertex() {
+	v_local = VERTEX;
 	v_y = VERTEX.y + y_offset;
 }
 
@@ -54,10 +58,18 @@ void fragment() {
 	float ring_id = floor(cell + 0.5);
 	float sheet = fract(sin(ring_id * 12.9898) * 43758.5453);
 	vec3 col = base_color * (0.982 + 0.036 * sheet);
+	if (has_hull_tex > 0.5) {
+		float ang = atan(v_local.x, v_local.z) / 6.2831853 + 0.5;
+		vec3 tex_c = texture(hull_tex, vec2(ang * 4.0, v_y * 0.14)).rgb;
+		col *= mix(vec3(1.0), tex_c, 0.55);
+	}
 	col *= 1.0 - seam * 0.22;
+	// Subtle lunar regolith dust gradient near the lander base & legs (y < 6 m)
+	float dust = (1.0 - smoothstep(0.5, 6.2, v_y)) * 0.24;
+	col = mix(col, vec3(0.46, 0.46, 0.48), dust);
 	ALBEDO = col;
-	METALLIC = metal;
-	ROUGHNESS = clamp(rough + (sheet - 0.5) * 0.08 + seam * 0.18, 0.04, 1.0);
+	METALLIC = metal * (1.0 - dust * 1.8);
+	ROUGHNESS = clamp(rough + (sheet - 0.5) * 0.08 + seam * 0.18 + dust * 0.85, 0.04, 1.0);
 	SPECULAR = 0.5;
 }
 """
@@ -76,6 +88,39 @@ static func make_hull_material(col: Color, rough: float, metal: float, y_offset:
 	m.set_shader_parameter("metal", metal)
 	m.set_shader_parameter("y_offset", y_offset)
 	m.set_shader_parameter("seam_on", 1.0 if seams else 0.0)
+	var hull_tex := ResourceLoader.load("res://assets/textures/hull_exterior_albedo.png") as Texture2D
+	if hull_tex != null:
+		m.set_shader_parameter("hull_tex", hull_tex)
+		m.set_shader_parameter("has_hull_tex", 1.0)
+	return m
+
+
+static func make_interior_wall_material(tint: Color = Color(0.95, 0.92, 0.88)) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = tint
+	m.roughness = 0.64
+	m.metallic = 0.08
+	var alb := ResourceLoader.load("res://assets/textures/interior_wall_albedo.png") as Texture2D
+	if alb != null:
+		m.albedo_texture = alb
+	var rgh := ResourceLoader.load("res://assets/textures/interior_wall_roughness.png") as Texture2D
+	if rgh != null:
+		m.roughness_texture = rgh
+	m.uv1_triplanar = true
+	m.uv1_scale = Vector3(0.45, 0.45, 0.45)
+	return m
+
+
+static func make_floor_tread_material(tint: Color = Color(0.84, 0.86, 0.89)) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = tint
+	m.roughness = 0.54
+	m.metallic = 0.42
+	var alb := ResourceLoader.load("res://assets/textures/floor_tread_albedo.png") as Texture2D
+	if alb != null:
+		m.albedo_texture = alb
+	m.uv1_triplanar = true
+	m.uv1_scale = Vector3(0.75, 0.75, 0.75)
 	return m
 
 

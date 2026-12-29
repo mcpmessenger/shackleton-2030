@@ -95,6 +95,9 @@ uniform float metal = 0.04;
 uniform float cabin_radius = 3.90;
 uniform float cabin_height = 4.20;
 uniform float cabin_y_offset = 0.0;
+uniform sampler2D surface_tex : source_color, filter_linear_mipmap, repeat_enable;
+uniform float has_surface_tex = 0.0;
+uniform float tex_scale = 0.55;
 
 varying vec3 v_wp;
 
@@ -134,9 +137,15 @@ void fragment() {
 	float ds = min(fa, 1.0 - fa) * stp * r;
 	ao *= mix(1.0, mix(0.86, 1.0, smoothstep(0.0, 0.14, ds)), wall_w);
 	// gentle panel-scale roughness / tone variation
-	float n = noise2(v_wp.xz * 1.6 + vec2(v_wp.y * 1.1, -v_wp.y * 0.7));
-	float n2 = noise2(v_wp.zy * 4.3 + v_wp.x);
-	ALBEDO = base_color * ao * (0.985 + 0.03 * n);
+	float n = noise2(v_wp.xz * 1.6 + vec2(local_y * 1.1, -local_y * 0.7));
+	float n2 = noise2(vec2(v_wp.z, local_y) * 4.3 + v_wp.x);
+	vec3 tex_col = vec3(1.0);
+	if (has_surface_tex > 0.5) {
+		vec2 uv_floor = v_wp.xz * tex_scale;
+		vec2 uv_wall = vec2(atan(v_wp.x, -v_wp.z) * 2.5, local_y * tex_scale);
+		tex_col = mix(texture(surface_tex, uv_floor).rgb, texture(surface_tex, uv_wall).rgb, wall_w);
+	}
+	ALBEDO = base_color * ao * (0.985 + 0.03 * n) * mix(vec3(1.0), tex_col, 0.72);
 	ROUGHNESS = clamp(rough + (n - 0.5) * 0.18 + (n2 - 0.5) * 0.06, 0.05, 1.0);
 	METALLIC = metal;
 	SPECULAR = 0.42;
@@ -147,7 +156,7 @@ void fragment() {
 var _cabin_surface_shader: Shader
 
 
-func _make_cabin_surface(col: Color, rough: float, metal: float) -> ShaderMaterial:
+func _make_cabin_surface(col: Color, rough: float, metal: float, tex_path: String = "", tex_scale_val: float = 0.55) -> ShaderMaterial:
 	if _cabin_surface_shader == null:
 		_cabin_surface_shader = Shader.new()
 		_cabin_surface_shader.code = CABIN_SURFACE_SHADER
@@ -159,13 +168,19 @@ func _make_cabin_surface(col: Color, rough: float, metal: float) -> ShaderMateri
 	m.set_shader_parameter("cabin_radius", CABIN_RADIUS)
 	m.set_shader_parameter("cabin_height", CABIN_HEIGHT)
 	m.set_shader_parameter("cabin_y_offset", 0.0)
+	m.set_shader_parameter("tex_scale", tex_scale_val)
+	if not tex_path.is_empty():
+		var stex := ResourceLoader.load(tex_path) as Texture2D
+		if stex != null:
+			m.set_shader_parameter("surface_tex", stex)
+			m.set_shader_parameter("has_surface_tex", 1.0)
 	_cabin_shader_mats.append(m)
 	return m
 
 
 func _init_materials() -> void:
-	_mat_white = _make_cabin_surface(Color(0.92, 0.935, 0.955), 0.56, 0.04)
-	_mat_white_soft = _make_cabin_surface(Color(0.85, 0.87, 0.90), 0.62, 0.06)
+	_mat_white = _make_cabin_surface(Color(0.94, 0.915, 0.885), 0.58, 0.04, "res://assets/textures/interior_wall_albedo.png", 0.48)
+	_mat_white_soft = _make_cabin_surface(Color(0.87, 0.85, 0.83), 0.64, 0.06, "res://assets/textures/interior_wall_albedo.png", 0.48)
 
 	_mat_seam = StandardMaterial3D.new()
 	_mat_seam.albedo_color = Color(0.66, 0.70, 0.75)
@@ -178,7 +193,7 @@ func _init_materials() -> void:
 	_mat_dark_trim.metallic = 0.58
 	_mat_dark_trim.metallic_specular = 0.6
 
-	_mat_deck = _make_cabin_surface(Color(0.79, 0.82, 0.86), 0.66, 0.08)
+	_mat_deck = _make_cabin_surface(Color(0.81, 0.83, 0.86), 0.62, 0.14, "res://assets/textures/floor_tread_albedo.png", 0.72)
 
 	_mat_seat_pad = StandardMaterial3D.new()
 	_mat_seat_pad.albedo_color = Color(0.16, 0.18, 0.22)
