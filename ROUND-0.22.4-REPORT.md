@@ -4,7 +4,7 @@
 - **APK:** `game/build/shackleton-wave1.apk` — installed on `emulator-5554`, `dumpsys`-verified (`versionCode=67`, `versionName=0.22.4`)
 - **Headless Editor Load:** `0` script errors (exit code `0`)
 - **Regression Suite:** Layer 1 GdUnit4 `11/11` test cases (`6/6` suites) PASSED; Layer 2 MCP scenarios `S1`–`S7` ALL PASSED
-- **origin/main:** *(pending final push — see bottom)*
+- **origin/main:** `3ba6721b47e85deefac5b43d4dfcb00aac0bbc62` (code commit, verified via `git ls-remote https://github.com/mcpmessenger/shackleton-2030.git refs/heads/main`)
 
 ---
 
