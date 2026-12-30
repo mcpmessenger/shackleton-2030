@@ -245,11 +245,8 @@ def main():
             inject_key(mcp, KEY_L)
             step_frames(mcp, 2)
 
-        assert drive_to(mcp, 261.0, 18.0, 8.0, 140.0, dark_shot_x=160.0), "Drive to teaching hotspot (268, 18)"
-        click_hud_rect(mcp, 448, 278, 136, 38)  # exit_rover in Mode.DRIVING
-        poll_until(lambda: get_prop(mcp, "SurfaceScene", "mode") == 1, 8.0, "Mode.WALKING")
-        assert walk_to(mcp, 268.0, 18.0, 2.5, 25.0), "Walk 6m east of rover to teaching hotspot"
-        inject_key(mcp, KEY_B)  # drop_marker clear of rover board radius
+        assert drive_to(mcp, 268.0, 18.0, 8.0, 140.0, dark_shot_x=160.0), "Drive to teaching hotspot (268, 18)"
+        click_hud_rect(mcp, 174, 278, 126, 38)  # drop_marker at natural spot in Mode.DRIVING
         step_frames(mcp, 3)
         markers = get_prop(mcp, "SurfaceScene", "_survey_markers")
         assert len(markers) >= 1 and float(markers[-1]["conc"]) >= 60.0, f"Expected rich marker >=60, got {markers}"
@@ -257,12 +254,14 @@ def main():
         dump_loop_state(mcp, "S6.2")
         step("S6.2 prospect_marker", True, f"conc={markers[-1]['conc']:.1f}")
 
-        # S6.3 Extract: at marker (clear of rover), extract regolith
+        # S6.3 Extract: exit rover at natural spot (nearest/marker must NOT be shadowed by board_rover)
         stage = "S6.3"
         site1_before = float(get_prop(mcp, "SurfaceScene", "_loop:site_reserves")["1"]["remaining_kg"])
+        click_hud_rect(mcp, 448, 278, 136, 38)  # exit_rover in Mode.DRIVING
+        poll_until(lambda: get_prop(mcp, "SurfaceScene", "mode") == 1, 8.0, "Mode.WALKING")
 
         mpos = parse_vec(markers[-1]["pos"])
-        assert walk_to(mcp, mpos[0], mpos[2], 3.5, 20.0), "Walk to marker"
+        assert walk_to(mcp, mpos[0], mpos[2], 1.0, 20.0), "Walk to marker"
         inject_key(mcp, KEY_F)  # extract_marker_0
         poll_until(lambda: get_prop(mcp, "SurfaceScene", "_carrying_canister") is True, 15.0, "canister extracted")
 
@@ -282,8 +281,13 @@ def main():
         dump_loop_state(mcp, "S6.3")
         step("S6.3 extract_regolith", True, f"extracted={extracted_kg:.1f}kg, site1 {site1_before:.1f}->{site1_after:.1f}")
 
-        # S6.4 Haul (surface): board rover, check speed scale < 1.0, drive back to lander elevator
+        # S6.4 Haul (surface): walk to driver side of rover, board, check speed scale < 1.0, drive back to lander
         stage = "S6.4"
+        rp = parse_vec(get_prop(mcp, "SurfaceScene", "rover_pos"))
+        ryaw = float(get_prop(mcp, "SurfaceScene", "rover_yaw"))
+        drv_x = rp[0] - math.cos(ryaw) * 1.4
+        drv_z = rp[2] + math.sin(ryaw) * 1.4
+        assert walk_to(mcp, drv_x, drv_z, 1.2, 15.0), "Walk back to rover driver side to board"
         inject_key(mcp, KEY_F)  # board_rover
         poll_until(lambda: get_prop(mcp, "SurfaceScene", "mode") == 2, 8.0, "Mode.DRIVING")
         sc = float(call_m(mcp, "SurfaceScene/_loop", "get_rover_speed_scale", [])) if False else (1.0 - 0.30 * (extracted_kg / 200.0))
@@ -296,8 +300,8 @@ def main():
         stage = "S6.5"
         click_hud_rect(mcp, 448, 278, 136, 38)  # exit_rover
         poll_until(lambda: get_prop(mcp, "SurfaceScene", "mode") == 1, 8.0, "Mode.WALKING")
-        assert walk_to(mcp, 0.0, 5.4, 2.5, 25.0), "Walk to elevator base"
-        for _ in range(3):
+        assert walk_to(mcp, 0.0, 5.4, 0.8, 25.0), "Walk onto elevator platform"
+        for _ in range(4):
             inject_key(mcp, KEY_F)  # may clear one-time stop_legs first, then freight_up
             step_frames(mcp, 4)
             if len(get_prop(mcp, "SurfaceScene", "_loop:freight_cargo")) > 0:
@@ -311,16 +315,19 @@ def main():
         poll_until(lambda: float(get_prop(mcp, "SurfaceScene", "elev_y")) >= 34.8, 65.0, "elevator top")
         inject_key(mcp, KEY_F)  # step_off_top
         poll_until(lambda: get_prop(mcp, "SurfaceScene", "_on_airlock_deck") is True, 8.0, "on airlock deck")
-        assert walk_to(mcp, 0.0, 4.30, 0.9, 15.0), "Walk to outer airlock"
+        time.sleep(0.8)
+        assert walk_to(mcp, 0.0, 4.60, 0.5, 15.0), "Walk to outer airlock"
         inject_key(mcp, KEY_F)
-        poll_until(lambda: parse_vec(get_prop(mcp, "SurfaceScene", "player_pos"))[2] < 4.0, 12.0, "inside airlock")
+        time.sleep(0.5)
         wait_all_hatches_idle(mcp)
-        assert walk_to(mcp, 0.0, 2.85, 0.9, 15.0), "Walk to inner airlock"
+        assert parse_vec(get_prop(mcp, "SurfaceScene", "player_pos"))[2] < 4.2, "Expected inside airlock"
+        assert walk_to(mcp, 0.0, 2.85, 0.6, 15.0), "Walk to inner airlock"
         inject_key(mcp, KEY_F)
-        poll_until(lambda: parse_vec(get_prop(mcp, "SurfaceScene", "player_pos"))[2] < 2.5, 10.0, "Deck 2 cabin bay")
+        time.sleep(0.5)
         wait_all_hatches_idle(mcp)
+        assert parse_vec(get_prop(mcp, "SurfaceScene", "player_pos"))[2] < 2.6, "Expected in Deck 2 cabin bay"
 
-        assert walk_to(mcp, 2.10, 2.05, 2.2, 15.0), "Walk to Deck 2 hopper"
+        assert walk_to(mcp, 2.10, 2.05, 0.7, 15.0), "Walk to Deck 2 hopper"
         inject_key(mcp, KEY_F)  # deposit_hopper
         poll_until(lambda: float(get_prop(mcp, "SurfaceScene", "_loop:stockpile_kg")) > 0.05, 8.0, "deposited in hopper")
         save_shot(mcp, "s6_5_haul_up.png")
@@ -329,19 +336,33 @@ def main():
 
         # S6.6 Process: start batch at Deck 2 processor, wait 20s
         stage = "S6.6"
-        assert walk_to(mcp, 2.10, 0.90, 2.2, 15.0), "Walk to Deck 2 processor"
+        stock_before = float(get_prop(mcp, "SurfaceScene", "_loop:stockpile_kg"))
+        ice_before = float(get_prop(mcp, "SurfaceScene", "_loop:stockpile_ice_kg"))
+        assert walk_to(mcp, 2.10, 0.90, 0.7, 15.0), "Walk to Deck 2 processor"
         inject_key(mcp, KEY_F)  # process_batch
         poll_until(lambda: get_prop(mcp, "SurfaceScene", "_loop:processing") is True, 8.0, "processing started")
         poll_until(lambda: get_prop(mcp, "SurfaceScene", "_loop:processing") is False, 30.0, "processing finished")
         s6_dump = dump_loop_state(mcp, "S6.6")
+        batch_raw = round(min(100.0, stock_before), 1)
+        batch_ice = round(batch_raw * (ice_before / stock_before), 1)
+        exp_water = round(batch_ice * 0.60, 1)
+        exp_elec = batch_ice - exp_water
+        exp_o2 = round(exp_elec * (8.0 / 9.0), 1)
+        exp_h2 = round(exp_elec - exp_o2, 1)
+        exp_res = round(batch_raw - batch_ice, 1)
+        assert abs(s6_dump["tank_water_L"] - exp_water) <= 0.2, f"water {s6_dump['tank_water_L']} vs {exp_water}"
+        assert abs(s6_dump["tank_o2_kg"] - exp_o2) <= 0.2, f"o2 {s6_dump['tank_o2_kg']} vs {exp_o2}"
+        assert abs(s6_dump["tank_h2_kg"] - exp_h2) <= 0.2, f"h2 {s6_dump['tank_h2_kg']} vs {exp_h2}"
+        assert abs(s6_dump["residue_kg"] - exp_res) <= 0.2, f"residue {s6_dump['residue_kg']} vs {exp_res}"
         save_shot(mcp, "s6_6_processed.png")
-        step("S6.6 process_batch", s6_dump["tank_water_L"] > 0.0, f"water={s6_dump['tank_water_L']}, o2={s6_dump['tank_o2_kg']}, h2={s6_dump['tank_h2_kg']}")
+        step("S6.6 process_batch", True, f"water={s6_dump['tank_water_L']}, o2={s6_dump['tank_o2_kg']}, h2={s6_dump['tank_h2_kg']}, res={s6_dump['residue_kg']}")
 
         # S6.7 Bank: fill water canister on Deck 2, ride down, drive to Cargo Depot (-265, -240), deposit
         stage = "S6.7"
+        assert walk_to(mcp, 2.10, 0.15, 0.7, 15.0), "Walk to Deck 2 water tap"
         inject_key(mcp, KEY_F)  # fill_water
         poll_until(lambda: get_prop(mcp, "SurfaceScene", "_carrying_canister") is True, 8.0, "water canister filled")
-        assert walk_to(mcp, 0.0, 2.35, 0.9, 15.0), "Walk to inner airlock"
+        assert walk_to(mcp, 0.0, 2.45, 0.35, 15.0), "Walk to inner airlock"
         inject_key(mcp, KEY_F)
         poll_until(lambda: parse_vec(get_prop(mcp, "SurfaceScene", "player_pos"))[2] > 2.8, 10.0, "airlock")
         wait_all_hatches_idle(mcp)
@@ -355,22 +376,32 @@ def main():
         poll_until(lambda: get_prop(mcp, "SurfaceScene", "_on_airlock_deck") is False, 8.0, "surface")
 
         rp = parse_vec(get_prop(mcp, "SurfaceScene", "rover_pos"))
-        assert walk_to(mcp, rp[0], rp[2], 3.8, 20.0), "Walk to rover"
+        assert walk_to(mcp, rp[0], rp[2], 3.8, 25.0), "Walk to rover"
         inject_key(mcp, KEY_F)  # load_rover
         poll_until(lambda: get_prop(mcp, "SurfaceScene", "_carrying_canister") is False, 8.0, "water loaded on rover")
         inject_key(mcp, KEY_F)  # board_rover
         poll_until(lambda: get_prop(mcp, "SurfaceScene", "mode") == 2, 8.0, "Mode.DRIVING")
-        assert drive_to(mcp, -265.0, -230.0, 12.0, 180.0), "Drive to Cargo Depot"
+        hp = parse_vec(get_prop(mcp, "SurfaceScene", "_depot_hatch_pos"))
+        cp = parse_vec(get_prop(mcp, "SurfaceScene", "_depot_cradle_pos"))
+        assert drive_to(mcp, hp[0], hp[2], 12.0, 180.0), "Drive to Cargo Depot"
         click_hud_rect(mcp, 448, 278, 136, 38)  # exit_rover
         poll_until(lambda: get_prop(mcp, "SurfaceScene", "mode") == 1, 8.0, "Mode.WALKING")
-        inject_key(mcp, KEY_F)  # unload_rover
+        # Walk to rear cargo deck of rover to unload_rover
+        rp = parse_vec(get_prop(mcp, "SurfaceScene", "rover_pos"))
+        ryaw = float(get_prop(mcp, "SurfaceScene", "rover_yaw"))
+        rear_x = rp[0] + math.sin(ryaw) * 1.35
+        rear_z = rp[2] + math.cos(ryaw) * 1.35
+        assert walk_to(mcp, rear_x, rear_z, 1.4, 20.0), "Walk to rover rear deck"
+        for _ in range(3):
+            inject_key(mcp, KEY_F)  # may clear one-time eva2_deploy first, then unload_rover
+            step_frames(mcp, 4)
+            if get_prop(mcp, "SurfaceScene", "_carrying_canister") is True:
+                break
         poll_until(lambda: get_prop(mcp, "SurfaceScene", "_carrying_canister") is True, 8.0, "unloaded water canister")
 
-        hp = parse_vec(get_prop(mcp, "SurfaceScene", "_depot_hatch_pos"))
-        assert walk_to(mcp, hp[0], hp[2], 2.5, 25.0), "Walk to depot bay hatch"
+        assert walk_to(mcp, hp[0], hp[2], 2.0, 35.0), "Walk to depot bay hatch"
         inject_key(mcp, KEY_F)  # depot_hatch
-        cp = parse_vec(get_prop(mcp, "SurfaceScene", "_depot_cradle_pos"))
-        assert walk_to(mcp, cp[0], cp[2], 2.5, 25.0), "Walk to depot cradle"
+        assert walk_to(mcp, cp[0], cp[2], 2.0, 25.0), "Walk to depot cradle"
         inject_key(mcp, KEY_F)  # deposit_depot
         poll_until(lambda: int(get_prop(mcp, "SurfaceScene", "_loop:depot_shipments")) >= 1, 8.0, "depot shipment banked")
         save_shot(mcp, "s6_7_banked.png")

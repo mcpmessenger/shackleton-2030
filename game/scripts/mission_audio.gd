@@ -13,18 +13,22 @@ var _played: Dictionary = {}
 
 
 func _ready() -> void:
+	var cond_bus := DescentAudio.ensure_conduction_bus()
 	_voice = AudioStreamPlayer.new()
+	_voice.bus = "Master"
 	_voice.volume_db = -1.5
 	add_child(_voice)
 
 	_rumble_stream = _make_rumble_loop()
 	_rumble = AudioStreamPlayer.new()
+	_rumble.bus = cond_bus
 	_rumble.stream = _rumble_stream
 	_rumble.volume_db = -30.0
 	add_child(_rumble)
 
 	_puff_stream = _make_puff_sound()
 	_puff = AudioStreamPlayer.new()
+	_puff.bus = cond_bus
 	_puff.stream = _puff_stream
 	_puff.volume_db = -16.0
 	add_child(_puff)
@@ -68,18 +72,19 @@ func stop_all() -> void:
 
 
 func _make_rumble_loop() -> AudioStreamWAV:
+	# 2.5 s (>= 2.0 s) deep conducted cabin rumble: filtered noise only (no pure-tone buzzes over noise), <= 0.9
 	var mix_rate := 16000
-	var samples := 8000 # 0.5 s seamless filtered noise loop
+	var samples := 40000
 	var data := PackedByteArray()
 	data.resize(samples * 2)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 9001
 	var lp := 0.0
+	var lp2 := 0.0
 	for i in range(samples):
-		var t := float(i) / float(mix_rate)
-		lp = lp * 0.92 + rng.randf_range(-1.0, 1.0) * 0.08
-		var low := sin(TAU * 42.0 * t) * 0.35 + sin(TAU * 68.0 * t) * 0.18
-		var v := clampf((lp * 2.1 + low) * 0.55, -0.95, 0.95)
+		lp = lp * 0.93 + rng.randf_range(-1.0, 1.0) * 0.07
+		lp2 = lp2 * 0.87 + lp * 0.13
+		var v := clampf(tanh(lp2 * 2.0) * 0.85, -0.90, 0.90)
 		var pcm := int(v * 32767.0)
 		data[i * 2] = pcm & 0xFF
 		data[i * 2 + 1] = (pcm >> 8) & 0xFF
@@ -108,7 +113,7 @@ func _make_puff_sound() -> AudioStreamWAV:
 		var n := rng.randf_range(-1.0, 1.0)
 		hp = 0.80 * (hp + n - prev)
 		prev = n
-		var pcm := int(clampf(hp * env * 0.65, -0.95, 0.95) * 32767.0)
+		var pcm := int(clampf(hp * env * 0.65, -0.90, 0.90) * 32767.0)
 		data[i * 2] = pcm & 0xFF
 		data[i * 2 + 1] = (pcm >> 8) & 0xFF
 	var wav := AudioStreamWAV.new()

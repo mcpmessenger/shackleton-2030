@@ -111,6 +111,12 @@ var _float_hatch_asm: Node3D = null
 var _float_hatch_ctrl: Node3D = null
 var _float_hatch_pivot: Node3D = null
 var _descent_audio: DescentAudio = null
+var audio_raptor_active: bool = false
+var audio_settle_active: bool = false
+var audio_elev_active: bool = false
+var audio_rover_active: bool = false
+var audio_own_step_gated: bool = false
+var audio_companion_step_active: bool = false
 var _start_in_float_cabin := false
 var _flight_stage: int = FlightStage.LANDED
 var _ship_alt_m := 0.0
@@ -751,7 +757,9 @@ func sample_terrain_y(world_x: float, world_z: float) -> float:
 	var h10 := _dem_elevs[r0 * _dem_n + c0 + 1]
 	var h01 := _dem_elevs[(r0 + 1) * _dem_n + c0]
 	var h11 := _dem_elevs[(r0 + 1) * _dem_n + c0 + 1]
-	return ((h00 * (1.0 - fu) + h10 * fu) * (1.0 - fv) + (h01 * (1.0 - fu) + h11 * fu) * fv) - _lz_raw_y
+	# Exact triangle plane matching ShackletonSurfaceDEM split: (i0, i1, i2) and (i1, i3, i2)
+	var h := (h00 + fu * (h10 - h00) + fv * (h01 - h00)) if (fu + fv <= 1.0) else (h11 + (1.0 - fu) * (h01 - h11) + (1.0 - fv) * (h10 - h11))
+	return h - _lz_raw_y
 
 
 func sample_ice_concentration(world_pos: Vector3) -> float:
@@ -783,7 +791,7 @@ func toggle_scanner() -> void:
 	if _on_airlock_deck:
 		return
 	scanner_active = not scanner_active
-	var cur_p := rover_pos if mode == Mode.DRIVING else player_pos
+	var cur_p := (rover_pos + Vector3(-sin(rover_yaw), 0.0, -cos(rover_yaw)) * 1.8) if mode == Mode.DRIVING else player_pos
 	_scan_conc = sample_ice_concentration(cur_p)
 	_scan_prev_conc = _scan_conc
 	_scan_trend = "STEADY"
@@ -802,7 +810,7 @@ func toggle_scanner() -> void:
 func drop_survey_marker() -> void:
 	if _on_airlock_deck:
 		return
-	var cur_p := rover_pos if mode == Mode.DRIVING else player_pos
+	var cur_p := (rover_pos + Vector3(-sin(rover_yaw), 0.0, -cos(rover_yaw)) * 1.8) if mode == Mode.DRIVING else player_pos
 	var conc := sample_ice_concentration(cur_p)
 	var gy := sample_terrain_y(cur_p.x, cur_p.z)
 	var marker_pos := Vector3(cur_p.x, gy, cur_p.z)
@@ -875,7 +883,7 @@ func _update_rover_console() -> void:
 
 
 func _tick_prospecting(dt: float) -> void:
-	var cur_p := rover_pos if mode == Mode.DRIVING else player_pos
+	var cur_p := (rover_pos + Vector3(-sin(rover_yaw), 0.0, -cos(rover_yaw)) * 1.8) if mode == Mode.DRIVING else player_pos
 	_scan_conc = sample_ice_concentration(cur_p)
 	_scan_trend_timer += dt
 	if _scan_trend_timer >= 0.45:
@@ -2539,7 +2547,7 @@ func call_elevator(end_name: String) -> void:
 		print("[ELEV] BUTTON_PRESS action=call_top elev_y=%.1f" % elev_y)
 		elev_dir = 1
 		_elev_call_target = "top"
-		_audio.set_elevator(true)
+		_audio.set_elevator(true, _is_on_platform_footprint(player_pos) and absf(player_pos.y - elev_y) < 1.2)
 		print("[EVA] ELEVATOR_CALL end=top elev_y=%.1f" % elev_y)
 		_say("elev_call_top", "Elevator summoned to upper airlock deck.")
 	elif end_name == "bottom":
@@ -2548,7 +2556,7 @@ func call_elevator(end_name: String) -> void:
 		print("[ELEV] BUTTON_PRESS action=call_bottom elev_y=%.1f" % elev_y)
 		elev_dir = -1
 		_elev_call_target = "bottom"
-		_audio.set_elevator(true)
+		_audio.set_elevator(true, _is_on_platform_footprint(player_pos) and absf(player_pos.y - elev_y) < 1.2)
 		print("[EVA] ELEVATOR_CALL end=bottom elev_y=%.1f" % elev_y)
 		_say("elev_call_bot", "Elevator summoned to Shackleton rim surface.")
 
@@ -3415,6 +3423,11 @@ func _register_interact_points() -> void:
 			call_elevator("top")
 	)
 	_interact.register_point(
+		"freight_up", "FREIGHT UP", Vector3(0.0, sample_terrain_y(0.0, ELEVATOR_Z), ELEVATOR_Z), 4.5,
+		func() -> bool: return _registry.is_available("freight_up"),
+		func() -> void: _registry.execute("freight_up")
+	)
+	_interact.register_point(
 		"elev_up", "RIDE UP — AIRLOCK DECK", Vector3(0.0, sample_terrain_y(0.0, ELEVATOR_Z), ELEVATOR_Z), 2.6,
 		func() -> bool: return mode == Mode.WALKING and not _on_airlock_deck and elev_dir == 0 and elev_y <= ELEVATOR_BOTTOM_Y + 0.8 and not _at_elev_bottom_arrival() and _is_on_platform_footprint(player_pos),
 		func() -> void:
@@ -3426,6 +3439,15 @@ func _register_interact_points() -> void:
 		func() -> void:
 			call_elevator("bottom")
 	)
+	for m_i in range(_survey_markers.size()):
+		var m_dict: Dictionary = _survey_markers[m_i]
+		var m_idx := m_i
+		_interact.register_point(
+			"extract_marker_%d" % m_idx, "EXTRACT REGOLITH", m_dict["pos"] as Vector3, 4.5,
+			func() -> bool: return mode == Mode.WALKING and not _on_airlock_deck and not _extracting and not _carrying_canister and not _loop.is_site_depleted(int(_survey_markers[m_idx].get("hotspot", 1))),
+			func() -> void:
+				_start_extraction(m_idx)
+		)
 	if _rover:
 		_interact.register_point(
 			"load_rover", "LOAD ROVER", rover_pos, 4.5,
@@ -3433,7 +3455,12 @@ func _register_interact_points() -> void:
 			func() -> void: _registry.execute("load_rover")
 		)
 		_interact.register_point(
-			"board_rover", "BOARD LTV ROVER", rover_pos, 4.2,
+			"unload_rover", "UNLOAD ROVER", _rover.to_global(Vector3(0.0, 0.0, 1.35)), 2.8,
+			func() -> bool: return _registry.is_available("unload_rover"),
+			func() -> void: _registry.execute("unload_rover")
+		)
+		_interact.register_point(
+			"board_rover", "BOARD LTV ROVER", _rover.to_global(Vector3(-0.5, 0.0, 0.0)), 4.2,
 			func() -> bool: return _registry.is_available("board_rover") and not _carrying_canister,
 			func() -> void:
 				_registry.execute("board_rover")
@@ -3447,6 +3474,16 @@ func _register_interact_points() -> void:
 		"process_batch", "PROCESS", Vector3(2.10, ELEVATOR_TOP_Y, 0.90), 2.6,
 		func() -> bool: return _registry.is_available("process_batch"),
 		func() -> void: _registry.execute("process_batch")
+	)
+	_interact.register_point(
+		"fill_water", "FILL CANISTER — WATER", Vector3(2.10, ELEVATOR_TOP_Y, 0.15), 2.4,
+		func() -> bool: return _registry.is_available("fill_water"),
+		func() -> void: _registry.execute("fill_water")
+	)
+	_interact.register_point(
+		"fill_propellant", "FILL CANISTER — PROPELLANT", Vector3(2.10, ELEVATOR_TOP_Y, -0.55), 2.4,
+		func() -> bool: return _registry.is_available("fill_propellant"),
+		func() -> void: _registry.execute("fill_propellant")
 	)
 	_interact.register_point(
 		"depot_hatch", "BAY HATCH", _depot_hatch_pos, 3.2,
@@ -3466,15 +3503,6 @@ func _register_interact_points() -> void:
 			func() -> bool: return not _completed_stops.has(sid) and not _on_airlock_deck,
 			func() -> void:
 				_complete_stop(s_dict)
-		)
-	for m_i in range(_survey_markers.size()):
-		var m_dict: Dictionary = _survey_markers[m_i]
-		var m_idx := m_i
-		_interact.register_point(
-			"extract_marker_%d" % m_idx, "EXTRACT REGOLITH", m_dict["pos"] as Vector3, 4.5,
-			func() -> bool: return mode == Mode.WALKING and not _on_airlock_deck and not _extracting and not _carrying_canister and not _loop.is_site_depleted(int(_survey_markers[m_idx].get("hotspot", 1))),
-			func() -> void:
-				_start_extraction(m_idx)
 		)
 	_interact.register_display_anchor("float_cabin_console", Vector3(-1.35, FLOAT_CABIN_Y, -0.45), Vector3(-2.15, FLOAT_CABIN_Y + 1.48, -1.15), "float_cabin")
 	_interact.register_display_anchor("cabin_deck_computer", Vector3(1.85, DECK1_Y, 0.25), Vector3(2.92, DECK1_Y + 1.38, 0.25), "deck1")
@@ -3675,7 +3703,7 @@ func _process_script_events() -> void:
 					_on_airlock_deck = false
 					player_pos = Vector3(0.0, sample_terrain_y(0.0, 22.0), 22.0)
 			if ev.has("probe_tag"):
-				var cur_p := rover_pos if mode == Mode.DRIVING else player_pos
+				var cur_p := (rover_pos + Vector3(-sin(rover_yaw), 0.0, -cos(rover_yaw)) * 1.8) if mode == Mode.DRIVING else player_pos
 				var p_conc := sample_ice_concentration(cur_p)
 				print("[EVA] PROBE tag=%s t=%.2f mode=%d pos=(%.1f,%.1f,%.1f) elev_y=%.1f o2=%.1f conc=%.1f" % [
 					str(ev["probe_tag"]), _total_t, mode, player_pos.x, player_pos.y, player_pos.z, elev_y, o2_pct, p_conc
@@ -3711,6 +3739,7 @@ func _process(delta: float) -> void:
 		return
 
 	_tick_flight(dt)
+	_sync_audio_flags()
 
 	# Contract 1: One shared look resolver in every mode (float, descent, Deck 1, Deck 2, airlock, elevator, EVA walk, rover)
 	var menu_open := _is_menu_open()
@@ -4035,6 +4064,8 @@ func _tick_processor(dt: float) -> void:
 
 func _tick_elevator(dt: float) -> void:
 	if elev_dir != 0:
+		var elev_contact := (mode == Mode.ELEVATOR) or (_is_on_platform_footprint(player_pos) and absf(player_pos.y - elev_y) < 1.2)
+		_audio.set_elevator(true, elev_contact)
 		if mode == Mode.ELEVATOR:
 			elev_ride_timer += dt * elev_speed_mult
 		elev_y += float(elev_dir) * ELEVATOR_SPEED * elev_speed_mult * dt
@@ -4208,11 +4239,13 @@ func _tick_walking(dt: float) -> void:
 		step_audio_timer += dt
 		if step_audio_timer >= 0.68:
 			step_audio_timer = 0.0
-			_audio.play_step()
+			_audio.play_step(true)
+		_audio.set_step_gated(true)
 		dust_pct = minf(100.0, dust_pct + dt * 0.45)
 	else:
 		player_vel.x = 0.0
 		player_vel.z = 0.0
+		_audio.set_step_gated(false)
 		walk_bob_phase = move_toward(walk_bob_phase, 0.0, dt * 4.0)
 
 	# Upper-deck / elevator continuity at y = 35.0 m (airlock deck <-> elevator platform)
@@ -4415,7 +4448,7 @@ func _tick_driving(dt: float) -> void:
 	_rover.rotation = Vector3(pitch_r, rover_yaw, 0.0)
 	_rover.set_drive(throt, steer)
 	_rover.set_speed_mps(rover_speed)
-	_audio.set_rover_speed(absf(rover_speed) / ROVER_MAX_SPEED)
+	_audio.set_rover_speed(absf(rover_speed) / ROVER_MAX_SPEED, mode == Mode.DRIVING)
 
 	player_pos = _rover.to_global((_rover.get_node("SeatDriver") as Node3D).position + Vector3(0.0, 0.0, -0.10))
 
@@ -4561,15 +4594,18 @@ func _update_head_rig() -> void:
 	_head_rig.global_transform = Transform3D(b, eye_pos)
 	camera_anchor = eye_pos
 	camera_look_at = eye_pos + (-b.z * 30.0)
+	if _cam_origin and _cam_node:
+		sync_camera_origin(_cam_origin, _cam_node)
 
-	# Update terrain shader headlamp cone
+	# Aim headlamp & terrain shader cone from actual camera global transform (XR headset pose or desktop fallback)
+	var lamp_xform: Transform3D = _cam_node.global_transform if (_cam_node != null and _cam_node.is_inside_tree()) else _head_rig.global_transform
+	if _headlamp:
+		_headlamp.global_transform = lamp_xform
 	var lamp_active := 1.0 if (headlights_on or in_shadow) else 0.0
 	if _terrain_mat:
 		_terrain_mat.set_shader_parameter("lamp_on", lamp_active)
-		_terrain_mat.set_shader_parameter("lamp_pos", eye_pos)
-		_terrain_mat.set_shader_parameter("lamp_dir", -b.z)
-	if _cam_origin and _cam_node:
-		sync_camera_origin(_cam_origin, _cam_node)
+		_terrain_mat.set_shader_parameter("lamp_pos", lamp_xform.origin)
+		_terrain_mat.set_shader_parameter("lamp_dir", -lamp_xform.basis.z)
 
 
 func _update_guide_light() -> void:
@@ -5560,7 +5596,7 @@ func _tick_flight(dt: float) -> void:
 			_flight_stage = FlightStage.DESCEND_QUIET
 			_flight_t = 0.0
 			if _descent_audio:
-				_descent_audio.set_raptor(0.0)
+				_descent_audio.fade_raptor_out(2.0)
 			print("[DESCENT] HANDOVER_QUIET alt=%.1f" % _ship_alt_m)
 	elif _flight_stage == FlightStage.DESCEND_QUIET:
 		_ship_alt_m = maxf(0.0, _ship_alt_m - 5.0 * dt)
@@ -5568,8 +5604,8 @@ func _tick_flight(dt: float) -> void:
 			_flight_stage = FlightStage.DESCEND_AUTOLAND
 			_flight_t = 0.0
 			if _descent_audio:
-				_descent_audio.set_ring(0.55)
-			print("[DESCENT] AUTOLAND_RING alt=%.1f" % _ship_alt_m)
+				_descent_audio.start_settle_sequence()
+			print("[DESCENT] AUTOLAND_SETTLE alt=%.1f" % _ship_alt_m)
 	elif _flight_stage == FlightStage.DESCEND_AUTOLAND:
 		var u2 := clampf(_flight_t / 11.5, 0.0, 1.0)
 		var ease_u2 := 1.0 - pow(1.0 - u2, 2.2)
@@ -5578,7 +5614,7 @@ func _tick_flight(dt: float) -> void:
 			_ship_alt_m = 0.0
 			_flight_stage = FlightStage.LANDED
 			if _descent_audio:
-				_descent_audio.set_ring(0.0)
+				_descent_audio.stop_settle_sequence()
 				_descent_audio.start_post_landing_silence()
 			print("[DESCENT] LANDED_IN_CABIN pos=(%.2f,%.2f,%.2f) unbuckle_available=true" % [player_pos.x, player_pos.y, player_pos.z])
 			_say("cabin_landed", "Touchdown at Shackleton Rim. Unbuckle and climb down the floor hatch to Deck 1 berths.")
@@ -5588,3 +5624,21 @@ func _tick_flight(dt: float) -> void:
 		_ship_root.position.y = _ship_alt_m
 	if _float_cabin:
 		_float_cabin.set_shader_y_offset(_ship_alt_m + FLOAT_CABIN_Y)
+
+
+func _sync_audio_flags() -> void:
+	if _descent_audio:
+		_descent_audio.set_conduction_contact(_is_belted)
+		audio_raptor_active = _descent_audio.raptor_active
+		audio_settle_active = _descent_audio.settle_active
+	if _audio:
+		if mode != Mode.DRIVING:
+			_audio.set_rover_speed(0.0, false)
+		if elev_dir == 0:
+			_audio.set_elevator(false, false)
+		if mode != Mode.WALKING or _flight_stage == FlightStage.ORBIT_HOLD:
+			_audio.set_step_gated(false)
+		audio_elev_active = _audio.elev_audio_active
+		audio_rover_active = _audio.rover_audio_active
+		audio_own_step_gated = _audio.step_audio_gated
+		audio_companion_step_active = _audio.companion_step_audio_active
