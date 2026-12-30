@@ -1133,6 +1133,7 @@ func _build_landed_ships() -> void:
 	var pkg_lights := _hls_main.get_node_or_null("Lights") as Node3D
 	if pkg_lights:
 		pkg_lights.visible = false
+	_style_hls_interior_viewport()
 
 	# Dust accumulation band on lower hull (darkens across EVA session)
 	_hull_dust_mat = StandardMaterial3D.new()
@@ -5681,3 +5682,31 @@ func _fit_hls_legs_to_terrain() -> void:
 	hls_leg_extensions = exts
 	hls_leg_errors_m = errs
 	print("[HLS] LEG_FIT ext=%s err_m=%s" % [str(exts), str(errs)])
+
+
+func _style_hls_interior_viewport() -> void:
+	if not _hls_main:
+		return
+	var vp_inner := _hls_main.find_child("ViewportInner", true, false) as MeshInstance3D
+	if vp_inner:
+		var m_wall := StandardMaterial3D.new()
+		m_wall.albedo_color = Color(0.94, 0.915, 0.885)
+		m_wall.roughness = 0.58
+		m_wall.metallic = 0.04
+		if ResourceLoader.exists("res://assets/textures/interior_wall_albedo.png"):
+			m_wall.albedo_texture = load("res://assets/textures/interior_wall_albedo.png")
+			m_wall.uv1_scale = Vector3(2.5, 1.5, 1.0)
+		m_wall.emission_enabled = true
+		m_wall.emission = Color(0.32, 0.31, 0.30)
+		m_wall.emission_energy_multiplier = 0.70
+		vp_inner.material_override = m_wall
+	var win_frames := _hls_main.find_child("Windows", true, false) as MeshInstance3D
+	if win_frames:
+		var m_frame := StandardMaterial3D.new()
+		m_frame.albedo_color = Color(0.48, 0.50, 0.54)
+		m_frame.metallic = 0.35
+		m_frame.roughness = 0.44
+		m_frame.emission_enabled = true
+		m_frame.emission = Color(0.16, 0.17, 0.18)
+		m_frame.emission_energy_multiplier = 0.40
+		win_frames.material_override = m_frame

@@ -295,7 +295,7 @@ func _build_hull_and_window() -> void:
 		var ang := (float(i) + 0.5) * step_rad - PI
 		var ang_deg := rad_to_deg(ang)
 		var is_window := (not use_exterior_viewport_wall) and absf(ang_deg) < WINDOW_HALF_DEG - 0.1
-		var is_pkg_viewport := use_exterior_viewport_wall and absf(ang_deg) > 135.0
+		var is_pkg_viewport := use_exterior_viewport_wall and absf(ang_deg) > 140.0
 		var nx := sin(ang)
 		var nz := -cos(ang)
 		var rot := Vector3(0.0, -ang_deg, 0.0)
@@ -305,6 +305,10 @@ func _build_hull_and_window() -> void:
 			_add_box(hull, Vector3(panel_w, 0.72, WALL_THICKNESS), Vector3(nx * mid_r, 0.36, nz * mid_r), _mat_white, rot)
 			var hdr_h := CABIN_HEIGHT - 2.60
 			_add_box(hull, Vector3(panel_w, hdr_h, WALL_THICKNESS), Vector3(nx * mid_r, 2.60 + hdr_h * 0.5, nz * mid_r), _mat_white, rot)
+			if absf(ang_deg) < 150.0:
+				# Seal 4.1-deg outer gap between +/-40.9 deg ViewportInner edge and +/-45 deg segment boundary
+				var edge_ang := deg_to_rad(signf(ang_deg) * 137.2)
+				_add_box(hull, Vector3(0.42, 1.92, WALL_THICKNESS), Vector3(sin(edge_ang) * mid_r, 1.66, -cos(edge_ang) * mid_r), _mat_white, Vector3(0.0, -rad_to_deg(edge_ang), 0.0))
 		elif is_window:
 			# Lower wall skirt (below panoramic sill)
 			var low_h := WINDOW_Y_LOW
@@ -692,6 +696,8 @@ func _build_stowage_lockers() -> void:
 		var locker_degs: Array[float] = port_degs if side < 0.0 else stbd_degs
 		for col_idx in range(locker_degs.size()):
 			var deg_abs: float = locker_degs[col_idx]
+			if use_exterior_viewport_wall and deg_abs > 130.0:
+				continue
 			var ang_deg: float = side * deg_abs
 			var rad := deg_to_rad(ang_deg)
 			var r_box := CABIN_RADIUS - 0.30
