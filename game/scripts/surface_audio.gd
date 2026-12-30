@@ -29,13 +29,13 @@ func _ready() -> void:
 
 	_elev_player = AudioStreamPlayer.new()
 	_elev_player.bus = cond_bus
-	_elev_player.stream = _make_hum_loop(64.0, 128.0, 32000) # 2.0 s steady motor hum
+	_elev_player.stream = _make_hum_loop(64.0, 128.0, 2.0) # 2.0 s steady motor hum
 	_elev_player.volume_db = -16.0
 	add_child(_elev_player)
 
 	_rover_player = AudioStreamPlayer.new()
 	_rover_player.bus = cond_bus
-	_rover_player.stream = _make_hum_loop(92.0, 184.0, 32000) # 2.0 s steady drive hum
+	_rover_player.stream = _make_hum_loop(92.0, 184.0, 2.0) # 2.0 s steady drive hum
 	_rover_player.volume_db = -80.0
 	add_child(_rover_player)
 
@@ -116,9 +116,10 @@ func stop_all() -> void:
 	step_audio_gated = false
 
 
-func _make_hum_loop(base_hz: float, harm_hz: float, samples: int) -> AudioStreamWAV:
-	# >= 2.0 s steady motor hum, no periodic AM < 20 Hz, no noise+buzz clash, <= 0.9 peak
-	var mix_rate := 16000
+func _make_hum_loop(base_hz: float, harm_hz: float, dur_s: float) -> AudioStreamWAV:
+	# >= 2.0 s steady motor hum at project mix_rate, no periodic AM < 20 Hz, no noise+buzz clash, <= 0.9 peak
+	var mix_rate := DescentAudio._proj_mix_rate()
+	var samples := int(round(dur_s * float(mix_rate)))
 	var data := PackedByteArray()
 	data.resize(samples * 2)
 	for i in range(samples):
@@ -132,24 +133,26 @@ func _make_hum_loop(base_hz: float, harm_hz: float, samples: int) -> AudioStream
 	wav.mix_rate = mix_rate
 	wav.stereo = false
 	wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	wav.loop_begin = 0
 	wav.loop_end = samples
 	wav.data = data
 	return wav
 
 
 func _make_step_stream() -> AudioStreamWAV:
-	var mix_rate := 16000
-	var samples := 2400 # 0.15 s dry regolith crunch conducted through frame
+	var mix_rate := DescentAudio._proj_mix_rate()
+	var samples := int(round(0.15 * float(mix_rate))) # 0.15 s dry regolith crunch conducted through frame
 	var data := PackedByteArray()
 	data.resize(samples * 2)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 4242
 	var lp := 0.0
+	var p_lp := pow(0.72, 16000.0 / float(mix_rate))
 	for i in range(samples):
 		var u := float(i) / float(samples)
 		var env := exp(-u * 6.5) * sin(minf(u * 10.0, 1.0) * PI * 0.5)
 		var n := rng.randf_range(-1.0, 1.0)
-		lp = lp * 0.72 + n * 0.28
+		lp = lp * p_lp + n * (1.0 - p_lp)
 		var pcm := int(clampf(lp * env * 0.85, -0.90, 0.90) * 32767.0)
 		data[i * 2] = pcm & 0xFF
 		data[i * 2 + 1] = (pcm >> 8) & 0xFF
@@ -162,8 +165,8 @@ func _make_step_stream() -> AudioStreamWAV:
 
 
 func _make_action_stream() -> AudioStreamWAV:
-	var mix_rate := 16000
-	var samples := 1600 # 0.10 s crisp click
+	var mix_rate := DescentAudio._proj_mix_rate()
+	var samples := int(round(0.10 * float(mix_rate))) # 0.10 s crisp click
 	var data := PackedByteArray()
 	data.resize(samples * 2)
 	for i in range(samples):
@@ -182,8 +185,8 @@ func _make_action_stream() -> AudioStreamWAV:
 
 
 func _make_chime_stream() -> AudioStreamWAV:
-	var mix_rate := 16000
-	var samples := 3200
+	var mix_rate := DescentAudio._proj_mix_rate()
+	var samples := int(round(0.20 * float(mix_rate)))
 	var data := PackedByteArray()
 	data.resize(samples * 2)
 	for i in range(samples):

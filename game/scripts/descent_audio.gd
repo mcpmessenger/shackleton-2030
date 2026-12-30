@@ -48,17 +48,11 @@ var settle_active: bool = false
 
 
 static func ensure_conduction_bus() -> String:
-	var idx := AudioServer.get_bus_index(CONDUCTION_BUS)
-	if idx == -1:
-		AudioServer.add_bus()
-		idx = AudioServer.bus_count - 1
-		AudioServer.set_bus_name(idx, CONDUCTION_BUS)
-		AudioServer.set_bus_send(idx, "Master")
-		var lp := AudioEffectLowPassFilter.new()
-		lp.cutoff_hz = 520.0
-		lp.resonance = 0.55
-		AudioServer.add_bus_effect(idx, lp)
-	return CONDUCTION_BUS
+	return CONDUCTION_BUS if AudioServer.get_bus_index(CONDUCTION_BUS) != -1 else "Master"
+
+
+static func _proj_mix_rate() -> int:
+	return int(ProjectSettings.get_setting("audio/driver/mix_rate", 44100))
 
 
 func _ready() -> void:
@@ -247,18 +241,20 @@ func stop_all() -> void:
 
 func _make_raptor_loop() -> AudioStreamWAV:
 	# 2.5 s (>= 2.0 s) deep conducted rumble: filtered broadband noise only (no pure-tone buzzes, no periodic AM < 20 Hz)
-	var mix_rate := 16000
-	var samples := 40000
+	var mix_rate := _proj_mix_rate()
+	var samples := int(round(2.5 * float(mix_rate)))
 	var data := PackedByteArray()
 	data.resize(samples * 2)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 1001
 	var lp1 := 0.0
 	var lp2 := 0.0
+	var p1 := pow(0.94, 16000.0 / float(mix_rate))
+	var p2 := pow(0.88, 16000.0 / float(mix_rate))
 	for i in range(samples):
 		var n := rng.randf_range(-1.0, 1.0)
-		lp1 = lp1 * 0.94 + n * 0.06
-		lp2 = lp2 * 0.88 + lp1 * 0.12
+		lp1 = lp1 * p1 + n * (1.0 - p1)
+		lp2 = lp2 * p2 + lp1 * (1.0 - p2)
 		# Soft-clip via tanh and cap <= 0.88
 		var s := tanh(lp2 * 2.2) * 0.88
 		var pcm := int(clampf(s, -0.90, 0.90) * 32767.0)
@@ -269,6 +265,7 @@ func _make_raptor_loop() -> AudioStreamWAV:
 	wav.mix_rate = mix_rate
 	wav.stereo = false
 	wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	wav.loop_begin = 0
 	wav.loop_end = samples
 	wav.data = data
 	return wav
@@ -276,8 +273,8 @@ func _make_raptor_loop() -> AudioStreamWAV:
 
 func _make_rcs_puff_stream() -> AudioStreamWAV:
 	# 0.28 s soft filtered-noise cold-gas puff (no periodic modulation, no constant tone)
-	var mix_rate := 16000
-	var samples := 4480
+	var mix_rate := _proj_mix_rate()
+	var samples := int(round(0.28 * float(mix_rate)))
 	var data := PackedByteArray()
 	data.resize(samples * 2)
 	var rng := RandomNumberGenerator.new()
@@ -285,13 +282,15 @@ func _make_rcs_puff_stream() -> AudioStreamWAV:
 	var lp := 0.0
 	var hp := 0.0
 	var prev := 0.0
+	var p_hp := pow(0.72, 16000.0 / float(mix_rate))
+	var p_lp := pow(0.65, 16000.0 / float(mix_rate))
 	for i in range(samples):
 		var u := float(i) / float(samples)
 		var env := sin(minf(u * 4.5, 1.0) * PI * 0.5) * pow(1.0 - u, 1.8)
 		var n := rng.randf_range(-1.0, 1.0)
-		hp = 0.72 * (hp + n - prev)
+		hp = p_hp * (hp + n - prev)
 		prev = n
-		lp = lp * 0.65 + hp * 0.35
+		lp = lp * p_lp + hp * (1.0 - p_lp)
 		var pcm := int(clampf(lp * env * 0.70, -0.90, 0.90) * 32767.0)
 		data[i * 2] = pcm & 0xFF
 		data[i * 2 + 1] = (pcm >> 8) & 0xFF
@@ -304,8 +303,8 @@ func _make_rcs_puff_stream() -> AudioStreamWAV:
 
 
 func _make_creak_stream() -> AudioStreamWAV:
-	var mix_rate := 16000
-	var samples := 9600 # 0.60 s metallic thermal settle tick
+	var mix_rate := _proj_mix_rate()
+	var samples := int(round(0.60 * float(mix_rate))) # 0.60 s metallic thermal settle tick
 	var data := PackedByteArray()
 	data.resize(samples * 2)
 	for i in range(samples):
@@ -329,18 +328,19 @@ func _make_creak_stream() -> AudioStreamWAV:
 
 
 func _make_thud_stream() -> AudioStreamWAV:
-	var mix_rate := 16000
-	var samples := 11200 # 0.70 s
+	var mix_rate := _proj_mix_rate()
+	var samples := int(round(0.70 * float(mix_rate))) # 0.70 s
 	var data := PackedByteArray()
 	data.resize(samples * 2)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 4004
 	var lp := 0.0
+	var p_lp := pow(0.86, 16000.0 / float(mix_rate))
 	for i in range(samples):
 		var t := float(i) / float(mix_rate)
 		var env := exp(-t * 7.5)
 		var n := rng.randf_range(-1.0, 1.0)
-		lp = lp * 0.86 + n * 0.14
+		lp = lp * p_lp + n * (1.0 - p_lp)
 		var tone := sin(t * TAU * (52.0 * exp(-t * 3.0))) * 0.65
 		var s := (tone + lp * 0.50) * env
 		var pcm := int(clampf(s * 0.88, -0.90, 0.90) * 32767.0)
@@ -355,8 +355,8 @@ func _make_thud_stream() -> AudioStreamWAV:
 
 
 func _make_chime_stream() -> AudioStreamWAV:
-	var mix_rate := 16000
-	var samples := 3200 # 0.20 s
+	var mix_rate := _proj_mix_rate()
+	var samples := int(round(0.20 * float(mix_rate))) # 0.20 s
 	var data := PackedByteArray()
 	data.resize(samples * 2)
 	for i in range(samples):
