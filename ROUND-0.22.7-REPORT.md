@@ -5,7 +5,7 @@
 - **Headless Editor Load:** `0` script errors (exit code `0`)
 - **Audio Stream Validation:** `0` violations across all 12 streams
 - **Regression Suite:** Layer 1 GdUnit4 `12/12` test cases (`7/7` suites) PASSED; Layer 2 MCP scenarios `S1`–`S7` ALL PASSED
-- **origin/main:** *(pending final push — see bottom)*
+- **origin/main:** `68263d7e55bac7a6882d8241d00d3dc1785ccd2b` (code commit, verified via `git ls-remote https://github.com/mcpmessenger/shackleton-2030.git refs/heads/main`)
 
 ---
 
