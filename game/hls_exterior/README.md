@@ -80,7 +80,7 @@ HLSExterior (Node3D, hls_exterior.gd)
 │     ├─ Leg{i}_Piston   sliding inner strut and ball
 │     └─ Leg{i}_Foot     pad (origin = contact-face centre)
 ├─ Lights             HousingLamp, BaseLamp (spots), BlueBeacon (omni)
-├─ WindowAnchors      Window0..9 (Marker3D), -Z points out
+├─ WindowAnchors      Window0..9, WindowLower0..9 (Marker3D), -Z points out
 ├─ NoseDock         Marker3D (0, 50, 0)
 ├─ ElevatorRailTop  Marker3D (0, 33.9, 4.67)
 └─ CargoRing        Marker3D (0, 12, 0)
@@ -92,24 +92,27 @@ HLSExterior (Node3D, hls_exterior.gd)
 |---|---|
 | Hull | 4,080 |
 | EngineBells | 1,728 |
-| Windows | 1,720 |
+| Windows | 3,440 |
 | ThrusterRing | 816 |
 | EngineSkirt | 336 |
-| ViewportInner | 260 |
+| ViewportInner | 520 |
 | LegRecesses | 192 |
-| WindowPanes | 180 |
+| WindowPanes | 360 |
 | Details | 84 |
 | ElevatorHousing | 64 |
 | ElevatorRail | 36 |
 | All 4 legs | 9,376 |
 | Each leg (Strut 1,272 + Piston 544 + Foot 480) | 2,344 |
-| **Total** | **18,680** |
+| **Total** | **20,840** |
 
-## Window viewport
+## Window viewport (v3 double band)
 
-Ten openings, 8.04 degrees apart (Window0 toward -X, Window9 toward +X), centred
-on +Z at y = 42.45 (float cabin eye height; floor at y = 40.80). Outer frame 0.51 x 1.04 m, clear opening 0.43 x 0.96 m.
-The anchors sit on the inner wall, radius 4.24 m.
+Twenty openings in two rows of 10 columns, 8.04 degrees apart (`Window0`/`WindowLower0` toward `-X`, `Window9`/`WindowLower9` toward `+X`), centred on `-Z` (front face):
+
+- **Upper row (`Window0..9`):** centred at `y = 42.45` (float cabin eye height; floor at `y = 40.80`)
+- **Lower row (`WindowLower0..9`):** centred at `y = 41.48` (outer `y = 41.07..41.89`, clear `0.16 m` horizontal mullion below upper row)
+- **Window dimensions:** outer frame `0.51 x 0.81 m`, clear opening `0.43 x 0.75 m` (each with horizontal crossbar)
+- **`ViewportInner`:** single inner wall arc at radius `4.24 m` spanning `y = 40.95..43.40` around all 20 openings. All anchor `z < 0`, `-Z` points out.
 
 From inside, the hull and panes are not drawn (backface culling), so you see out
 through the openings. Hide `ViewportInner` if your interior has its own wall.

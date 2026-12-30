@@ -285,36 +285,37 @@ func _build_hull_and_window() -> void:
 	win_bay.name = "PanoramicWindowBay"
 	add_child(win_bay)
 
+	var wall_t := 0.08 if use_exterior_viewport_wall else WALL_THICKNESS
 	var step_rad := TAU / float(SEGMENTS)
 	var half_span := step_rad * 0.5
-	var panel_w := 2.0 * (CABIN_RADIUS + WALL_THICKNESS * 0.5) * tan(half_span) + 0.04
-	var mid_r := CABIN_RADIUS + WALL_THICKNESS * 0.5
+	var panel_w := 2.0 * (CABIN_RADIUS + wall_t * 0.5) * tan(half_span) + 0.04
+	var mid_r := CABIN_RADIUS + wall_t * 0.5
 
 	for i in range(SEGMENTS):
 		# Angle 0 points along -Z; positive angle sweeps toward +X.
 		var ang := (float(i) + 0.5) * step_rad - PI
 		var ang_deg := rad_to_deg(ang)
 		var is_window := (not use_exterior_viewport_wall) and absf(ang_deg) < WINDOW_HALF_DEG - 0.1
-		var is_pkg_viewport := use_exterior_viewport_wall and absf(ang_deg) > 140.0
+		var is_pkg_viewport := use_exterior_viewport_wall and absf(ang_deg) < 40.0
 		var nx := sin(ang)
 		var nz := -cos(ang)
 		var rot := Vector3(0.0, -ang_deg, 0.0)
 
 		if is_pkg_viewport:
-			# Package ViewportInner owns y=0.70..2.60 relative to FLOAT_CABIN_Y (41.50..43.40); keep only skirt + header
-			_add_box(hull, Vector3(panel_w, 0.72, WALL_THICKNESS), Vector3(nx * mid_r, 0.36, nz * mid_r), _mat_white, rot)
+			# Package ViewportInner owns y=0.15..2.60 relative to FLOAT_CABIN_Y (40.95..43.40) on -Z
+			_add_box(hull, Vector3(panel_w, 0.16, wall_t), Vector3(nx * mid_r, 0.08, nz * mid_r), _mat_white, rot)
 			var hdr_h := CABIN_HEIGHT - 2.60
-			_add_box(hull, Vector3(panel_w, hdr_h, WALL_THICKNESS), Vector3(nx * mid_r, 2.60 + hdr_h * 0.5, nz * mid_r), _mat_white, rot)
-			if absf(ang_deg) < 150.0:
+			_add_box(hull, Vector3(panel_w, hdr_h, wall_t), Vector3(nx * mid_r, 2.60 + hdr_h * 0.5, nz * mid_r), _mat_white, rot)
+			if absf(ang_deg) > 30.0:
 				# Seal 4.1-deg outer gap between +/-40.9 deg ViewportInner edge and +/-45 deg segment boundary
-				var edge_ang := deg_to_rad(signf(ang_deg) * 137.2)
-				_add_box(hull, Vector3(0.42, 1.92, WALL_THICKNESS), Vector3(sin(edge_ang) * mid_r, 1.66, -cos(edge_ang) * mid_r), _mat_white, Vector3(0.0, -rad_to_deg(edge_ang), 0.0))
+				var edge_ang := deg_to_rad(signf(ang_deg) * 42.8)
+				_add_box(hull, Vector3(0.42, 2.48, wall_t), Vector3(sin(edge_ang) * mid_r, 1.38, -cos(edge_ang) * mid_r), _mat_white, Vector3(0.0, -rad_to_deg(edge_ang), 0.0))
 		elif is_window:
 			# Lower wall skirt (below panoramic sill)
 			var low_h := WINDOW_Y_LOW
 			_add_box(
 				hull,
-				Vector3(panel_w, low_h, WALL_THICKNESS),
+				Vector3(panel_w, low_h, wall_t),
 				Vector3(nx * mid_r, low_h * 0.5, nz * mid_r),
 				_mat_white, rot
 			)
@@ -322,7 +323,7 @@ func _build_hull_and_window() -> void:
 			var high_h := CABIN_HEIGHT - WINDOW_Y_HIGH
 			_add_box(
 				hull,
-				Vector3(panel_w, high_h, WALL_THICKNESS),
+				Vector3(panel_w, high_h, wall_t),
 				Vector3(nx * mid_r, WINDOW_Y_HIGH + high_h * 0.5, nz * mid_r),
 				_mat_white, rot
 			)
@@ -358,7 +359,7 @@ func _build_hull_and_window() -> void:
 			# Full-height solid curved hull wall panel
 			_add_box(
 				hull,
-				Vector3(panel_w, CABIN_HEIGHT, WALL_THICKNESS),
+				Vector3(panel_w, CABIN_HEIGHT, wall_t),
 				Vector3(nx * mid_r, CABIN_HEIGHT * 0.5, nz * mid_r),
 				_mat_white, rot
 			)
@@ -378,7 +379,7 @@ func _build_hull_and_window() -> void:
 		for ring_y in [0.06, 1.83, 3.66, CABIN_HEIGHT - 0.06]:
 			if is_window and ring_y > WINDOW_Y_LOW and ring_y < WINDOW_Y_HIGH:
 				continue
-			if is_pkg_viewport and ring_y > 0.72 and ring_y < 2.60:
+			if is_pkg_viewport and ring_y > 0.16 and ring_y < 2.60:
 				continue
 			var band_h := 0.10 if (ring_y < 0.2 or ring_y > 4.0) else 0.045
 			var band_mat := _mat_dark_trim if (ring_y < 0.2) else _mat_seam
@@ -696,7 +697,7 @@ func _build_stowage_lockers() -> void:
 		var locker_degs: Array[float] = port_degs if side < 0.0 else stbd_degs
 		for col_idx in range(locker_degs.size()):
 			var deg_abs: float = locker_degs[col_idx]
-			if use_exterior_viewport_wall and deg_abs > 130.0:
+			if use_exterior_viewport_wall and deg_abs < 50.0:
 				continue
 			var ang_deg: float = side * deg_abs
 			var rad := deg_to_rad(ang_deg)
@@ -934,13 +935,12 @@ func animate_unbuckle(t: float) -> void:
 
 
 func _build_orion_hatch() -> void:
-	# Plain sealed aft bulkhead panel where the old side hatch used to be (omit when package ViewportInner owns +Z)
-	if not use_exterior_viewport_wall:
-		var aft_panel := Node3D.new()
-		aft_panel.name = "AftBulkheadPanel"
-		aft_panel.position = Vector3(0.0, 1.95, 3.68)
-		add_child(aft_panel)
-		_add_box(aft_panel, Vector3(2.15, 2.35, 0.34), Vector3(0.0, 0.0, 0.16), _mat_white_soft)
+	# Plain sealed aft bulkhead panel where the old side hatch used to be
+	var aft_panel := Node3D.new()
+	aft_panel.name = "AftBulkheadPanel"
+	aft_panel.position = Vector3(0.0, 1.95, 3.68)
+	add_child(aft_panel)
+	_add_box(aft_panel, Vector3(2.15, 2.35, 0.34), Vector3(0.0, 0.0, 0.16), _mat_white_soft)
 
 	# Overhead axial Orion docking hatch at the top of the cabin deck (0.0, CABIN_HEIGHT, 0.0)
 	var hatch := Node3D.new()
