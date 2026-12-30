@@ -117,24 +117,29 @@ func stop_all() -> void:
 
 
 func _make_hum_loop(base_hz: float, harm_hz: float, dur_s: float) -> AudioStreamWAV:
-	# >= 2.0 s steady motor hum at project mix_rate, no periodic AM < 20 Hz, no noise+buzz clash, <= 0.9 peak
+	# >= 2.0 s steady motor hum at project mix_rate + 64 wrap frames past loop_end
 	var mix_rate := DescentAudio._proj_mix_rate()
-	var samples := int(round(dur_s * float(mix_rate)))
+	var loop_frames := int(round(dur_s * float(mix_rate)))
+	var tail_frames := 64
+	var total_frames := loop_frames + tail_frames
 	var data := PackedByteArray()
-	data.resize(samples * 2)
-	for i in range(samples):
+	data.resize(total_frames * 2)
+	for i in range(loop_frames):
 		var t := float(i) / float(mix_rate)
 		var s := sin(t * TAU * base_hz) * 0.45 + sin(t * TAU * harm_hz) * 0.22
 		var pcm := int(clampf(s, -0.90, 0.90) * 32767.0)
 		data[i * 2] = pcm & 0xFF
 		data[i * 2 + 1] = (pcm >> 8) & 0xFF
+	for j in range(tail_frames):
+		data[(loop_frames + j) * 2] = data[j * 2]
+		data[(loop_frames + j) * 2 + 1] = data[j * 2 + 1]
 	var wav := AudioStreamWAV.new()
 	wav.format = AudioStreamWAV.FORMAT_16_BITS
 	wav.mix_rate = mix_rate
 	wav.stereo = false
 	wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
 	wav.loop_begin = 0
-	wav.loop_end = samples
+	wav.loop_end = loop_frames
 	wav.data = data
 	return wav
 

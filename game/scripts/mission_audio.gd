@@ -72,31 +72,36 @@ func stop_all() -> void:
 
 
 func _make_rumble_loop() -> AudioStreamWAV:
-	# 2.5 s (>= 2.0 s) deep conducted cabin rumble at project mix_rate: filtered noise only, <= 0.9
+	# 2.5 s (>= 2.0 s) deep conducted cabin rumble + 64 wrap frames past loop_end
 	var mix_rate := DescentAudio._proj_mix_rate()
-	var samples := int(round(2.5 * float(mix_rate)))
+	var loop_frames := int(round(2.5 * float(mix_rate)))
+	var tail_frames := 64
+	var total_frames := loop_frames + tail_frames
 	var data := PackedByteArray()
-	data.resize(samples * 2)
+	data.resize(total_frames * 2)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 9001
 	var lp := 0.0
 	var lp2 := 0.0
 	var p1 := pow(0.93, 16000.0 / float(mix_rate))
 	var p2 := pow(0.87, 16000.0 / float(mix_rate))
-	for i in range(samples):
+	for i in range(loop_frames):
 		lp = lp * p1 + rng.randf_range(-1.0, 1.0) * (1.0 - p1)
 		lp2 = lp2 * p2 + lp * (1.0 - p2)
 		var v := clampf(tanh(lp2 * 2.0) * 0.85, -0.90, 0.90)
 		var pcm := int(v * 32767.0)
 		data[i * 2] = pcm & 0xFF
 		data[i * 2 + 1] = (pcm >> 8) & 0xFF
+	for j in range(tail_frames):
+		data[(loop_frames + j) * 2] = data[j * 2]
+		data[(loop_frames + j) * 2 + 1] = data[j * 2 + 1]
 	var wav := AudioStreamWAV.new()
 	wav.format = AudioStreamWAV.FORMAT_16_BITS
 	wav.mix_rate = mix_rate
 	wav.stereo = false
 	wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
 	wav.loop_begin = 0
-	wav.loop_end = samples
+	wav.loop_end = loop_frames
 	wav.data = data
 	return wav
 

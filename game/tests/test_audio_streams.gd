@@ -38,7 +38,7 @@ func test_all_generated_audio_streams_match_project_invariants() -> void:
 		var frames := bytes / bpf
 		if wav.loop_mode != AudioStreamWAV.LOOP_DISABLED:
 			assert_int(wav.loop_begin).is_greater_equal(0)
-			assert_int(wav.loop_end).is_less_equal(frames)
+			assert_int(wav.loop_end).is_less_equal(frames - 64)
 			assert_int(wav.loop_begin).is_less(wav.loop_end)
 
 	da.queue_free()

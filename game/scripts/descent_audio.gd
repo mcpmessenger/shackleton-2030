@@ -240,33 +240,37 @@ func stop_all() -> void:
 
 
 func _make_raptor_loop() -> AudioStreamWAV:
-	# 2.5 s (>= 2.0 s) deep conducted rumble: filtered broadband noise only (no pure-tone buzzes, no periodic AM < 20 Hz)
+	# 2.5 s (>= 2.0 s) deep conducted rumble + 64 wrap frames past loop_end so interpolators never read OOB
 	var mix_rate := _proj_mix_rate()
-	var samples := int(round(2.5 * float(mix_rate)))
+	var loop_frames := int(round(2.5 * float(mix_rate)))
+	var tail_frames := 64
+	var total_frames := loop_frames + tail_frames
 	var data := PackedByteArray()
-	data.resize(samples * 2)
+	data.resize(total_frames * 2)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 1001
 	var lp1 := 0.0
 	var lp2 := 0.0
 	var p1 := pow(0.94, 16000.0 / float(mix_rate))
 	var p2 := pow(0.88, 16000.0 / float(mix_rate))
-	for i in range(samples):
+	for i in range(loop_frames):
 		var n := rng.randf_range(-1.0, 1.0)
 		lp1 = lp1 * p1 + n * (1.0 - p1)
 		lp2 = lp2 * p2 + lp1 * (1.0 - p2)
-		# Soft-clip via tanh and cap <= 0.88
 		var s := tanh(lp2 * 2.2) * 0.88
 		var pcm := int(clampf(s, -0.90, 0.90) * 32767.0)
 		data[i * 2] = pcm & 0xFF
 		data[i * 2 + 1] = (pcm >> 8) & 0xFF
+	for j in range(tail_frames):
+		data[(loop_frames + j) * 2] = data[j * 2]
+		data[(loop_frames + j) * 2 + 1] = data[j * 2 + 1]
 	var wav := AudioStreamWAV.new()
 	wav.format = AudioStreamWAV.FORMAT_16_BITS
 	wav.mix_rate = mix_rate
 	wav.stereo = false
 	wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
 	wav.loop_begin = 0
-	wav.loop_end = samples
+	wav.loop_end = loop_frames
 	wav.data = data
 	return wav
 

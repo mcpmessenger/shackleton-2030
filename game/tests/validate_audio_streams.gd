@@ -44,7 +44,7 @@ func _init() -> void:
 		var frames := bytes / bytes_per_frame
 		var loop_ok := true
 		if wav.loop_mode != AudioStreamWAV.LOOP_DISABLED:
-			loop_ok = (wav.loop_begin >= 0 and wav.loop_end <= frames and wav.loop_begin < wav.loop_end)
+			loop_ok = (wav.loop_begin >= 0 and wav.loop_end <= frames - 64 and wav.loop_begin < wav.loop_end)
 		var rate_ok := (wav.mix_rate == proj_rate)
 		var status := "OK"
 		if not whole_frames or not loop_ok or not rate_ok:
