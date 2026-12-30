@@ -3,7 +3,7 @@
 - **Build:** `0.22.5` (`versionCode 68`)
 - **APK:** `game/build/shackleton-wave1.apk` — installed on `emulator-5554`, `dumpsys`-verified (`versionCode=68`, `versionName=0.22.5`)
 - **Tree Note:** Round 0.22.5 integration (`1ce91c8` / `5db2885`) was already committed on `master` prior to this hotfix; this hotfix was applied cleanly on top of `master` without rewriting git history.
-- **origin/main:** *(pending final push — see bottom)*
+- **origin/main:** `ead2638e3c257abbf59bdafe712a7d8e97b53d7b` (addendum code commit, verified via `git ls-remote https://github.com/mcpmessenger/shackleton-2030.git refs/heads/main`)
 
 ---
 
