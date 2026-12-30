@@ -28,6 +28,7 @@ const HATCH_WALL_SCENE := preload("res://hatch_transit/hatch_wall.tscn")
 const HATCH_FLOOR_SCENE := preload("res://hatch_transit/hatch_floor.tscn")
 const HATCH_TRANSIT_SCRIPT := preload("res://hatch_transit/hatch_transit.gd")
 const HATCH_PLAYER_PROXY_SCRIPT := preload("res://scripts/hatch_player_proxy.gd")
+const HLS_EXTERIOR_SCENE := preload("res://hls_exterior/hls_exterior.tscn")
 const MOON_RADIUS_M := 1737400.0
 
 # --- Rover Crew-Fit Offset (verified against crew_v3 seated_hls & ltv_rover seats) ---
@@ -103,6 +104,8 @@ var _earth_mesh: MeshInstance3D
 
 # Vehicles & crew
 var _hls_main: Node3D
+var hls_leg_extensions: Array = [0.0, 0.0, 0.0, 0.0]
+var hls_leg_errors_m: Array = [0.0, 0.0, 0.0, 0.0]
 var _hls_cargo: Node3D
 var _ship_root: Node3D = null
 var _float_cabin: CabinBuilder = null
@@ -1122,11 +1125,14 @@ func _build_surface_props_and_rocks() -> void:
 
 
 func _build_landed_ships() -> void:
-	# Main crewed Starship HLS at LZ (0, 0, 0) with legs deployed
-	_hls_main = SpacecraftModels.build_hls_starship(true, false)
+	# Main crewed Starship HLS at LZ (0, 0, 0) from hls_exterior package
+	_hls_main = HLS_EXTERIOR_SCENE.instantiate()
 	_hls_main.name = "LandedHLS_Main"
-	_hls_main.position = Vector3(0.0, sample_terrain_y(0.0, 0.0) + 1.8, 0.0)
+	_hls_main.position = Vector3(0.0, sample_terrain_y(0.0, 0.0), 0.0)
 	_ship_root.add_child(_hls_main)
+	var pkg_lights := _hls_main.get_node_or_null("Lights") as Node3D
+	if pkg_lights:
+		pkg_lights.visible = false
 
 	# Dust accumulation band on lower hull (darkens across EVA session)
 	_hull_dust_mat = StandardMaterial3D.new()
@@ -1138,10 +1144,11 @@ func _build_landed_ships() -> void:
 	_hull_dust_band.name = "LowerHullDustBand"
 	_hull_dust_band.mesh = cyl
 	_hull_dust_band.material_override = _hull_dust_mat
-	_hull_dust_band.position = Vector3(0.0, 2.8, 0.0)
+	_hull_dust_band.position = Vector3(0.0, 4.2, 0.0)
 	_hull_dust_band.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_hls_main.add_child(_hull_dust_band)
 	_set_layer_recursive(_hls_main, 4)
+	_fit_hls_legs_to_terrain()
 
 	# Uncrewed Cargo Starship HLS in the distance on the sunlit rim (-35, y, -195)
 	_hls_cargo = SpacecraftModels.build_hls_starship(true, false)
@@ -1561,6 +1568,7 @@ func _build_elevator() -> void:
 	_ship_root.add_child(float_hr)
 	_float_cabin = CabinBuilder.new()
 	_float_cabin.name = "FloatCabin"
+	_float_cabin.use_exterior_viewport_wall = true
 	_float_cabin.shaft_collar_height = 0.42
 	_float_cabin.floor_hatch_label_text = "DECK 1 BERTHS"
 	_float_cabin.position = Vector3(0.0, FLOAT_CABIN_Y, 0.0)
@@ -3804,7 +3812,7 @@ func _process(delta: float) -> void:
 	_tick_prospecting(dt)
 	_tick_orion_overhead(dt)
 	if _hls_main:
-		_hls_main.visible = not (_on_airlock_deck and (_player_deck == 0 or (_player_deck <= 2 and player_pos.z <= AIRLOCK_OUTER_Z)))
+		_hls_main.visible = not (_on_airlock_deck and (_player_deck in [1, 2] and player_pos.z <= AIRLOCK_OUTER_Z))
 	var in_float := _on_airlock_deck and _player_deck == 0
 	var float_carrying := _hatch_carrying and _float_hatch_ctrl != null and int(_float_hatch_ctrl.get("state")) in [2, 3, 4, 5]
 	var cd_node := _ship_root.get_node_or_null("HlsCabinDeck") as Node3D if _ship_root else null
@@ -5613,6 +5621,9 @@ func _tick_flight(dt: float) -> void:
 		if u2 >= 1.0 or _ship_alt_m <= 0.01:
 			_ship_alt_m = 0.0
 			_flight_stage = FlightStage.LANDED
+			if _ship_root:
+				_ship_root.position.y = 0.0
+			_fit_hls_legs_to_terrain()
 			if _descent_audio:
 				_descent_audio.stop_settle_sequence()
 				_descent_audio.start_post_landing_silence()
@@ -5642,3 +5653,31 @@ func _sync_audio_flags() -> void:
 		audio_rover_active = _audio.rover_audio_active
 		audio_own_step_gated = _audio.step_audio_gated
 		audio_companion_step_active = _audio.companion_step_audio_active
+
+
+func _fit_hls_legs_to_terrain() -> void:
+	if not _hls_main or not _hls_main.has_method("set_leg_extension"):
+		return
+	var landed_origin := _hls_main.position
+	var exts := [0.0, 0.0, 0.0, 0.0]
+	for i in range(4):
+		var rest_local: Vector3 = _hls_main.call("get_foot_rest_position", i)
+		var rest_world: Vector3 = landed_origin + rest_local
+		var drop1: float = rest_world.y - sample_terrain_y(rest_world.x, rest_world.z)
+		var e1: float = clampf(drop1 / 0.8956, 0.0, 2.5)
+		_hls_main.call("set_leg_extension", i, e1)
+
+		var cur_local: Vector3 = _hls_main.call("get_foot_position", i)
+		var cur_world: Vector3 = landed_origin + cur_local
+		var drop2: float = rest_world.y - sample_terrain_y(cur_world.x, cur_world.z)
+		var e2: float = clampf(drop2 / 0.8956, 0.0, 2.5)
+		_hls_main.call("set_leg_extension", i, e2)
+		exts[i] = snappedf(e2, 0.0001)
+	var errs := [0.0, 0.0, 0.0, 0.0]
+	for i in range(4):
+		var f_world: Vector3 = landed_origin + (_hls_main.call("get_foot_position", i) as Vector3)
+		var terr_y: float = sample_terrain_y(f_world.x, f_world.z)
+		errs[i] = snappedf(f_world.y - terr_y, 0.0001)
+	hls_leg_extensions = exts
+	hls_leg_errors_m = errs
+	print("[HLS] LEG_FIT ext=%s err_m=%s" % [str(exts), str(errs)])

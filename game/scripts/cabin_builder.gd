@@ -33,6 +33,7 @@ var _floor_hatch_pivot: Node3D = null
 var _floor_hatch_open := false
 var shaft_collar_height: float = 2.40
 var floor_hatch_label_text: String = "DECK 1 BERTHS"
+var use_exterior_viewport_wall: bool = false
 var _cabin_shader_mats: Array[ShaderMaterial] = []
 
 # Shared materials (placeholder PBR tuned for GL Compatibility / ANGLE)
@@ -293,12 +294,18 @@ func _build_hull_and_window() -> void:
 		# Angle 0 points along -Z; positive angle sweeps toward +X.
 		var ang := (float(i) + 0.5) * step_rad - PI
 		var ang_deg := rad_to_deg(ang)
-		var is_window := absf(ang_deg) < WINDOW_HALF_DEG - 0.1
+		var is_window := (not use_exterior_viewport_wall) and absf(ang_deg) < WINDOW_HALF_DEG - 0.1
+		var is_pkg_viewport := use_exterior_viewport_wall and absf(ang_deg) > 135.0
 		var nx := sin(ang)
 		var nz := -cos(ang)
 		var rot := Vector3(0.0, -ang_deg, 0.0)
 
-		if is_window:
+		if is_pkg_viewport:
+			# Package ViewportInner owns y=0.70..2.60 relative to FLOAT_CABIN_Y (41.50..43.40); keep only skirt + header
+			_add_box(hull, Vector3(panel_w, 0.72, WALL_THICKNESS), Vector3(nx * mid_r, 0.36, nz * mid_r), _mat_white, rot)
+			var hdr_h := CABIN_HEIGHT - 2.60
+			_add_box(hull, Vector3(panel_w, hdr_h, WALL_THICKNESS), Vector3(nx * mid_r, 2.60 + hdr_h * 0.5, nz * mid_r), _mat_white, rot)
+		elif is_window:
 			# Lower wall skirt (below panoramic sill)
 			var low_h := WINDOW_Y_LOW
 			_add_box(
@@ -367,6 +374,8 @@ func _build_hull_and_window() -> void:
 		for ring_y in [0.06, 1.83, 3.66, CABIN_HEIGHT - 0.06]:
 			if is_window and ring_y > WINDOW_Y_LOW and ring_y < WINDOW_Y_HIGH:
 				continue
+			if is_pkg_viewport and ring_y > 0.72 and ring_y < 2.60:
+				continue
 			var band_h := 0.10 if (ring_y < 0.2 or ring_y > 4.0) else 0.045
 			var band_mat := _mat_dark_trim if (ring_y < 0.2) else _mat_seam
 			var br := CABIN_RADIUS - 0.012
@@ -378,20 +387,21 @@ func _build_hull_and_window() -> void:
 			)
 
 	# Structural window side jambs (-45°, +45°) and 2 slim panoramic mullions (-15°, +15°)
-	for m_deg in [-45.0, -15.0, 15.0, 45.0]:
-		var m_rad := deg_to_rad(m_deg)
-		var is_jamb := absf(m_deg) > 40.0
-		var mw := 0.22 if is_jamb else 0.085
-		var md := 0.42 if is_jamb else 0.30
-		var mr := CABIN_RADIUS + 0.16
-		_add_box(
-			win_bay,
-			Vector3(mw, WINDOW_Y_HIGH - WINDOW_Y_LOW + 0.14, md),
-			Vector3(sin(m_rad) * mr, (WINDOW_Y_LOW + WINDOW_Y_HIGH) * 0.5, -cos(m_rad) * mr),
-			_mat_white_soft if is_jamb else _mat_dark_trim,
-			Vector3(0.0, -m_deg, 0.0),
-			"WindowMullion_%+d" % int(m_deg)
-		)
+	if not use_exterior_viewport_wall:
+		for m_deg in [-45.0, -15.0, 15.0, 45.0]:
+			var m_rad := deg_to_rad(m_deg)
+			var is_jamb := absf(m_deg) > 40.0
+			var mw := 0.22 if is_jamb else 0.085
+			var md := 0.42 if is_jamb else 0.30
+			var mr := CABIN_RADIUS + 0.16
+			_add_box(
+				win_bay,
+				Vector3(mw, WINDOW_Y_HIGH - WINDOW_Y_LOW + 0.14, md),
+				Vector3(sin(m_rad) * mr, (WINDOW_Y_LOW + WINDOW_Y_HIGH) * 0.5, -cos(m_rad) * mr),
+				_mat_white_soft if is_jamb else _mat_dark_trim,
+				Vector3(0.0, -m_deg, 0.0),
+				"WindowMullion_%+d" % int(m_deg)
+			)
 
 	# Outer annular roof deck around the 0.88 m axial ceiling hatch opening (r=0.44..4.22)
 	var roof_ring := Node3D.new()
@@ -918,12 +928,13 @@ func animate_unbuckle(t: float) -> void:
 
 
 func _build_orion_hatch() -> void:
-	# Plain sealed aft bulkhead panel where the old side hatch used to be
-	var aft_panel := Node3D.new()
-	aft_panel.name = "AftBulkheadPanel"
-	aft_panel.position = Vector3(0.0, 1.95, 3.68)
-	add_child(aft_panel)
-	_add_box(aft_panel, Vector3(2.15, 2.35, 0.34), Vector3(0.0, 0.0, 0.16), _mat_white_soft)
+	# Plain sealed aft bulkhead panel where the old side hatch used to be (omit when package ViewportInner owns +Z)
+	if not use_exterior_viewport_wall:
+		var aft_panel := Node3D.new()
+		aft_panel.name = "AftBulkheadPanel"
+		aft_panel.position = Vector3(0.0, 1.95, 3.68)
+		add_child(aft_panel)
+		_add_box(aft_panel, Vector3(2.15, 2.35, 0.34), Vector3(0.0, 0.0, 0.16), _mat_white_soft)
 
 	# Overhead axial Orion docking hatch at the top of the cabin deck (0.0, CABIN_HEIGHT, 0.0)
 	var hatch := Node3D.new()
