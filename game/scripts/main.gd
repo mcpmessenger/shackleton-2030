@@ -901,7 +901,7 @@ func _process_menu_interaction() -> void:
 				var hud_panel: Node3D = active_scene.get("panel") if active_scene else null
 				if best_mon == hud_panel or str(best_mon.get("display_id")) == "hatch_locked_panel":
 					var hud_res: Dictionary = best_mon.handle_tap(best_hit["uv"], true)
-					if not str(hud_res.get("ctrl", "")).is_empty() or str(best_mon.get("display_id")) == "hatch_locked_panel":
+					if not str(hud_res.get("ctrl", "")).is_empty() or str(best_mon.get("display_id")) == "hatch_locked_panel" or best_mon == hud_panel:
 						_prev_menu_click = non_mouse_pressed
 						_prev_lmb_down = _lmb_down
 						return

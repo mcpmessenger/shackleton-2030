@@ -51,9 +51,9 @@ const VISOR_LAYER_COUNT := 10
 			_probe.visible = value
 ## Refresh requests per second for the visor probe. 0 = redraw all of it every
 ## frame (expensive; stays black on the Compatibility renderer).
-@export_range(0.0, 60.0) var visor_update_hz: float = 10.0
+@export_range(0.0, 60.0) var visor_update_hz: float = 2.0
 ## How far the visor can see.
-@export var visor_range: float = 200.0
+@export var visor_range: float = 24.0
 
 static var _suit_mat: StandardMaterial3D
 static var _visor_mat: ShaderMaterial
@@ -217,7 +217,7 @@ func _build_probe() -> void:
 	_probe.size = Vector3(1.6, 2.6, 1.6)
 	_probe.blend_distance = 0.0
 	_probe.max_distance = visor_range
-	_probe.cull_mask = 0xFFFFF & ~layer
+	_probe.cull_mask = 0xFFFFF & ~(layer | (1 << 7))
 	_probe.reflection_mask = layer
 	_probe.ambient_mode = ReflectionProbe.AMBIENT_DISABLED
 	_probe.update_mode = ReflectionProbe.UPDATE_ALWAYS if visor_update_hz <= 0.0 else ReflectionProbe.UPDATE_ONCE
@@ -374,8 +374,18 @@ func _process(delta: float) -> void:
 
 func _update_probe(delta: float) -> void:
 	var eye: Node3D = get_node_or_null("EyePoint")
-	if not _probe or not visor_reflections or not eye:
+	if not _probe or not visor_reflections or not eye or not is_visible_in_tree():
 		return
+	var vp := get_viewport()
+	var cam := vp.get_camera_3d() if vp else null
+	if cam != null:
+		var dist := cam.global_position.distance_to(global_position)
+		if dist > 18.0:
+			return
+		if dist > 2.5:
+			var to_me := (global_position + Vector3(0.0, 1.4, 0.0) - cam.global_position).normalized()
+			if (-cam.global_basis.z).dot(to_me) < 0.0:
+				return
 	var head := eye.position + Vector3(0, 0, SuitMesh.VISOR_R)
 	if visor_update_hz <= 0.0:
 		_probe.update_mode = ReflectionProbe.UPDATE_ALWAYS

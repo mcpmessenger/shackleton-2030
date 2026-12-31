@@ -89,7 +89,8 @@ var camera_look_at := Vector3(0.0, ELEVATOR_TOP_Y + 1.65, 8.0)
 var panel: VisorHudPanel
 var _visor_state: VisorState = null
 var _active_terminal_id: String = ""
-var _world_tags: Dictionary = {}
+var _door_plates: Dictionary = {}
+var _world_monitors: Array[Dictionary] = []
 var _terminal_click_targets: Array[Dictionary] = []
 var extra_monitors: Array = []
 
@@ -137,7 +138,6 @@ var _boot_log_stage := 0
 var _wake_black_quad: MeshInstance3D = null
 var _wake_black_mat: StandardMaterial3D = null
 var _wake_text_lbl: Label3D = null
-var _visor_directive_lbl: Label3D = null
 var _hull_dust_band: MeshInstance3D
 var _hull_dust_mat: StandardMaterial3D
 var _elevator_group: Node3D
@@ -288,9 +288,6 @@ var _robot: Node3D = null
 var _visor_sheen: MeshInstance3D = null
 var _reactor_yard: Node3D = null
 var _viper_rover: Node3D = null
-var _visor_comm_lbl: Label3D = null
-var _visor_comm_timer := 0.0
-var _visor_hatch_lbl: Label3D = null
 var _surface_crew_idx := 0
 const SURFACE_CREW_LINES := [
 	"Haul the canisters from the prospect field up the elevator to the Deck 2 hopper — ISRU splits H2O, O2, and H2.",
@@ -389,7 +386,8 @@ func build(verify_cfg: Dictionary = {}) -> void:
 	_log_part5_geometry_audit()
 	_build_eva_stops_and_routes()
 	_build_orion_pass()
-	_build_world_tags()
+	_refresh_door_plates()
+	_refresh_consoles_now()
 	_loop.init_reserves(PROSPECT_FIELD_SEED, PROSPECT_HOTSPOTS.size())
 	print("[PROSPECT] FIELD seed=%d hotspots=%d" % [PROSPECT_FIELD_SEED, PROSPECT_HOTSPOTS.size()])
 
@@ -781,7 +779,7 @@ func sample_ice_concentration(world_pos: Vector3) -> float:
 
 
 func _update_rover_console() -> void:
-	_refresh_world_tags()
+	_refresh_door_plates()
 
 
 func toggle_scanner() -> void:
@@ -1237,6 +1235,11 @@ func _build_elevator() -> void:
 	al2_hatch["root"].rotation_degrees = Vector3(0.0, 170.0, 0.0)
 	airlock_deck.add_child(al2_hatch["root"])
 	_part5_gross_added += int(al2_hatch["tris"])
+	var al2_plate := DoorPlate.new()
+	al2_plate.name = "Airlock2DoorPlate"
+	al2_plate.position = Vector3(0.60, 0.35, 0.044)
+	al2_plate.build("AIRLOCK 2", "SEALED", Vector2(0.46, 0.14), false)
+	(al2_hatch["door_pivot"] as Node3D).add_child(al2_plate)
 
 	# B1: Seal flanking slots between centred airlock shoulders (+/-1.30, 3.585) and arc-wall ends (36/324 deg at +/-2.48, 3.41)
 	for bspec in [
@@ -1269,13 +1272,6 @@ func _build_elevator() -> void:
 	tank_dome.position = Vector3(0.0, -0.52, 0.0)
 	tank_dome.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	airlock_deck.add_child(tank_dome)
-	var tank_lbl := Label3D.new()
-	tank_lbl.text = "PROPULSION TANKAGE — LOX / CH4 BULKHEAD"
-	tank_lbl.double_sided = false; tank_lbl.pixel_size = 0.003; tank_lbl.font_size = 38
-	tank_lbl.modulate = Color(0.92, 0.72, 0.32)
-	tank_lbl.position = Vector3(0.0, -0.20, 2.20)
-	tank_lbl.rotation_degrees = Vector3(-90.0, 0.0, 0.0)
-	airlock_deck.add_child(tank_lbl)
 
 	for spec in [
 		# Exterior apron leading out to the rectangular elevator basket
@@ -1302,11 +1298,10 @@ func _build_elevator() -> void:
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		airlock_deck.add_child(mi)
 
-	# Deck 2, shaft, and airlock chamber navigation lights (shadowless)
+	# Deck 2, shaft, and airlock chamber navigation lights (shadowless, non-overlapping ranges)
 	for lspec in [
-		{"pos": Vector3(0.0, 2.2, 1.35), "energy": 1.55, "range": 6.0, "col": Color(0.96, 0.92, 0.86)},
-		{"pos": Vector3(0.0, 2.2, -0.80), "energy": 1.55, "range": 7.5, "col": Color(0.97, 0.93, 0.88)},
-		{"pos": Vector3(AIRLOCK_X, 2.1, AIRLOCK_CYL_CENTER_Z), "energy": 1.45, "range": 4.5, "col": Color(0.94, 0.93, 0.90)},
+		{"pos": Vector3(0.0, 2.2, 0.45), "energy": 1.60, "range": 5.2, "col": Color(0.96, 0.92, 0.86)},
+		{"pos": Vector3(AIRLOCK_X, 2.1, AIRLOCK_CYL_CENTER_Z), "energy": 1.45, "range": 3.2, "col": Color(0.94, 0.93, 0.90)},
 	]:
 		var dl := OmniLight3D.new()
 		dl.position = lspec["pos"]
@@ -1345,6 +1340,7 @@ func _build_elevator() -> void:
 	_inner_hatch_asm.add_child(ih["root"])
 	_inner_hatch_pivot = ih["door_pivot"]
 	_part5_gross_added += int(ih["tris"])
+	_mount_door_plate("inner_hatch", _inner_hatch_pivot, "INNER HATCH", "CLOSED", Vector3(0.60, 0.35, 0.0), 0.050, true)
 
 	_outer_hatch_asm = HATCH_WALL_SCENE.instantiate()
 	_outer_hatch_asm.name = "AirlockOuterHatch"
@@ -1374,47 +1370,11 @@ func _build_elevator() -> void:
 	_outer_hatch_asm.add_child(oh["root"])
 	_outer_hatch_pivot = oh["door_pivot"]
 	_part5_gross_added += int(oh["tris"])
+	_mount_door_plate("outer_hatch", _outer_hatch_pivot, "OUTER HATCH", "CLOSED", Vector3(0.60, 0.35, 0.0), 0.050, true)
 
-	# In-world signage at deck boarding point ("ELEVATOR") & deck markers
-	for sspec in [
-		{"txt": "ELEVATOR", "pos": Vector3(-0.82, 1.44, 4.72), "yaw": 180.0},
-		{"txt": "DECK 2 AIRLOCK", "pos": Vector3(-1.20, 2.05, 1.75), "yaw": 90.0},
-		{"txt": "DECK 1 BERTHS ↑", "pos": Vector3(0.0, 1.95, 0.96), "yaw": 0.0},
-	]:
-		var lbl := Label3D.new()
-		lbl.text = sspec["txt"]
-		lbl.double_sided = false
-		lbl.pixel_size = 0.0026
-		lbl.font_size = 44
-		lbl.modulate = Color(0.68, 0.94, 1.0)
-		lbl.outline_size = 6
-		lbl.outline_modulate = Color(0.04, 0.08, 0.14)
-		lbl.position = sspec["pos"]
-		lbl.rotation_degrees = Vector3(0.0, sspec["yaw"], 0.0)
-		airlock_deck.add_child(lbl)
-
-	# Airlock interior + exterior signs (back-to-back single-sided; never mirrored)
-	for aspec in [
-		{"txt": "AIRLOCK", "pos": Vector3(0.0, 2.08, 4.38), "yaw": 180.0},
-		{"txt": "AIRLOCK", "pos": Vector3(0.0, 2.08, 4.65), "yaw": 0.0},
-		{"txt": "AIRLOCK", "pos": Vector3(0.0, 2.08, 2.78), "yaw": 0.0},
-		{"txt": "AIRLOCK 2", "pos": Vector3(-1.85, 2.08, 3.22), "yaw": 180.0},
-	]:
-		var albl := Label3D.new()
-		albl.text = aspec["txt"]
-		albl.double_sided = false
-		albl.pixel_size = 0.0026
-		albl.font_size = 44
-		albl.modulate = Color(0.68, 0.94, 1.0)
-		albl.outline_size = 6
-		albl.outline_modulate = Color(0.04, 0.08, 0.14)
-		albl.position = aspec["pos"]
-		albl.rotation_degrees = Vector3(0.0, aspec["yaw"], 0.0)
-		airlock_deck.add_child(albl)
-
-	# Slim terminal bezels routed to the single VisorTilePanel on click
-	_add_terminal_bezel(airlock_deck, "CabinBayDeckMonitor", "airlock", Vector3(-1.20, 1.38, 2.22), Vector2(0.76, 0.38))
-	_add_terminal_bezel(airlock_deck, "AirlockChamberConsole", "airlock", Vector3(-1.05, 1.35, 3.12), Vector2(0.72, 0.36))
+	# In-world screens (monochrome VisorKit glass SubViewports, click for fullscreen)
+	_add_terminal_bezel(airlock_deck, "CabinBayDeckMonitor", "processor", Vector3(-1.20, 1.38, 2.22), Vector2(0.76, 0.38), 180.0)
+	_add_terminal_bezel(airlock_deck, "AirlockChamberConsole", "airlock", Vector3(-1.16, 1.35, 3.12), Vector2(0.72, 0.36), 68.0)
 
 	_build_deck2_hopper_and_processor(airlock_deck)
 
@@ -1448,17 +1408,6 @@ func _build_elevator() -> void:
 	d1_top_flange["root"].position = Vector3(0.0, 2.38, 1.10)
 	(d1_top_flange["door_pivot"] as Node).queue_free()
 	cabin_deck.add_child(d1_top_flange["root"])
-	var fc_up_lbl := Label3D.new()
-	fc_up_lbl.text = "FLOAT CABIN"
-	fc_up_lbl.double_sided = false
-	fc_up_lbl.pixel_size = 0.0020
-	fc_up_lbl.font_size = 32
-	fc_up_lbl.modulate = Color(0.68, 0.94, 1.0)
-	fc_up_lbl.outline_size = 5
-	fc_up_lbl.outline_modulate = Color(0.04, 0.08, 0.14)
-	fc_up_lbl.position = Vector3(0.0, 2.33, 0.45)
-	fc_up_lbl.rotation_degrees = Vector3(90.0, 0.0, 0.0)
-	cabin_deck.add_child(fc_up_lbl)
 
 	for cspec in [
 		# Overhead warm-white light strip directly over the floor hatch
@@ -1530,6 +1479,7 @@ func _build_elevator() -> void:
 	_floor_hatch_asm.add_child(fh["root"])
 	_floor_hatch_pivot = fh["door_pivot"]
 	_part5_gross_added += int(fh["tris"])
+	_mount_door_plate("deck1_floor", _floor_hatch_pivot, "DECK 2 AIRLOCK", "CLOSED", Vector3(0.54, 0.0, 0.0), 0.038, false, Vector3(180.0, 0.0, 0.0))
 	# Matching rounded-corner rectangle flange on the Deck 2 ceiling face of the shaft (y=37.48)
 	var fh_bot := HLS_SHELL_KIT.make_rounded_rect_hatch(1.08, 1.24, 0.20, 0.10, m_hatch, m_rail)
 	fh_bot["root"].rotation_degrees = Vector3(90.0, 0.0, 0.0)
@@ -1560,23 +1510,7 @@ func _build_elevator() -> void:
 		rung.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		shaft_ladder.add_child(rung)
 
-	# Deck 1 signage ("DECK 1 — CABIN" on forward bulkhead)
-	for d1s in [
-		{"txt": "DECK 1 BERTHS", "pos": Vector3(0.0, 2.02, 2.48), "yaw": 180.0, "sz": 42},
-	]:
-		var d1lbl := Label3D.new()
-		d1lbl.text = d1s["txt"]
-		d1lbl.double_sided = false
-		d1lbl.pixel_size = 0.0028
-		d1lbl.font_size = d1s["sz"]
-		d1lbl.modulate = Color(0.68, 0.94, 1.0)
-		d1lbl.outline_size = 6
-		d1lbl.outline_modulate = Color(0.04, 0.08, 0.14)
-		d1lbl.position = d1s["pos"]
-		d1lbl.rotation_degrees = Vector3(0.0, d1s["yaw"], 0.0)
-		cabin_deck.add_child(d1lbl)
-
-	_add_terminal_bezel(cabin_deck, "CabinDeckComputerPanel", "ship_status", Vector3(2.92, 1.38, 0.25), Vector2(0.76, 0.38))
+	_add_terminal_bezel(cabin_deck, "CabinDeckComputerPanel", "ship_status", Vector3(2.92, 1.38, 0.25), Vector2(0.76, 0.38), -90.0)
 
 	# --- Top Floor: Float Cabin (y = 40.80 m) + Floor Hatch -> Deck 1 berths ---
 	var float_hr := HandrailRegistry.new()
@@ -1593,6 +1527,7 @@ func _build_elevator() -> void:
 	_float_cabin.set_shader_y_offset(_ship_alt_m + FLOAT_CABIN_Y)
 	_disable_shadows_all(_float_cabin)
 	_float_hatch_pivot = _float_cabin.get_floor_hatch_pivot()
+	_mount_door_plate("float_floor", _float_hatch_pivot, "DECK 1 BERTHS", "CLOSED", Vector3(0.54, 0.0, 0.0), 0.038, false, Vector3(180.0, 0.0, 0.0))
 
 	_add_terminal_bezel(_ship_root, "FloatCabinConsole", "ship_status", Vector3(-2.25, FLOAT_CABIN_Y + 1.38, -1.55), Vector2(1.24, 0.62), 28.0)
 
@@ -1662,19 +1597,6 @@ func _build_elevator() -> void:
 		bmi.mesh = bbm; bmi.material_override = bspec["mat"]; bmi.position = bspec["pos"]
 		bmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		bot_ped.add_child(bmi)
-
-	for byaw in [0.0, 180.0]:
-		var bot_lbl := Label3D.new()
-		bot_lbl.text = "ELEVATOR"
-		bot_lbl.double_sided = false
-		bot_lbl.pixel_size = 0.0026
-		bot_lbl.font_size = 42
-		bot_lbl.modulate = Color(0.68, 0.94, 1.0)
-		bot_lbl.outline_size = 6
-		bot_lbl.outline_modulate = Color(0.04, 0.08, 0.14)
-		bot_lbl.position = Vector3(0.0, 1.54, 0.0)
-		bot_lbl.rotation_degrees = Vector3(0.0, byaw, 0.0)
-		bot_ped.add_child(bot_lbl)
 
 	_elevator_group = Node3D.new()
 	_elevator_group.name = "HlsElevatorPlatform"
@@ -1761,6 +1683,7 @@ func _build_rover_and_crew() -> void:
 	_fit_driver_dummy = astro_scene.instantiate() as Node3D
 	_fit_driver_dummy.name = "FitCheckDriver"
 	_fit_driver_dummy.set("initial_pose", "seated_hls")
+	_fit_driver_dummy.set("visor_reflections", false)
 	_fit_driver_dummy.visible = false
 	_rover.add_child(_fit_driver_dummy)
 	_fit_driver_dummy.call("set_accent", Color(0.82, 0.38, 0.22))
@@ -1864,10 +1787,6 @@ func _build_deck2_hopper_and_processor(airlock_deck: Node3D) -> void:
 	_hopper_fill_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_hopper_node.add_child(_hopper_fill_mesh)
 
-	var h_lbl := Label3D.new(); h_lbl.text = "HOPPER"; h_lbl.double_sided = false; h_lbl.pixel_size = 0.0024; h_lbl.font_size = 40
-	h_lbl.modulate = Color(0.68, 0.94, 1.0); h_lbl.position = Vector3(-0.18, 1.05, 0.0); h_lbl.rotation_degrees = Vector3(0.0, -90.0, 0.0)
-	_hopper_node.add_child(h_lbl)
-
 	# ISRU Processor beside hopper on Deck 2
 	_processor_node = Node3D.new()
 	_processor_node.name = "Deck2Processor"
@@ -1910,10 +1829,6 @@ func _build_deck2_hopper_and_processor(airlock_deck: Node3D) -> void:
 		if gi == 0: _proc_gauge_water = bar
 		elif gi == 1: _proc_gauge_o2 = bar
 		else: _proc_gauge_h2 = bar
-
-	var p_lbl := Label3D.new(); p_lbl.text = "ISRU PROCESSOR\nH2O / O2 / H2"; p_lbl.double_sided = false; p_lbl.pixel_size = 0.0022; p_lbl.font_size = 36
-	p_lbl.modulate = Color(0.68, 0.94, 1.0); p_lbl.position = Vector3(-0.38, 1.62, 0.0); p_lbl.rotation_degrees = Vector3(0.0, -90.0, 0.0)
-	_processor_node.add_child(p_lbl)
 
 
 func _build_depot_bay() -> void:
@@ -1962,15 +1877,13 @@ func _build_depot_bay() -> void:
 	_depot_hatch_door.position = Vector3(0.0, 1.15, 3.95)
 	_depot_hatch_door.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_depot_bay.add_child(_depot_hatch_door)
+	_mount_door_plate("depot_hatch", _depot_hatch_door, "CARGO DEPOT", "CLOSED", Vector3(0.0, 0.35, 0.0), 0.068, false)
 
 	# Deposit cradle inside bay
 	var cradle := MeshInstance3D.new(); var crm := BoxMesh.new(); crm.size = Vector3(0.90, 0.85, 0.70)
 	cradle.mesh = crm; cradle.material_override = m_floor; cradle.position = Vector3(0.0, 0.425, -2.0)
 	cradle.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_depot_bay.add_child(cradle)
-	var c_lbl := Label3D.new(); c_lbl.text = "DEPOSIT CRADLE"; c_lbl.double_sided = false; c_lbl.pixel_size = 0.0025; c_lbl.font_size = 40
-	c_lbl.modulate = Color(0.95, 0.82, 0.35); c_lbl.position = Vector3(0.0, 1.12, -2.0)
-	_depot_bay.add_child(c_lbl)
 
 	# Two receiving tanks (WATER / PROPELLANT) with physical fill gauges
 	var m_w := StandardMaterial3D.new(); m_w.albedo_color = Color(0.18, 0.56, 1.0); m_w.emission_enabled = true; m_w.emission = Color(0.18, 0.56, 1.0)
@@ -2036,7 +1949,7 @@ func _refresh_loop_visuals() -> void:
 		var dhf := clampf(_loop.depot_h2_kg / 50.0, 0.02, 1.0)
 		_depot_h2_gauge.scale = Vector3(1.0, dhf, 1.0)
 		_depot_h2_gauge.position.y = 0.25 + 1.6 * dhf * 0.5
-	_refresh_world_tags()
+	_refresh_door_plates()
 
 
 func _build_player_rig() -> void:
@@ -2125,56 +2038,6 @@ void fragment() {
 	_wake_text_lbl.position = Vector3(-0.21, 0.22, -0.78)
 	_wake_text_lbl.visible = false
 	_head_rig.add_child(_wake_text_lbl)
-
-	_visor_directive_lbl = Label3D.new()
-	_visor_directive_lbl.name = "VisorDirectivePinned"
-	_visor_directive_lbl.double_sided = false
-	_visor_directive_lbl.pixel_size = 0.00050
-	_visor_directive_lbl.font_size = 15
-	_visor_directive_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	_visor_directive_lbl.vertical_alignment = VERTICAL_ALIGNMENT_TOP
-	_visor_directive_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_visor_directive_lbl.width = 520.0
-	_visor_directive_lbl.modulate = Color(0.62, 0.94, 1.0, 0.92)
-	_visor_directive_lbl.outline_modulate = Color(0.02, 0.04, 0.08, 0.90)
-	_visor_directive_lbl.outline_size = 5
-	_visor_directive_lbl.no_depth_test = true
-	_visor_directive_lbl.render_priority = 42
-	_visor_directive_lbl.position = Vector3(-0.25, 0.26, -0.78)
-	_visor_directive_lbl.visible = false
-	_head_rig.add_child(_visor_directive_lbl)
-
-	_visor_comm_lbl = Label3D.new()
-	_visor_comm_lbl.name = "SurfaceVisorCommPrompt"
-	_visor_comm_lbl.double_sided = false
-	_visor_comm_lbl.pixel_size = 0.00125
-	_visor_comm_lbl.font_size = 22
-	_visor_comm_lbl.modulate = Color(0.55, 0.96, 1.0, 0.98)
-	_visor_comm_lbl.outline_modulate = Color(0.03, 0.06, 0.12, 0.95)
-	_visor_comm_lbl.outline_size = 8
-	_visor_comm_lbl.no_depth_test = true
-	_visor_comm_lbl.render_priority = 40
-	_visor_comm_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_visor_comm_lbl.width = 540.0
-	_visor_comm_lbl.position = Vector3(0.0, 0.24, -1.10)
-	_visor_comm_lbl.visible = false
-	_head_rig.add_child(_visor_comm_lbl)
-
-	_visor_hatch_lbl = Label3D.new()
-	_visor_hatch_lbl.name = "SurfaceVisorHatchPrompt"
-	_visor_hatch_lbl.double_sided = false
-	_visor_hatch_lbl.pixel_size = 0.00125
-	_visor_hatch_lbl.font_size = 24
-	_visor_hatch_lbl.modulate = Color(1.0, 0.90, 0.45, 0.98)
-	_visor_hatch_lbl.outline_modulate = Color(0.04, 0.05, 0.09, 0.95)
-	_visor_hatch_lbl.outline_size = 8
-	_visor_hatch_lbl.no_depth_test = true
-	_visor_hatch_lbl.render_priority = 40
-	_visor_hatch_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_visor_hatch_lbl.width = 560.0
-	_visor_hatch_lbl.position = Vector3(0.0, -0.06, -1.10)
-	_visor_hatch_lbl.visible = false
-	_head_rig.add_child(_visor_hatch_lbl)
 
 	# VisorKit HUD (1600x900 SubViewport mounted on head rig)
 	panel = VisorHudPanel.new()
@@ -2392,6 +2255,8 @@ func _on_hud_button(btn_id: String) -> void:
 		start_elevator(-1)
 	elif btn_id == "term_elev_up":
 		start_elevator(1)
+	elif btn_id == "term_freight_up":
+		_registry.execute("freight_up")
 	elif btn_id == "term_process_batch":
 		_registry.execute("process_batch")
 	elif btn_id == "term_deposit_hopper":
@@ -2766,10 +2631,7 @@ func _step_off_elevator() -> void:
 		_look.set_angles(PI, -0.05)
 		look_yaw = _look.yaw
 		look_pitch = _look.pitch
-	if _visor_comm_lbl:
-		_visor_comm_lbl.text = "LUNAR SURFACE — CLICK TO WALK OR BOARD ROVER"
-		_visor_comm_lbl.visible = true
-		_visor_comm_timer = 5.0
+	_refresh_door_plates()
 	_complete_bottom_exit()
 
 
@@ -2790,10 +2652,7 @@ func _step_off_elevator_top() -> void:
 		_look.set_angles(0.0, -0.05)
 		look_yaw = _look.yaw
 		look_pitch = _look.pitch
-	if _visor_comm_lbl:
-		_visor_comm_lbl.text = "ELEVATOR APRON — CLICK OUTER HATCH TO ENTER AIRLOCK"
-		_visor_comm_lbl.visible = true
-		_visor_comm_timer = 5.0
+	_refresh_door_plates()
 	_complete_top_exit()
 
 
@@ -3430,32 +3289,26 @@ func _get_active_consoles() -> Array:
 
 
 func _refresh_consoles_now() -> void:
-	_refresh_world_tags()
+	_refresh_door_plates()
+	for wm_entry in _world_monitors:
+		var wm := wm_entry.get("mon") as WorldMonitor
+		var tid := str(wm_entry.get("id", ""))
+		if wm and is_instance_valid(wm):
+			wm.refresh(_build_terminal_cfg(tid))
 	if not _active_terminal_id.is_empty() and _visor_state:
 		_visor_state.open_panel(_build_terminal_cfg(_active_terminal_id))
 
 
 func _add_terminal_bezel(parent_n: Node3D, node_name: String, term_id: String, pos: Vector3, sz: Vector2, yaw_deg: float = 0.0) -> void:
-	var bezel := Node3D.new()
-	bezel.name = node_name
-	bezel.position = pos
-	bezel.rotation_degrees = Vector3(0.0, yaw_deg, 0.0)
-	parent_n.add_child(bezel)
-	var m_frame := StandardMaterial3D.new()
-	m_frame.albedo_color = Color(0.10, 0.12, 0.15)
-	m_frame.metallic = 0.5; m_frame.roughness = 0.45
-	var m_scr := StandardMaterial3D.new()
-	m_scr.albedo_color = Color(0.14, 0.24, 0.34)
-	m_scr.emission_enabled = true; m_scr.emission = Color(0.10, 0.22, 0.34); m_scr.emission_energy_multiplier = 0.65
-	var fm := MeshInstance3D.new()
-	var fbm := BoxMesh.new(); fbm.size = Vector3(sz.x + 0.06, sz.y + 0.06, 0.04)
-	fm.mesh = fbm; fm.material_override = m_frame; fm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	bezel.add_child(fm)
-	var sm := MeshInstance3D.new()
-	var sbm := BoxMesh.new(); sbm.size = Vector3(sz.x, sz.y, 0.02)
-	sm.mesh = sbm; sm.material_override = m_scr; sm.position = Vector3(0.0, 0.0, 0.022); sm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	bezel.add_child(sm)
-	_terminal_click_targets.append({"id": term_id, "node": bezel, "radius": maxf(sz.x, sz.y) * 0.65})
+	var wm := WorldMonitor.new()
+	wm.name = node_name
+	wm.position = pos
+	wm.rotation_degrees = Vector3(0.0, yaw_deg, 0.0)
+	wm.build(term_id, sz, term_id.to_upper(), "HLS SHACKLETON")
+	parent_n.add_child(wm)
+	_world_monitors.append({"id": term_id, "mon": wm})
+	_terminal_click_targets.append({"id": term_id, "node": wm, "radius": maxf(sz.x, sz.y) * 0.65})
+	wm.refresh(_build_terminal_cfg(term_id))
 
 
 func open_visor_terminal(term_id: String) -> void:
@@ -3525,6 +3378,7 @@ func _build_terminal_cfg(term_id: String) -> Dictionary:
 			"status_state": "caution" if _loop.processing else "nominal",
 			"tiles": [
 				{"id": "term_process_batch", "icon": "gear", "label": "PROCESS", "sub": "%.1f KG" % _loop.stockpile_kg, "state": "primary"},
+				{"id": "term_freight_up", "icon": "hop", "label": "FREIGHT UP", "sub": "%.1f KG" % _loop.get_freight_kg(), "state": "idle"},
 				{"id": "term_deposit_hopper", "icon": "drop", "label": "DEPOSIT", "sub": "HOPPER", "state": "idle"},
 				{"id": "term_fill_water", "icon": "drop", "label": "FILL H2O", "sub": "%.1f L" % _loop.tank_water_L, "state": "idle"},
 				{"id": "term_fill_propellant", "icon": "bolt", "label": "FILL H2", "sub": "%.1f KG" % _loop.tank_h2_kg, "state": "idle"},
@@ -3579,51 +3433,44 @@ func _build_terminal_cfg(term_id: String) -> Dictionary:
 	}
 
 
-func _build_world_tags() -> void:
-	for k in _world_tags.keys():
-		var t: Node3D = _world_tags[k]
-		if t and is_instance_valid(t):
-			t.queue_free()
-	_world_tags.clear()
-	var defs := {
-		"inner_hatch": {"parent": _ship_root.get_node_or_null("HlsAirlockDeck") if _ship_root else self, "pos": Vector3(AIRLOCK_X, 2.28, AIRLOCK_INNER_Z - 0.15)},
-		"outer_hatch": {"parent": _ship_root.get_node_or_null("HlsAirlockDeck") if _ship_root else self, "pos": Vector3(AIRLOCK_X, 2.28, AIRLOCK_OUTER_Z + 0.15)},
-		"elevator": {"parent": _elevator_group if _elevator_group else self, "pos": Vector3(0.0, 2.15, 0.0)},
-		"processor": {"parent": _ship_root.get_node_or_null("HlsAirlockDeck") if _ship_root else self, "pos": Vector3(2.10, 1.85, 0.90)},
-		"depot": {"parent": _depot_bay if _depot_bay else self, "pos": Vector3(0.0, 2.85, -1.80)},
-		"rover": {"parent": _rover if _rover else self, "pos": Vector3(0.0, 2.25, 0.0)},
+func _mount_door_plate(plate_id: String, pivot_n: Node3D, door_name: String, init_status: String, pos: Vector3, z_off: float, double_sided: bool = false, rot_deg: Vector3 = Vector3.ZERO) -> void:
+	if pivot_n == null:
+		return
+	var arr: Array = []
+	var dp := DoorPlate.new()
+	dp.name = "DoorPlate_" + plate_id
+	dp.position = pos + Vector3(0.0, 0.0, z_off if rot_deg.x == 0.0 else -z_off)
+	dp.rotation_degrees = rot_deg
+	dp.build(door_name, init_status, Vector2(0.46, 0.14), false)
+	pivot_n.add_child(dp)
+	arr.append(dp)
+	if double_sided:
+		var dpb := DoorPlate.new()
+		dpb.name = "DoorPlate_" + plate_id + "_Back"
+		dpb.position = pos + Vector3(0.0, 0.0, -z_off)
+		dpb.rotation_degrees = Vector3(rot_deg.x, rot_deg.y + 180.0, rot_deg.z)
+		dpb.build(door_name, init_status, Vector2(0.46, 0.14), false)
+		pivot_n.add_child(dpb)
+		arr.append(dpb)
+	_door_plates[plate_id] = arr
+
+
+func _refresh_door_plates() -> void:
+	var statuses := {
+		"inner_hatch": "OPEN" if _inner_door_open else "CLOSED",
+		"outer_hatch": "OPEN" if _outer_door_open else "CLOSED",
+		"depot_hatch": "OPEN" if _depot_hatch_open else "CLOSED",
 	}
-	for k in defs.keys():
-		var d: Dictionary = defs[k]
-		var par: Node3D = d["parent"] as Node3D
-		if par == null:
-			continue
-		var wt := VisorWorldTag.new()
-		wt.name = "WorldTag_" + k
-		wt.position = d["pos"]
-		par.add_child(wt)
-		_world_tags[k] = wt
-	_refresh_world_tags()
-
-
-func _refresh_world_tags() -> void:
-	if _world_tags.has("inner_hatch"):
-		(_world_tags["inner_hatch"] as VisorWorldTag).set_tag("INNER HATCH", "OPEN" if _inner_door_open else "CLOSED")
-	if _world_tags.has("outer_hatch"):
-		(_world_tags["outer_hatch"] as VisorWorldTag).set_tag("OUTER HATCH", "OPEN" if _outer_door_open else "CLOSED")
-	if _world_tags.has("elevator"):
-		var est := "MOVING" if elev_dir != 0 else ("TOP" if elev_y >= ELEVATOR_TOP_Y - 0.8 else "SURFACE")
-		(_world_tags["elevator"] as VisorWorldTag).set_tag("ELEVATOR", est)
-	if _world_tags.has("processor"):
-		var pst := "PROCESSING" if _loop.processing else ("STOCK %.0f KG" % _loop.stockpile_kg if _loop.stockpile_kg > 0.05 else "READY")
-		(_world_tags["processor"] as VisorWorldTag).set_tag("PROCESSOR", pst)
-	if _world_tags.has("depot"):
-		(_world_tags["depot"] as VisorWorldTag).set_tag("CARGO DEPOT", "SHIPMENTS: %d" % _loop.depot_shipments)
-	if _world_tags.has("rover"):
-		var rst := "DRIVING" if mode == Mode.DRIVING else ("CARGO %.0f KG" % _loop.get_rover_cargo_kg() if _loop.get_rover_cargo_kg() > 0.05 else "READY")
-		var rtag := _world_tags["rover"] as VisorWorldTag
-		rtag.visible = (mode != Mode.DRIVING)
-		rtag.set_tag("LTV ROVER", rst)
+	if _float_hatch_ctrl:
+		var ff_st := int(_float_hatch_ctrl.get("state"))
+		statuses["float_floor"] = "OPEN" if ff_st in [2, 3, 4, 5] else "CLOSED"
+	if _floor_hatch_ctrl:
+		var f_st := int(_floor_hatch_ctrl.get("state"))
+		statuses["deck1_floor"] = "OPEN" if f_st in [2, 3, 4, 5] else "CLOSED"
+	for pid in statuses.keys():
+		if _door_plates.has(pid):
+			for dp in (_door_plates[pid] as Array):
+				(dp as DoorPlate).set_status(str(statuses[pid]))
 
 
 func _sync_companion_in_rover() -> void:
@@ -4128,52 +3975,9 @@ func _process(delta: float) -> void:
 			ObjectiveSystem.update_guide_fade(_guide_light, _head_rig.global_position, 1.5)
 	if _click_move_beacon and _click_move_beacon.visible and _head_rig:
 		ObjectiveSystem.update_guide_fade(_click_move_beacon, _head_rig.global_position, 1.5)
-	if _visor_directive_lbl and _wake_done and _objectives:
-		_visor_directive_lbl.text = _objectives.get_hud_line(_on_airlock_deck).to_upper()
-		_visor_directive_lbl.visible = true
 	_update_robot_unit(dt)
 	_update_head_rig()
 	_update_mirrors(dt)
-	if _visor_comm_timer > 0.0:
-		_visor_comm_timer = maxf(0.0, _visor_comm_timer - dt)
-		if _visor_comm_timer <= 0.0 and _visor_comm_lbl:
-			_visor_comm_lbl.visible = false
-	if _visor_hatch_lbl:
-		var show_hatch_p := false
-		if mode == Mode.WALKING and _on_airlock_deck and _player_deck == 0 and not _is_belted and _flight_stage == FlightStage.LANDED and _float_hatch_asm and _float_hatch_ctrl:
-			var ff_st := int(_float_hatch_ctrl.get("state"))
-			if not (ff_st in [2, 3, 4, 5]):
-				var near_ff := Vector2(player_pos.x, player_pos.z - 1.10).length() <= 2.35
-				var looking_ff := false
-				if _head_rig:
-					var eye_o0 := _head_rig.global_position
-					var eye_d0 := -_head_rig.global_basis.z.normalized()
-					looking_ff = _ray_aabb_dist(eye_o0, eye_d0, _float_hatch_asm.global_transform, AABB(Vector3(-0.85, -0.45, -0.85), Vector3(1.70, 0.90, 1.70)), 5.5) < INF
-				if near_ff or looking_ff:
-					_visor_hatch_lbl.text = "CLICK FLOOR HATCH — DOWN TO DECK 1 BERTHS"
-					show_hatch_p = true
-		elif mode == Mode.WALKING and _on_airlock_deck and _player_deck == 1 and _float_hatch_asm and _float_hatch_ctrl and _head_rig:
-			var ff_st1 := int(_float_hatch_ctrl.get("state"))
-			if not (ff_st1 in [2, 3, 4, 5]):
-				var eye_o1 := _head_rig.global_position
-				var eye_d1 := -_head_rig.global_basis.z.normalized()
-				if eye_d1.y > 0.12 and _ray_aabb_dist(eye_o1, eye_d1, _float_hatch_asm.global_transform, AABB(Vector3(-0.70, -1.80, -0.70), Vector3(1.40, 2.20, 1.40)), 5.5) < INF:
-					_visor_hatch_lbl.text = "CLICK CEILING HATCH — UP TO FLOAT CABIN"
-					show_hatch_p = true
-		if not show_hatch_p and mode == Mode.WALKING and _on_airlock_deck and (_player_deck == 1 or _player_deck == 2) and _floor_hatch_asm and _floor_hatch_ctrl:
-			var f_st := int(_floor_hatch_ctrl.get("state"))
-			if not (f_st in [2, 3, 4, 5]):
-				var near_shaft := Vector2(player_pos.x, player_pos.z - 1.50).length() <= 2.35
-				var looking_shaft := false
-				if _head_rig:
-					var eye_o := _head_rig.global_position
-					var eye_d := -_head_rig.global_basis.z.normalized()
-					var s_box := AABB(Vector3(-0.90, -0.45, -0.90), Vector3(1.80, 0.90, 1.80)) if _player_deck == 1 else AABB(Vector3(-0.65, -1.80, -0.70), Vector3(1.30, 2.25, 1.05))
-					looking_shaft = _ray_aabb_dist(eye_o, eye_d, _floor_hatch_asm.global_transform, s_box, 5.5) < INF
-				if near_shaft or looking_shaft:
-					_visor_hatch_lbl.text = "CLICK THE HATCH — DOWN TO DECK 2 AIRLOCK" if _player_deck == 1 else "CLICK HATCH / LADDER — RETURN TO DECK 1 BERTHS"
-					show_hatch_p = true
-		_visor_hatch_lbl.visible = show_hatch_p
 	if _viper_rover:
 		_viper_rover.call("set_mast_pan", sin(_total_t * 0.65) * 60.0)
 
@@ -4202,8 +4006,8 @@ func _build_mirror_panels() -> void:
 
 
 func _hide_meshes_recursive(n: Node) -> void:
-	if n is MeshInstance3D:
-		(n as MeshInstance3D).visible = false
+	if n is MeshInstance3D or n is Label3D:
+		(n as Node3D).visible = false
 	for c in n.get_children():
 		_hide_meshes_recursive(c)
 
@@ -4433,7 +4237,7 @@ func _tick_walking(dt: float) -> void:
 			_refusal_hint = ""
 			_refresh_hud(true)
 
-	if _hatch_carrying:
+	if _hatch_carrying or not _active_terminal_id.is_empty():
 		return
 
 	if _extracting:
@@ -4689,10 +4493,7 @@ func _tick_walking(dt: float) -> void:
 						_look.set_angles(PI, -0.05)
 						look_yaw = _look.yaw
 						look_pitch = _look.pitch
-					if _visor_comm_lbl:
-						_visor_comm_lbl.text = "DECK 2 AIRLOCK — CLICK INNER HATCH OR WALK DECK"
-						_visor_comm_lbl.visible = true
-						_visor_comm_timer = 5.0
+					_refresh_door_plates()
 					print("[DECK] FALL_LANDED to=airlock pos=(%.2f,%.2f,%.2f)" % [player_pos.x, player_pos.y, player_pos.z])
 					_refresh_hud(true)
 			else:
@@ -4829,6 +4630,8 @@ func _tick_walking(dt: float) -> void:
 
 
 func _tick_driving(dt: float) -> void:
+	if not _active_terminal_id.is_empty():
+		return
 	var drv := _gather_move_input() + _script_drive
 	var throt := clampf(-drv.y, -1.0, 1.0)
 	var steer := clampf(drv.x, -1.0, 1.0)
@@ -5121,10 +4924,7 @@ func _connect_hatch_signals(hatch_name: String, ctrl: Node3D) -> void:
 					_look.set_angles(PI, -0.10)
 					look_yaw = _look.yaw
 					look_pitch = _look.pitch
-				if _visor_comm_lbl:
-					_visor_comm_lbl.text = "DECK 1 BERTHS — CLICK FLOOR HATCH TO DECK 2 OR CEILING HATCH TO FLOAT CABIN"
-					_visor_comm_lbl.visible = true
-					_visor_comm_timer = 5.0
+				_refresh_door_plates()
 				print("[DECK] TRANSIT from=float_cabin to=cabin_deck pos=(%.2f,%.2f,%.2f)" % [player_pos.x, player_pos.y, player_pos.z])
 				if _objectives and _objectives.notify_event("deck_transit_deck1"):
 					_update_guide_light()
@@ -5135,10 +4935,7 @@ func _connect_hatch_signals(hatch_name: String, ctrl: Node3D) -> void:
 					_look.set_angles(0.0, -0.04)
 					look_yaw = _look.yaw
 					look_pitch = _look.pitch
-				if _visor_comm_lbl:
-					_visor_comm_lbl.text = "FLOAT CABIN — RETURNED FROM DECK 1"
-					_visor_comm_lbl.visible = true
-					_visor_comm_timer = 4.0
+				_refresh_door_plates()
 				print("[DECK] TRANSIT from=cabin_deck to=float_cabin pos=(%.2f,%.2f,%.2f)" % [player_pos.x, player_pos.y, player_pos.z])
 				_say("float_arrive", "Returned to the Float Cabin.")
 		elif hatch_name == "deck1_floor":
@@ -5148,10 +4945,7 @@ func _connect_hatch_signals(hatch_name: String, ctrl: Node3D) -> void:
 					_look.set_angles(PI, -0.05)
 					look_yaw = _look.yaw
 					look_pitch = _look.pitch
-				if _visor_comm_lbl:
-					_visor_comm_lbl.text = "DECK 2 AIRLOCK — CLICK INNER HATCH OR WALK DECK"
-					_visor_comm_lbl.visible = true
-					_visor_comm_timer = 5.0
+				_refresh_door_plates()
 				print("[DECK] TRANSIT from=cabin to=airlock pos=(%.2f,%.2f,%.2f)" % [player_pos.x, player_pos.y, player_pos.z])
 				if _objectives and _objectives.notify_event("deck_transit_airlock"):
 					_update_guide_light()
@@ -5418,6 +5212,9 @@ func handle_world_tap(ray_orig: Vector3, ray_dir: Vector3) -> bool:
 		else:
 			_complete_wakeup()
 		return true
+	if not _active_terminal_id.is_empty():
+		close_visor_terminal()
+		return true
 	if mode != Mode.WALKING:
 		return false
 	var max_dist := 6.0
@@ -5531,10 +5328,7 @@ func handle_world_tap(ray_orig: Vector3, ray_dir: Vector3) -> bool:
 		_surface_crew_idx += 1
 		var comm_s := "SPEC. KOWALSKI: " + cline
 		print("[CREW] TALK speaker=SPEC_KOWALSKI idx=%d line=\"%s\"" % [_surface_crew_idx, cline])
-		if _visor_comm_lbl:
-			_visor_comm_lbl.text = comm_s
-			_visor_comm_lbl.visible = true
-			_visor_comm_timer = 6.5
+		_say("crew_talk", comm_s)
 		_say("crew_kowalski_%d" % _surface_crew_idx, comm_s)
 	elif best_kind == "unbuckle_seatbelt":
 		_registry.execute("unbuckle_seatbelt")
@@ -5596,7 +5390,7 @@ func handle_world_tap(ray_orig: Vector3, ray_dir: Vector3) -> bool:
 
 
 func _try_ground_click_move(ray_orig: Vector3, ray_dir: Vector3) -> bool:
-	if mode != Mode.WALKING or _hatch_carrying or _extracting:
+	if mode != Mode.WALKING or _hatch_carrying or _extracting or not _active_terminal_id.is_empty():
 		return false
 	var d_len := ray_dir.length()
 	if d_len < 0.0001:
@@ -5877,7 +5671,7 @@ func _refresh_hud(_force: bool) -> void:
 		if not _active_terminal_id.is_empty():
 			_visor_state.open_panel(_build_terminal_cfg(_active_terminal_id))
 
-	_refresh_world_tags()
+	_refresh_door_plates()
 	var elev_state_str := "EN ROUTE" if elev_dir != 0 else ("TOP" if elev_y >= ELEVATOR_TOP_Y - 0.8 else "BOTTOM")
 	if elev_state_str != _last_deck_elev_state:
 		_last_deck_elev_state = elev_state_str
@@ -5928,8 +5722,6 @@ func _tick_wakeup(dt: float) -> void:
 		_visor_sheen.visible = (t >= 2.6)
 	if panel:
 		panel.visible = false
-	if _visor_directive_lbl:
-		_visor_directive_lbl.visible = false
 	if _boot_log_stage == 0 and t >= 0.05:
 		_boot_log_stage = 1
 		print("[WAKE] COLD_BOOT unit=OPT-SHK-01")
@@ -5963,8 +5755,6 @@ func _skip_wakeup_to_ready() -> void:
 		_visor_sheen.visible = true
 	if panel:
 		panel.visible = true
-	if _visor_directive_lbl:
-		_visor_directive_lbl.visible = false
 	if _wake_text_lbl:
 		_wake_text_lbl.text = WAKE_BOOT_TEXT + WAKE_DIRECTIVE_TEXT + WAKE_READY_TEXT
 		_wake_text_lbl.visible = true
@@ -5983,9 +5773,8 @@ func _complete_wakeup() -> void:
 		_visor_sheen.visible = true
 	if panel:
 		panel.visible = true
-	if _visor_directive_lbl and _objectives:
-		_visor_directive_lbl.text = _objectives.get_hud_line(true).to_upper()
-		_visor_directive_lbl.visible = true
+	_refresh_hud(true)
+	_refresh_door_plates()
 	print("[WAKE] CONTROL_HANDOVER via=click")
 	_refresh_hud(true)
 

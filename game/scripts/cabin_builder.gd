@@ -504,17 +504,7 @@ func _build_deck_and_ceiling() -> void:
 		Vector3(0.61, 0.025, 0.78), Vector3(0.61, 0.025, 1.10), Vector3(0.61, 0.025, 1.42),
 	]:
 		_add_cyl(dc, 0.018, 0.016, b_pos, _mat_rail, 6)
-	var hatch_lbl := Label3D.new()
-	hatch_lbl.text = floor_hatch_label_text
-	hatch_lbl.double_sided = false
-	hatch_lbl.pixel_size = 0.0020
-	hatch_lbl.font_size = 34
-	hatch_lbl.modulate = Color(0.68, 0.94, 1.0)
-	hatch_lbl.outline_size = 5
-	hatch_lbl.outline_modulate = Color(0.04, 0.08, 0.14)
-	hatch_lbl.position = Vector3(0.54, 0.0, -0.048)
-	hatch_lbl.rotation_degrees = Vector3(180.0, 0.0, 0.0)
-	_floor_hatch_pivot.add_child(hatch_lbl)
+	# Door plate is mounted by SurfaceScene on _floor_hatch_pivot (no floating Label3D).
 
 	# 8 radial structural ribs framing the overhead axial hatch collar + 4 clean linear LED light bars
 	for i in range(8):
@@ -842,17 +832,7 @@ func _build_seatbelt_rig(chair: Node3D, seat_id: String = "seat_port") -> void:
 	buckle_node.add_child(b_latch)
 	belt_tri_count += 12
 
-	var unbuckle_lbl := Label3D.new()
-	unbuckle_lbl.text = "UNBUCKLE"
-	unbuckle_lbl.double_sided = false
-	unbuckle_lbl.pixel_size = 0.0011
-	unbuckle_lbl.font_size = 32
-	unbuckle_lbl.modulate = Color(1.0, 0.96, 0.85)
-	unbuckle_lbl.outline_size = 6
-	unbuckle_lbl.outline_modulate = Color(0.08, 0.04, 0.02)
-	unbuckle_lbl.position = Vector3(0.0, 0.062, 0.015)
-	unbuckle_lbl.rotation_degrees = Vector3(-28.0, 0.0, 0.0)
-	buckle_node.add_child(unbuckle_lbl)
+	# Unbuckle prompt is carried by VisorKit HUD/PromptPill (no floating Label3D).
 
 	_belt_roots[seat_id] = belt_root
 	_buckle_nodes[seat_id] = buckle_node
