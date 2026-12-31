@@ -775,13 +775,13 @@ func _input(event: InputEvent) -> void:
 		elif active_mode == "cabin" and kc == KEY_F and rig and rig.camera.global_position.distance_to(Vector3(0.0, 0.35, 1.10)) <= 2.4:
 			_begin_descent("hatch")
 		elif active_mode == "mission_select":
-			if kc == KEY_0: _enter_mode("cabin", true)
-			elif kc == KEY_1: _enter_mode("mission_control", false)
-			elif kc == KEY_4: _enter_mode("beat4", false)
-			elif kc == KEY_5: _enter_mode("beat5", false)
-			elif kc == KEY_6: _enter_mode("cabin", false)
-			elif kc == KEY_7: _enter_mode("descent", false)
-			elif kc == KEY_8: _enter_mode("surface", false)
+			if kc == KEY_1: _enter_mode("cabin", true)
+			elif kc == KEY_2: _enter_mode("cabin", false)
+			elif kc == KEY_3: _enter_mode("descent", false)
+			elif kc == KEY_4: _enter_mode("surface", false)
+			elif kc == KEY_5: _enter_mode("mission_control", false)
+			elif kc == KEY_6: _enter_mode("beat4", false)
+			elif kc == KEY_7: _enter_mode("beat5", false)
 
 
 func _process_menu_interaction() -> void:
@@ -899,9 +899,9 @@ func _process_menu_interaction() -> void:
 				return
 			if click_just_fired and menu_overlay:
 				var hud_panel: Node3D = active_scene.get("panel") if active_scene else null
-				if best_mon == hud_panel or str(best_mon.get("display_id")) == "hatch_locked_panel":
+				if best_mon == hud_panel or str(best_mon.get("display_id")) in ["hatch_locked_panel", "mission_select_panel"]:
 					var hud_res: Dictionary = best_mon.handle_tap(best_hit["uv"], true)
-					if not str(hud_res.get("ctrl", "")).is_empty() or str(best_mon.get("display_id")) == "hatch_locked_panel" or best_mon == hud_panel:
+					if not str(hud_res.get("ctrl", "")).is_empty() or str(best_mon.get("display_id")) in ["hatch_locked_panel", "mission_select_panel"] or best_mon == hud_panel:
 						_prev_menu_click = non_mouse_pressed
 						_prev_lmb_down = _lmb_down
 						return

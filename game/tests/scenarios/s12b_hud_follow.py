@@ -10,7 +10,7 @@ from _mcp_common import (
 )
 
 OUT_DIR = r"C:\Users\senti\shackleton-2028\evidence\0.25.1"
-KEY_8 = 56
+KEY_4 = 52
 
 
 def save_shot(mcp, name):
@@ -58,7 +58,7 @@ def main():
         poll_until(lambda: get_prop(mcp, ".", "active_mode") == "mission_select", 10.0, "mission_select")
 
         # Enter surface mode (on foot on surface)
-        inject_key(mcp, KEY_8)
+        inject_key(mcp, KEY_4)
         poll_until(lambda: get_prop(mcp, ".", "active_mode") == "surface", 10.0, "surface")
         set_prop(mcp, "SurfaceScene", "_on_airlock_deck", False)
         ty = float(call_m(mcp, "SurfaceScene", "sample_terrain_y", [0.0, 12.0]))

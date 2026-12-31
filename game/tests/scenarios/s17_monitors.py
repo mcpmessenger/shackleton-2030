@@ -11,7 +11,7 @@ from _mcp_common import (
 )
 
 OUT_DIR = r"C:\Users\senti\shackleton-2028\evidence\0.27.0"
-KEY_8 = 56
+KEY_4 = 52
 KEY_W = 87
 
 
@@ -81,7 +81,7 @@ def main():
         step("S17.0 launch_game", bool(res.get("bridge_ready")), f"bridge_ready={res.get('bridge_ready')}")
         poll_until(lambda: get_prop(mcp, ".", "active_mode") == "mission_select", 10.0, "mission_select")
 
-        inject_key(mcp, KEY_8)
+        inject_key(mcp, KEY_4)
         poll_until(lambda: get_prop(mcp, ".", "active_mode") == "surface", 10.0, "surface")
         step_frames(mcp, 6)
 

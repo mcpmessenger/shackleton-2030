@@ -1,4 +1,5 @@
-# Wave 2 Mission Select room: lists Beats 1-5 individually, Full Mission Run, and HLS Cabin.
+# Wave 2 Mission Select room: VisorKit monochrome glass UI, sequential numbering,
+# NEW GAME primary front door, live direct beats, and separated PARKED prologue section.
 class_name MissionSelectScene
 extends Node3D
 
@@ -7,9 +8,11 @@ signal beat_selected(mode_id: String, full_run: bool)
 var panel: BeatPanel
 var camera_anchor := Vector3(0.0, 1.72, 0.0)
 var camera_look_at := Vector3(0.0, 1.72, -2.5)
+var menu_fit_scale: float = 1.0
 var _display_hls: Node3D
 var _computer_status := "LOCAL MODE"
 var _parked_notice_id := ""
+var _vp_override: Vector2 = Vector2.ZERO
 
 
 func build(computer_status_label: String = "LOCAL MODE") -> void:
@@ -18,11 +21,11 @@ func build(computer_status_label: String = "LOCAL MODE") -> void:
 
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color(0.008, 0.012, 0.022)
+	env.background_color = Color(0.012, 0.013, 0.015)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.45, 0.50, 0.58)
+	env.ambient_light_color = Color(0.48, 0.50, 0.52)
 	env.ambient_light_energy = 0.65
-	VisualGrade.apply(env) # 0.2.1: one ACES grade everywhere
+	VisualGrade.apply(env)
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
@@ -35,7 +38,7 @@ func build(computer_status_label: String = "LOCAL MODE") -> void:
 
 	add_child(SpacecraftModels.build_starfield(300, 1600.0, 2100.0, 203011))
 
-	# Minimalist dark floor disk with subtle blue ring accent
+	# Minimalist off-black floor disk
 	var floor_m := MeshInstance3D.new()
 	var fc := CylinderMesh.new()
 	fc.top_radius = 4.6
@@ -44,7 +47,7 @@ func build(computer_status_label: String = "LOCAL MODE") -> void:
 	fc.radial_segments = 32
 	floor_m.mesh = fc
 	var fmat := StandardMaterial3D.new()
-	fmat.albedo_color = Color(0.04, 0.055, 0.08)
+	fmat.albedo_color = Color(0.050, 0.053, 0.058)
 	fmat.roughness = 0.80
 	floor_m.material_override = fmat
 	floor_m.position = Vector3(0.0, -0.03, -1.6)
@@ -57,21 +60,27 @@ func build(computer_status_label: String = "LOCAL MODE") -> void:
 	_display_hls.position = Vector3(1.58, 0.35, -2.55)
 	add_child(_display_hls)
 
-	# Main interactive Mission Select glassmorphic HUD panel (~1.4x bigger for instant legibility)
+	# Main interactive Mission Select VisorKit monochrome glass panel
 	panel = BeatPanel.new()
 	panel.name = "MissionSelectPanel"
 	add_child(panel)
-	panel.build(960, 600, Vector2(2.65, 1.66), "spacex", "mission_select_panel")
+	panel.build(960, 620, Vector2(2.65, 1.71), "visorkit", "mission_select_panel")
 	panel.position = Vector3(-0.34, 1.72, -2.55)
 	panel.rotation_degrees = Vector3(0.0, 8.0, 0.0)
 	panel.button_pressed.connect(_on_button)
 
 	_refresh_panel()
+	_fit_panel_to_view()
 
 
 func set_computer_status(status_label: String) -> void:
 	_computer_status = status_label
 	_refresh_panel()
+
+
+func set_viewport_size(w: int, h: int) -> void:
+	_vp_override = Vector2(float(w), float(h))
+	_fit_panel_to_view()
 
 
 func show_parked_notice(mode_id: String) -> void:
@@ -83,35 +92,65 @@ func _refresh_panel() -> void:
 	if not panel:
 		return
 	var btns := [
-		{"id": "new_game", "label": "0  ·  NEW GAME  ·  HLS SHACKLETON  (CABIN → DESCENT → SURFACE)", "sub": "Start in the HLS cabin on the active Shackleton Rim spine", "rect": Rect2(26, 84, 908, 72), "accent": true},
-		{"id": "mission_control", "label": "1  ·  MISSION CONTROL  (PROLOGUE / PARKED)", "sub": "Tracking board, launch coverage feeds & flight director telemetry", "rect": Rect2(26, 174, 446, 88)},
-		{"id": "cabin", "label": "6  ·  HLS CABIN  (DIRECT)", "sub": "OPT-SHK-01 boot sequence, zero-g float & Ship Computer §A6B", "rect": Rect2(488, 174, 446, 88), "accent": true},
-		{"id": "beat4", "label": "4  ·  ORION RIDE  (PROLOGUE / PARKED)", "sub": "SLS launch → SRB sep → HLS reveal in window → docking", "rect": Rect2(26, 280, 446, 88)},
-		{"id": "beat5", "label": "5  ·  TLI, COAST & TRANSFER  (PROLOGUE / PARKED)", "sub": "Docked burn, Earth shrinks / Moon grows, tunnel → HLS cabin", "rect": Rect2(488, 280, 446, 88)},
-		{"id": "descent", "label": "7  ·  POWERED DESCENT  (1,000 M → SHACKLETON RIM)", "sub": "Raptor profile → 100 m methox ring handover → dust sheet → landing", "rect": Rect2(26, 386, 446, 80), "accent": true},
-		{"id": "surface", "label": "8  ·  SURFACE / EVA  (AIRLOCK → ROVER)", "sub": "Walkable airlock cycle, 35 m elevator, EVA-1 & LTV rover", "rect": Rect2(488, 386, 446, 80), "accent": true},
+		{"id": "new_game", "label": "1  ·  NEW GAME  ·  HLS SHACKLETON  (CABIN → DESCENT → SURFACE)", "sub": "Active spine: Float Cabin → Powered Descent → Surface Mining Loop", "rect": Rect2(26, 84, 908, 86), "primary": true},
+		{"id": "cabin", "label": "2  ·  HLS CABIN", "sub": "Direct: wake & zero-G float", "rect": Rect2(26, 186, 292, 86)},
+		{"id": "descent", "label": "3  ·  POWERED DESCENT", "sub": "Direct: 1,000 m → Shackleton Rim", "rect": Rect2(334, 186, 292, 86)},
+		{"id": "surface", "label": "4  ·  SURFACE / EVA", "sub": "Direct: airlock, elevator & rover", "rect": Rect2(642, 186, 292, 86)},
+		{"id": "mission_control", "label": "5  ·  MISSION CONTROL", "sub": "Prologue · Parked", "rect": Rect2(26, 326, 292, 82), "disabled": true},
+		{"id": "beat4", "label": "6  ·  ORION RIDE", "sub": "Prologue · Parked", "rect": Rect2(334, 326, 292, 82), "disabled": true},
+		{"id": "beat5", "label": "7  ·  TLI, COAST & TRANSFER", "sub": "Prologue · Parked", "rect": Rect2(642, 326, 292, 82), "disabled": true},
 	]
 	for b in btns:
 		if str(b.get("id", "")) == _parked_notice_id:
 			b["sub"] = "PARKED — NOT IN THIS BUILD"
-			b["accent"] = true
+			b["warn"] = true
 	var depot_s := "DEPOT (SESSION) — SHIPMENT %d · WATER %.1f L · PROPELLANT %.1f KG" % [LoopState.session_depot_shipments, LoopState.session_depot_water_L, LoopState.session_depot_h2_kg]
-	var cap_s := "PARKED — NOT IN THIS BUILD  ·  SELECT 0 NEW GAME OR 6–8 DIRECT" if not _parked_notice_id.is_empty() else "SELECT WITH RAY + TRIGGER / LMB / GAMEPAD A  ·  OR KEYS 0, 1, 4–8"
+	var cap_s := "PARKED — NOT IN THIS BUILD  ·  SELECT 1 NEW GAME OR 2–4 DIRECT" if not _parked_notice_id.is_empty() else "SELECT WITH RAY + TRIGGER OR CLICK  ·  DESKTOP KEYS: 1 NEW GAME, 2–4 DIRECT"
+	var cap_t := "NOTICE" if not _parked_notice_id.is_empty() else "INPUT"
 	panel.set_content({
-		"dialect": "spacex",
+		"dialect": "visorkit",
 		"title": "SHACKLETON 2030  ·  MISSION SELECT",
 		"subtitle": "ACTIVE SPINE: HLS CABIN → DESCENT → SURFACE",
-		"badge": _computer_status,
+		"badge": "",
+		"hide_fs_btn": true,
+		"section_label": "PARKED PROLOGUE — NOT IN THIS BUILD",
+		"section_y": 294.0,
 		"status_line": depot_s,
 		"credit": "EARTH: NASA GIBS (RECENT)  ·  MOON: NASA LOLA",
+		"caption_title": cap_t,
 		"caption": cap_s,
 		"buttons": btns,
 	})
 
 
+func _fit_panel_to_view() -> void:
+	if not panel:
+		return
+	var vp := get_viewport()
+	var cam := vp.get_camera_3d() if vp else null
+	var vp_sz := _vp_override if _vp_override.x > 0.0 and _vp_override.y > 0.0 else (Vector2(vp.get_visible_rect().size) if vp else Vector2(1600.0, 900.0))
+	if vp_sz.y <= 0.0:
+		return
+	var aspect := vp_sz.x / vp_sz.y
+	var fov_deg := cam.fov if cam else 70.0
+	var d := 2.55
+	var vis_h := 2.0 * d * tan(deg_to_rad(fov_deg) * 0.5)
+	var vis_w := vis_h * aspect
+	var fit_s := minf(1.0, minf(0.92 * vis_w / panel.panel_size.x, 0.92 * vis_h / panel.panel_size.y))
+	menu_fit_scale = fit_s
+	panel.scale = Vector3(fit_s, fit_s, 1.0)
+	if fit_s < 0.999 or aspect < 1.35:
+		panel.position = Vector3(0.0, 1.72, -2.55)
+		panel.rotation_degrees = Vector3.ZERO
+	else:
+		panel.position = Vector3(-0.34, 1.72, -2.55)
+		panel.rotation_degrees = Vector3(0.0, 8.0, 0.0)
+
+
 func _process(delta: float) -> void:
 	if _display_hls:
 		_display_hls.rotation.y += delta * 0.25
+	_fit_panel_to_view()
 
 
 func _on_button(btn_id: String) -> void:
