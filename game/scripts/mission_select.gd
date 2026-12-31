@@ -54,10 +54,14 @@ func build(computer_status_label: String = "LOCAL MODE") -> void:
 	floor_m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(floor_m)
 
-	# Rotating 1:22 scale white Starship HLS showcase model to the right of the selector panel
-	_display_hls = SpacecraftModels.build_hls_starship(true, false)
-	_display_hls.scale = Vector3(0.042, 0.042, 0.042)
-	_display_hls.position = Vector3(1.58, 0.35, -2.55)
+	# Rotating real HLS package model (res://hls_exterior/hls_exterior.tscn, 50.0 m native -> 0.04376 uniform scale = 2.188 m, matching 52.1 m outline)
+	var hls_scene: PackedScene = preload("res://hls_exterior/hls_exterior.tscn")
+	_display_hls = hls_scene.instantiate() as Node3D
+	_display_hls.scale = Vector3(0.04376, 0.04376, 0.04376)
+	_display_hls.position = Vector3(1.58, 0.0, -2.55)
+	var hls_lights := _display_hls.get_node_or_null("Lights")
+	if hls_lights:
+		hls_lights.visible = false
 	add_child(_display_hls)
 
 	# Main interactive Mission Select VisorKit monochrome glass panel
@@ -140,7 +144,10 @@ func _fit_panel_to_view() -> void:
 	menu_fit_scale = fit_s
 	panel.scale = Vector3(fit_s, fit_s, 1.0)
 	if fit_s < 0.999 or aspect < 1.35:
-		panel.position = Vector3(0.0, 1.72, -2.55)
+		var sq_s := minf(fit_s, 0.88)
+		menu_fit_scale = sq_s
+		panel.scale = Vector3(sq_s, sq_s, 1.0)
+		panel.position = Vector3(-0.18, 1.72, -2.55)
 		panel.rotation_degrees = Vector3.ZERO
 	else:
 		panel.position = Vector3(-0.34, 1.72, -2.55)
