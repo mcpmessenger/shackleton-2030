@@ -204,6 +204,9 @@ var _bot_call_btn_mat: StandardMaterial3D
 var _bot_call_world := Vector3.ZERO
 var _rover: LTVRover
 var _companion: Node3D
+var _comp_prev_pos := Vector3.ZERO
+var _comp_prev_valid := false
+var hud_fit_scale: float = 1.0
 var _fit_driver_dummy: Node3D
 var _orion_pass: MeshInstance3D
 var _orion_pass_t := 0.0
@@ -4027,6 +4030,7 @@ func _process(delta: float) -> void:
 		return
 
 	_tick_flight(dt)
+	_update_companion_locomotion(dt)
 	_sync_audio_flags()
 
 	# Contract 1: One shared look resolver in every mode (float, descent, Deck 1, Deck 2, airlock, elevator, EVA walk, rover)
@@ -5012,7 +5016,17 @@ func _update_head_rig() -> void:
 	if _headlamp:
 		_headlamp.global_transform = lamp_xform
 	if panel:
-		panel.global_transform = lamp_xform * Transform3D(Basis.IDENTITY, Vector3(0.0, 0.0, -0.94))
+		var fit_s := 1.0
+		var fit_cam: Camera3D = _cam_node if (_cam_node != null and _cam_node.is_inside_tree()) else get_viewport().get_camera_3d()
+		if fit_cam != null and fit_cam.get_viewport() != null:
+			var vp_sz := fit_cam.get_viewport().get_visible_rect().size
+			var aspect := vp_sz.x / maxf(vp_sz.y, 1.0)
+			var d := 0.94
+			var vis_h := 2.0 * d * tan(deg_to_rad(fit_cam.fov) * 0.5)
+			var vis_w := vis_h * aspect
+			fit_s = minf(1.0, minf(0.94 * vis_w / maxf(panel.panel_size.x, 0.01), 0.94 * vis_h / maxf(panel.panel_size.y, 0.01)))
+		hud_fit_scale = fit_s
+		panel.global_transform = lamp_xform * Transform3D(Basis.IDENTITY.scaled(Vector3(fit_s, fit_s, 1.0)), Vector3(0.0, 0.0, -0.94))
 	var lamp_active := 1.0 if (headlights_on or in_shadow) else 0.0
 	if _terrain_mat:
 		_terrain_mat.set_shader_parameter("lamp_on", lamp_active)
@@ -6070,6 +6084,26 @@ func _tick_flight(dt: float) -> void:
 		_ship_root.position.y = _ship_alt_m
 	if _float_cabin:
 		_float_cabin.set_shader_y_offset(_ship_alt_m + FLOAT_CABIN_Y)
+
+
+func set_viewport_size(w: int, h: int) -> void:
+	if get_window():
+		get_window().size = Vector2i(w, h)
+
+
+func _update_companion_locomotion(dt: float) -> void:
+	if not _companion or not is_instance_valid(_companion):
+		return
+	var cur_p := _companion.global_position
+	if mode == Mode.DRIVING or mode == Mode.ELEVATOR or (_on_airlock_deck and _player_deck == 0) or _script_cam_override:
+		_companion.call("set_locomotion", 0.0)
+	else:
+		var spd := 0.0
+		if _comp_prev_valid and dt > 0.0001:
+			spd = Vector2(cur_p.x - _comp_prev_pos.x, cur_p.z - _comp_prev_pos.z).length() / dt
+		_companion.call("set_locomotion", spd)
+	_comp_prev_pos = cur_p
+	_comp_prev_valid = true
 
 
 func _sync_audio_flags() -> void:

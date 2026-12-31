@@ -29,15 +29,17 @@ const ANKLE := 0.10        # sole -> ankle joint
 const VISOR_R := 0.173
 
 const C_FABRIC := Color(0.84, 0.84, 0.82)
+const C_PAD := Color(0.31, 0.32, 0.34)      # abrasion pads
+const C_SOLE := Color(0.55, 0.66, 0.74)     # blue-grey lunar sole
 const C_SHELL := Color(0.93, 0.93, 0.92)
 const C_JOINT := Color(0.55, 0.56, 0.58)
 const C_DARK := Color(0.17, 0.18, 0.20)
 const C_STRAP := Color(0.10, 0.11, 0.13)
 const C_METAL := Color(0.62, 0.63, 0.66)
 const C_LENS := Color(0.80, 0.90, 1.0)
-const C_SOFT := Color(0.76, 0.76, 0.73)
-const C_SOFT_DIM := Color(0.60, 0.60, 0.58)
-const C_SEAM := Color(0.36, 0.37, 0.39)
+const C_SOFT := Color(0.89, 0.89, 0.87)
+const C_SOFT_DIM := Color(0.81, 0.81, 0.80)
+const C_SEAM := Color(0.52, 0.53, 0.55)
 const C_RUBBER := Color(0.12, 0.12, 0.13)
 const C_GLASS := Color(0.025, 0.035, 0.05)
 
@@ -124,60 +126,14 @@ func _torso() -> void:
 		_box(c, SUIT, C_JOINT, out * 0.147 + Vector3(0, 0.447, 0), Vector3(0.028, 0.024, 0.012), Basis(Vector3.UP, ang))
 
 
-## Hard upper torso with real grooves: two horizontal seams (round the waist
-## bearing and across the chest) and vertical seams front, side and shoulder.
+## Hard upper torso under its white cover: smooth and rounded, with a single
+## groove where the cover meets the waist.
 func _hard_torso() -> void:
-	var profile := [[0.12, 0.185, 0.135], [0.17, 0.212, 0.152], [0.37, 0.222, 0.155], [0.43, 0.19, 0.14], [0.46, 0.12, 0.11]]
-	# [y, inset]; inset rings are the floor of a horizontal seam
-	var levels := [[0.12, 0.0], [0.146, 0.0], [0.149, 0.005], [0.155, 0.005], [0.158, 0.0], [0.17, 0.0],
-		[0.388, 0.0], [0.391, 0.005], [0.397, 0.005], [0.400, 0.0], [0.43, 0.0], [0.46, 0.0]]
-	var seams: Array[float] = []
-	for deg in [0.0, 37.0, 143.0, 180.0, 232.0, 308.0]:  # 270 degrees is the front
-		seams.append(deg_to_rad(deg))
-	var cols: Array = []   # [angle, inset]
-	for k in 32:
-		var a := TAU * k / 32.0
-		var near := false
-		for m in seams:
-			if absf(angle_difference(a, m)) < 0.07:
-				near = true
-		if not near:
-			cols.append([a, 0.0])
-	for m in seams:
-		cols.append_array([[m - 0.017, 0.0], [m - 0.011, 0.005], [m + 0.011, 0.005], [m + 0.017, 0.0]])
-	for col in cols:
-		col[0] = fposmod(col[0], TAU)
-	cols.sort_custom(func(x, y): return x[0] < y[0])
-	cols.append([cols[0][0] + TAU, cols[0][1]])
-	for i in levels.size() - 1:
-		for k in cols.size() - 1:
-			var quad: Array[int] = []
-			var floor_face: bool = (levels[i][1] > 0.0 and levels[i + 1][1] > 0.0) or (cols[k][1] > 0.0 and cols[k + 1][1] > 0.0)
-			var colour := C_SEAM if floor_face else C_SHELL
-			for corner in [[i, k], [i, k + 1], [i + 1, k + 1], [i + 1, k]]:
-				var lv: Array = levels[corner[0]]
-				var cv: Array = cols[corner[1]]
-				var ring := _ring_at(profile, lv[0])
-				var inset: float = maxf(lv[1], cv[1])
-				var p := _super(cv[0], ring.x - inset, ring.y - inset, 4.0)
-				var n := Vector3(signf(p.x) * pow(absf(p.x / ring.x), 3.0) / ring.x, 0.0,
-					signf(p.z) * pow(absf(p.z / ring.y), 3.0) / ring.y).normalized()
-				var lo := _ring_at(profile, maxf(lv[0] - 0.012, 0.12))
-				var hi := _ring_at(profile, minf(lv[0] + 0.012, 0.46))
-				n.y = (lo.x - hi.x) / 0.024 * 0.8
-				quad.append(_vert(Bone.CHEST, SUIT, colour, Vector3(p.x, lv[0], p.z), n))
-			_tri(SUIT, quad[0], quad[1], quad[2])
-			_tri(SUIT, quad[0], quad[2], quad[3])
-	for end in [[0.12, -1.0], [0.46, 1.0]]:
-		var ring := _ring_at(profile, end[0])
-		var n := Vector3(0, end[1], 0)
-		var centre := _vert(Bone.CHEST, SUIT, C_SHELL, Vector3(0, end[0], 0), n)
-		var rim: Array[int] = []
-		for k in cols.size():
-			var p := _super(cols[k][0], ring.x - cols[k][1], ring.y - cols[k][1], 4.0)
-			rim.append(_vert(Bone.CHEST, SUIT, C_SHELL, Vector3(p.x, end[0], p.z), n))
-		for k in cols.size() - 1:
-			_tri(SUIT, centre, rim[k], rim[k + 1])
+	var c := Bone.CHEST
+	_loft(c, SUIT, C_SHELL, [[0.12, 0.185, 0.135], [0.146, 0.201, 0.145]], 32, 3.4, Vector3.ZERO, false)
+	_loft(c, SUIT, C_SEAM, [[0.146, 0.197, 0.141], [0.156, 0.200, 0.143]], 32, 3.4, Vector3.ZERO, false)
+	_loft(c, SUIT, C_SHELL, [[0.156, 0.207, 0.148], [0.19, 0.216, 0.154], [0.28, 0.221, 0.156], [0.37, 0.222, 0.155],
+		[0.415, 0.208, 0.149], [0.445, 0.170, 0.132], [0.46, 0.12, 0.11]], 32, 3.4)
 
 
 ## Chest control module. Geometry only; labels are plain bars and ticks.
@@ -206,11 +162,11 @@ func _chest_unit() -> void:
 			_box(c, SUIT, C_DARK, at + tb * Vector3(0, 0.0265, -0.001), Vector3(0.0025, 0.006, 0.002), tb)
 	# button cluster on a raised pad: three large, four small
 	_box(c, SUIT, C_JOINT, Vector3(-0.040, 0.291, face - 0.003), Vector3(0.096, 0.050, 0.006))
-	var caps := [Color(0.75, 0.16, 0.12), Color(0.95, 0.72, 0.12), Color(0.16, 0.55, 0.28)]
+	var caps := [Color(0.70, 0.14, 0.10), C_METAL, C_METAL]
 	for i in 3:
 		_disc(c, SUIT, caps[i], Vector3(-0.068 + 0.028 * i, 0.301, face - 0.0105), 0.0095, 0.009)
 	for i in 4:
-		_disc(c, SUIT, Color(0.15, 0.35, 0.75) if i == 0 else C_DARK, Vector3(-0.073 + 0.022 * i, 0.278, face - 0.0095), 0.0058, 0.007)
+		_disc(c, SUIT, C_DARK, Vector3(-0.073 + 0.022 * i, 0.278, face - 0.0095), 0.0058, 0.007)
 	# two guarded toggles
 	for i in 2:
 		var x := 0.038 + 0.040 * i
@@ -229,43 +185,59 @@ func _chest_unit() -> void:
 	_end_mark("chest_unit")
 
 
-## PLSS. Nothing reaches behind v2's rearmost plane (chest z = 0.328): the core
-## was pulled in by 8 mm and the panels stand on it, so the gaps read as seams.
+## PLSS: one rounded pack that doubles as the rear-entry hatch. The rear face
+## stays on or ahead of chest z = 0.328, and the top slopes forward so it does
+## not pass v2's depth when the torso is reclined in the seats.
 func _backpack() -> void:
 	var c := Bone.CHEST
 	_mark()
-	_loft(c, SUIT, C_SEAM, [[0.01, 0.152, 0.066], [0.04, 0.182, 0.081], [0.48, 0.182, 0.081], [0.52, 0.152, 0.066]], 24, 6.0, Vector3(0, 0, PACK_Z))
-	# rear panels, outer face at z = 0.320
-	for x in [-0.099, 0.099]:
-		_box(c, SUIT, C_SHELL, Vector3(x, 0.386, 0.314), Vector3(0.110, 0.150, 0.012))
-		_box(c, SUIT, C_SHELL, Vector3(x, 0.202, 0.314), Vector3(0.110, 0.200, 0.012))
-	_box(c, SUIT, C_JOINT, Vector3(0, 0.07, 0.317), Vector3(0.300, 0.050, 0.018))
-	_box(c, ACCENT, Color.WHITE, Vector3(0, 0.30, 0.320), Vector3(0.070, 0.36, 0.016))
-	# side panels, outer face at x = +/-0.190; the low left one makes way for the vent
-	for s in [-1.0, 1.0]:
-		_box(c, SUIT, C_SHELL, Vector3(s * 0.184, 0.392, PACK_Z), Vector3(0.012, 0.150, 0.124))
-		if s > 0.0:
-			_box(c, SUIT, C_SHELL, Vector3(s * 0.184, 0.180, PACK_Z), Vector3(0.012, 0.250, 0.124))
-		else:
-			_box(c, SUIT, C_SHELL, Vector3(s * 0.184, 0.233, PACK_Z), Vector3(0.012, 0.144, 0.124))
-		_box(c, ACCENT, Color.WHITE, Vector3(s * 0.1925, 0.392, PACK_Z), Vector3(0.009, 0.130, 0.045))
-	# top panel
-	_box(c, SUIT, C_SHELL, Vector3(0, 0.521, PACK_Z), Vector3(0.270, 0.008, 0.110))
-	# vent grille, low on the left face: dark well with thin slots between bars
-	_box(c, RUBBER, C_RUBBER, Vector3(-0.183, 0.094, PACK_Z), Vector3(0.006, 0.096, 0.116))
-	for k in 6:
-		_box(c, SUIT, C_JOINT, Vector3(-0.187, 0.056 + 0.0152 * k, PACK_Z), Vector3(0.008, 0.008, 0.104))
-	for z in [-0.056, 0.056]:
-		_box(c, SUIT, C_JOINT, Vector3(-0.187, 0.094, PACK_Z + z), Vector3(0.008, 0.092, 0.008))
-	# two tank bands round the sides and back (rear face at z = 0.3278)
-	for y in [0.150, 0.455]:
-		_loft(c, SUIT, C_METAL, [[y - 0.011, 0.1945, 0.0968], [y + 0.011, 0.1945, 0.0968]], 24, 6.0, Vector3(0, 0, PACK_Z), false)
-		_box(c, SUIT, C_DARK, Vector3(0.115, y, 0.3245), Vector3(0.026, 0.028, 0.0065))  # band buckle
-	# whip antenna from the top left corner, upright and forward of the rear face
-	var base := Vector3(-0.150, 0.522, 0.240)
-	_tube(c, RUBBER, C_RUBBER, [base, base + Vector3(0, 0.028, 0)], 0.013, 10)
-	_tube(c, SUIT, C_DARK, [base + Vector3(0, 0.025, 0), base + Vector3(-0.006, 0.105, -0.004), base + Vector3(-0.016, 0.178, -0.012)], 0.0036, 6)
-	_sphere(c, SUIT, C_METAL, base + Vector3(-0.016, 0.180, -0.012), Vector3.ONE * 0.0068, 0.0, TAU, -PI / 2, PI / 2, 8, 5)
+	# [y, half width, front z, rear z]
+	var rings := [[0.005, 0.150, 0.150, 0.285], [0.035, 0.190, 0.150, 0.318], [0.09, 0.204, 0.150, 0.325],
+		[0.30, 0.207, 0.150, 0.326], [0.46, 0.204, 0.150, 0.325], [0.52, 0.194, 0.158, 0.310],
+		[0.557, 0.170, 0.175, 0.292], [0.572, 0.125, 0.190, 0.272]]
+	var sides := 36
+	var grid: Array = []
+	for ring in rings:
+		var row: Array[Vector3] = []
+		for k in sides + 1:
+			var q := _super(TAU * (k % sides) / sides, ring[1], (ring[3] - ring[2]) * 0.5, 5.0)
+			row.append(Vector3(q.x, ring[0], (ring[2] + ring[3]) * 0.5 + q.z))
+		grid.append(row)
+	var ids: Array = []
+	for r in rings.size():
+		var row: Array[int] = []
+		for k in sides + 1:
+			var kk := k % sides
+			var around: Vector3 = grid[r][(kk + 1) % sides] - grid[r][(kk - 1 + sides) % sides]
+			var along: Vector3 = grid[mini(r + 1, rings.size() - 1)][kk] - grid[maxi(r - 1, 0)][kk]
+			var n := along.cross(around).normalized()
+			var mid := Vector3(0, rings[r][0], (rings[r][2] + rings[r][3]) * 0.5)
+			if n.dot(grid[r][kk] - mid) < 0.0:
+				n = -n
+			row.append(_vert(c, SUIT, C_SHELL, grid[r][k], n))
+		ids.append(row)
+	_grid(SUIT, ids)
+	for end in [0, rings.size() - 1]:
+		var n := Vector3.UP if end > 0 else Vector3.DOWN
+		var centre := _vert(c, SUIT, C_SHELL, Vector3(0, rings[end][0], (rings[end][2] + rings[end][3]) * 0.5), n)
+		var rim: Array[int] = []
+		for k in sides + 1:
+			rim.append(_vert(c, SUIT, C_SHELL, grid[end][k], n))
+		for k in sides:
+			_tri(SUIT, centre, rim[k], rim[k + 1])
+	# hatch seal line and hinges on the rear face
+	var seal: Array = []
+	var half := Vector2(0.150, 0.205)
+	for k in 32:
+		var q := _super(TAU * k / 32.0, half.x, half.y, 6.0)
+		seal.append(Vector3(q.x, 0.275 + q.z, 0.3252))
+	_tube(c, SUIT, C_SEAM, seal, 0.0028, 4, true)
+	for y in [0.17, 0.38]:
+		_tube(c, SUIT, C_JOINT, [Vector3(-0.157, y - 0.028, 0.318), Vector3(-0.157, y + 0.028, 0.318)], 0.008, 8)
+	# lower service cover with vent slots
+	_box(c, SUIT, C_SEAM, Vector3(0, 0.065, 0.321), Vector3(0.200, 0.052, 0.008))
+	for k in 3:
+		_box(c, RUBBER, C_RUBBER, Vector3(0, 0.051 + 0.014 * k, 0.3255), Vector3(0.150, 0.005, 0.003))
 	_end_mark("backpack")
 
 
@@ -278,6 +250,8 @@ func _waist() -> void:
 		var p := _super(a, 0.202, 0.142, 2.6)
 		var out := Vector3(signf(p.x) * pow(absf(p.x / 0.202), 1.6) / 0.202, 0, signf(p.z) * pow(absf(p.z / 0.142), 1.6) / 0.142).normalized()
 		_box(h, SUIT, C_SEAM, p + Vector3(0, 0.101, 0), Vector3(0.006, 0.036, 0.004), Basis(Vector3.UP, atan2(out.x, out.z)))
+	# front fabric flap below the bearing (blank: no emblem)
+	_front_plate(h, [[-0.05, 0.185, 0.125], [0.07, 0.19, 0.13]], -0.035, 0.068, 0.55, 2.6, FABRIC, C_SOFT_DIM)
 	_mark()
 	for z in [-0.052, 0.040]:
 		var at := Vector3(-0.190, 0.045, z)
@@ -352,10 +326,11 @@ func _helmet() -> void:
 		# visor pivot
 		_tube(h, SUIT, C_JOINT, [Vector3(x * 0.160, 0.005, 0.01), Vector3(x * 0.188, 0.005, 0.01)], 0.030, 16)
 		_tube(h, SUIT, C_METAL, [Vector3(x * 0.186, 0.005, 0.01), Vector3(x * 0.194, 0.005, 0.01)], 0.013, 12)
-		# lamp pod with lens
-		_tube(h, SUIT, C_SHELL, [Vector3(x * 0.172, 0.086, 0.035), Vector3(x * 0.178, 0.088, -0.075)], 0.027, 14)
-		_tube(h, SUIT, C_DARK, [Vector3(x * 0.178, 0.088, -0.070), Vector3(x * 0.1782, 0.088, -0.088)], 0.023, 14)
-		_tube(h, SUIT, C_LENS, [Vector3(x * 0.178, 0.088, -0.096), Vector3(x * 0.178, 0.088, -0.101)], 0.015, 14)
+		# light bar: housing with two forward-facing lamps
+		_box(h, SUIT, C_SHELL, Vector3(x * 0.186, 0.088, -0.022), Vector3(0.034, 0.058, 0.096))
+		_box(h, SUIT, C_DARK, Vector3(x * 0.186, 0.088, -0.072), Vector3(0.030, 0.054, 0.006))
+		for y in [0.075, 0.101]:
+			_disc(h, SUIT, C_LENS, Vector3(x * 0.186, y, -0.077), 0.0105, 0.006)
 	# camera on the wearer's right
 	_box(h, SUIT, C_JOINT, Vector3(0.120, 0.132, -0.025), Vector3(0.050, 0.038, 0.070))
 	_box(h, SUIT, C_JOINT, Vector3(0.148, 0.108, -0.010), Vector3(0.022, 0.040, 0.034))
@@ -402,21 +377,22 @@ func _arm(s: float) -> void:
 	var ha := up + 2
 	var upper := [[-UPARM, 0.066, 0.066], [-0.22, 0.072, 0.072], [-0.10, 0.076, 0.076], [-0.02, 0.072, 0.072]]
 	var lower := [[-FOREARM + 0.02, 0.052, 0.052], [-0.15, 0.064, 0.064], [-0.02, 0.066, 0.066]]
-	_sphere(up, FABRIC, C_SOFT_DIM, Vector3.ZERO, Vector3.ONE * 0.076, 0.0, TAU, -PI / 2, PI / 2, 16, 8)
+	_sphere(up, FABRIC, C_SOFT, Vector3.ZERO, Vector3.ONE * 0.076, 0.0, TAU, -PI / 2, PI / 2, 16, 8)
 	_loft(up, FABRIC, C_SOFT, upper, 18, 2.0)
-	_bellows(up, upper, -0.090, -0.012, 3, 0.0065, 2.0)               # shoulder
-	_bellows(up, upper, -UPARM + 0.004, -0.228, 3, 0.0065, 2.0)       # elbow, upper half
-	_loft(up, ACCENT, Color.WHITE, [[-0.19, 0.078, 0.078], [-0.12, 0.080, 0.080]], 18, 2.0, Vector3.ZERO, false)
-	_sphere(fo, FABRIC, C_SOFT_DIM, Vector3.ZERO, Vector3.ONE * 0.069, 0.0, TAU, -PI / 2, PI / 2, 12, 8)
+	_loft(up, SUIT, C_JOINT, [[-0.050, 0.0775, 0.0775], [-0.030, 0.0775, 0.0775]], 18, 2.0, Vector3.ZERO, false)  # shoulder bearing
+	_bellows(up, upper, -0.110, -0.056, 2, 0.0036, 2.0)
+	_loft(up, ACCENT, Color.WHITE, [[-0.185, 0.077, 0.077], [-0.135, 0.078, 0.078]], 18, 2.0, Vector3.ZERO, false)
+	_sphere(fo, FABRIC, C_PAD, Vector3.ZERO, Vector3.ONE * 0.0648, 0.0, TAU, -PI / 2, PI / 2, 12, 8)
 	_loft(fo, FABRIC, C_SOFT, lower, 18, 2.0)
-	_bellows(fo, lower, -0.082, -0.010, 3, 0.0065, 2.0)               # elbow, lower half
+	_bellows(fo, lower, -0.140, -0.094, 2, 0.0040, 2.0)
+	# dark elbow pad, split across the joint, on the back of the arm
+	_pad(up, upper, -UPARM - 0.012, -0.232, PI * 0.5, 1.15, 0.0085, 2.0)
+	_pad(fo, lower, -0.072, 0.012, PI * 0.5, 1.15, 0.0085, 2.0)
 	_loft(fo, SUIT, C_METAL, [[-FOREARM - 0.005, 0.056, 0.056], [-FOREARM + 0.03, 0.056, 0.056]], 18, 2.0)
-	# fabric panel split down the outside and front of the arm
 	var outer := 0.0 if s > 0 else PI
 	for a in [outer, PI * 1.5]:
-		_split(up, upper, -0.220, -0.192, a, 2.0)
-		_split(up, upper, -0.118, -0.092, a, 2.0)
-		_split(fo, lower, -FOREARM + 0.032, -0.084, a, 2.0)
+		_split(up, upper, -0.228, -0.190, a, 2.0)
+		_split(fo, lower, -FOREARM + 0.032, -0.144, a, 2.0)
 	_glove(ha, s)
 
 
@@ -464,41 +440,36 @@ func _leg(s: float) -> void:
 	var lower := [[-SHIN + 0.05, 0.068, 0.072], [-0.26, 0.077, 0.082], [-0.10, 0.080, 0.083], [-0.01, 0.079, 0.081]]
 	_sphere(th, FABRIC, C_SOFT, Vector3.ZERO, Vector3.ONE * 0.098, 0.0, TAU, -PI / 2, PI / 2, 14, 8)
 	_loft(th, FABRIC, C_SOFT, upper, 20, 2.2)
-	_bellows(th, upper, -0.100, -0.012, 3, 0.0065, 2.2)               # hip
-	_bellows(th, upper, -THIGH + 0.008, -0.360, 3, 0.0085, 2.2)       # knee, upper half
-	for y in [-0.33, -0.25]:
-		var r: float = 0.093 if y < -0.3 else 0.097
-		_loft(th, ACCENT, Color.WHITE, [[y, r, r + 0.003], [y + 0.04, r + 0.001, r + 0.004]], 20, 2.2, Vector3.ZERO, false)
-	_sphere(sh, FABRIC, C_SOFT_DIM, Vector3.ZERO, Vector3.ONE * 0.083, 0.0, TAU, -PI / 2, PI / 2, 12, 8)
+	_loft(th, FABRIC, C_PAD, [[-0.080, 0.1035, 0.1055], [-0.038, 0.102, 0.103]], 20, 2.2, Vector3.ZERO, false)  # grey hip
+	_bellows(th, upper, -0.150, -0.084, 2, 0.0040, 2.2)
+	_loft(th, ACCENT, Color.WHITE, [[-0.315, 0.0935, 0.0965], [-0.250, 0.096, 0.099]], 20, 2.2, Vector3.ZERO, false)
+	_sphere(sh, FABRIC, C_PAD, Vector3.ZERO, Vector3.ONE * 0.0785, 0.0, TAU, -PI / 2, PI / 2, 12, 8)
 	_loft(sh, FABRIC, C_SOFT, lower, 20, 2.2)
-	_bellows(sh, lower, -0.096, -0.010, 3, 0.0085, 2.2)               # knee, lower half
-	_loft(sh, SUIT, C_METAL, [[-SHIN + 0.035, 0.0775, 0.0815], [-SHIN + 0.07, 0.0775, 0.0815]], 20, 2.2)
-	# hard shin panel with a raised centre rib
-	_front_plate(sh, lower, -0.335, -0.115, 0.82, 2.2)
-	_box(sh, SUIT, C_JOINT, Vector3(0, -0.225, -0.0905), Vector3(0.022, 0.160, 0.008), Basis(Vector3.RIGHT, deg_to_rad(1.2)))
-	# fabric panel split down the outside and back of the leg
+	_bellows(sh, lower, -0.150, -0.100, 2, 0.0045, 2.2)
+	# dark knee pad, split across the joint
+	_pad(th, upper, -THIGH - 0.012, -0.362, PI * 1.5, 1.15, 0.0105, 2.2)
+	_pad(sh, lower, -0.088, 0.012, PI * 1.5, 1.15, 0.0105, 2.2)
 	var outer := 0.0 if s > 0 else PI
 	for a in [outer, PI * 0.5]:
-		_split(th, upper, -0.248, -0.104, a, 2.2)
-		_split(th, upper, -0.362, -0.332, a, 2.2)
-		_split(sh, lower, -SHIN + 0.072, -0.100, a, 2.2)
+		_split(th, upper, -0.247, -0.156, a, 2.2)
+		_split(sh, lower, -SHIN + 0.072, -0.154, a, 2.2)
 	_boot(bt)
 
 
-## Boot: origin at the ankle, lug bottoms at -ANKLE (v2's sole height).
+## Lunar overshoe: origin at the ankle, lug bottoms at -ANKLE (v2's sole height).
 func _boot(bt: int) -> void:
 	var z0 := -0.045
-	_loft(bt, FABRIC, C_SOFT, [[-0.03, 0.072, 0.082], [0.06, 0.071, 0.076]], 18, 2.4)
-	_loft(bt, SUIT, C_SHELL, [[-ANKLE + 0.03, 0.078, 0.140], [-0.03, 0.076, 0.132], [0.005, 0.070, 0.095]], 20, 3.5, Vector3(0, 0, z0))
-	# midsole, then a row of block lugs slightly proud of it at the sides
-	_loft(bt, RUBBER, Color(0.20, 0.20, 0.21), [[-ANKLE + 0.014, 0.079, 0.144], [-ANKLE + 0.034, 0.081, 0.146]], 20, 3.5, Vector3(0, 0, z0))
+	# ankle dust cover
+	_loft(bt, FABRIC, C_SOFT, [[-0.035, 0.078, 0.088], [-0.005, 0.084, 0.094], [0.035, 0.083, 0.090], [0.066, 0.079, 0.084]], 20, 2.4)
+	_loft(bt, SUIT, C_JOINT, [[0.060, 0.0815, 0.0865], [0.074, 0.0815, 0.0865]], 20, 2.4, Vector3.ZERO, false)  # ankle bearing
+	_loft(bt, FABRIC, C_SOFT, [[-ANKLE + 0.03, 0.085, 0.140], [-0.045, 0.085, 0.137], [-0.018, 0.079, 0.118], [0.008, 0.072, 0.095]], 20, 3.2, Vector3(0, 0, z0))
+	_loft(bt, RUBBER, C_SOLE, [[-ANKLE + 0.014, 0.086, 0.144], [-ANKLE + 0.040, 0.088, 0.146]], 20, 3.5, Vector3(0, 0, z0))
 	for k in 6:
 		var dz := -0.120 + 0.048 * k
-		var half := 0.084 * pow(1.0 - pow(absf(dz) / 0.150, 3.5), 1.0 / 3.5)
-		_box(bt, RUBBER, C_RUBBER, Vector3(0, -ANKLE + 0.0075, z0 + dz), Vector3(half * 2.0, 0.015, 0.030))
-	# toe cap: a curved plate standing just proud of the boot shell
-	_front_plate(bt, [[-ANKLE + 0.03, 0.078, 0.140], [-0.03, 0.076, 0.132], [0.005, 0.070, 0.095]],
-		-ANKLE + 0.033, -0.022, 1.15, 3.5, RUBBER, Color(0.24, 0.25, 0.27), Vector3(0, 0, z0 + 0.003))
+		var half := 0.090 * pow(1.0 - pow(absf(dz) / 0.150, 3.5), 1.0 / 3.5)
+		_box(bt, RUBBER, C_SOLE, Vector3(0, -ANKLE + 0.0075, z0 + dz), Vector3(half * 2.0, 0.015, 0.030))
+	# instep strap
+	_front_plate(bt, [[-0.07, 0.085, 0.139], [-0.018, 0.079, 0.118]], -0.052, -0.030, 1.35, 3.2, FABRIC, C_PAD, Vector3(0, 0, z0))
 
 
 func _harness() -> void:
@@ -579,6 +550,21 @@ func _front_plate(bone: int, profile: Array, y0: float, y1: float, half: float, 
 			row.append(_vert(bone, surf, colour, off + Vector3(p.x, row_def[0], p.z), p))
 		ids.append(row)
 	_grid(surf, ids)
+
+
+## Raised dark pad wrapped part-way round a limb, centred on angle `mid`.
+func _pad(bone: int, profile: Array, y0: float, y1: float, mid: float, half: float, lift: float, power: float) -> void:
+	var rows := [[y0, 0.0], [y0 + 0.008, lift], [(y0 + y1) * 0.5, lift], [y1 - 0.008, lift], [y1, 0.0]]
+	var ids: Array = []
+	for def in rows:
+		var row: Array[int] = []
+		for k in 11:
+			var edge: float = 0.0 if (k == 0 or k == 10) else 1.0
+			var r: Vector2 = _ring_at(profile, def[0]) + Vector2.ONE * (0.001 + def[1] * edge)
+			var p := _super(mid + lerpf(-half, half, k / 10.0), r.x, r.y, power)
+			row.append(_vert(bone, FABRIC, C_PAD, Vector3(p.x, def[0], p.z), p))
+		ids.append(row)
+	_grid(FABRIC, ids)
 
 
 ## Torus around an axis.

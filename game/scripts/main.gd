@@ -146,7 +146,7 @@ func _build_menu_rig() -> void:
 	menu_cam.name = "MenuXRCamera"
 	menu_cam.near = 0.08
 	menu_cam.far = 5000.0
-	menu_cam.cull_mask = 1 | 4 | 8
+	menu_cam.cull_mask = 0xFFFFF & ~((1 << 1) | (1 << 19))  # show world + crew_v5 layers 11-19; hide FP head (layers 2, 20)
 	menu_origin.add_child(menu_cam)
 
 	menu_left = XRController3D.new()
