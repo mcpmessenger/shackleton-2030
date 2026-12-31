@@ -302,14 +302,14 @@ func _build_hull_and_window() -> void:
 		var rot := Vector3(0.0, -ang_deg, 0.0)
 
 		if is_pkg_viewport:
-			# Package ViewportInner owns y=0.15..2.60 relative to FLOAT_CABIN_Y (40.95..43.40) on -Z
-			_add_box(hull, Vector3(panel_w, 0.16, wall_t), Vector3(nx * mid_r, 0.08, nz * mid_r), _mat_white, rot)
-			var hdr_h := CABIN_HEIGHT - 2.60
-			_add_box(hull, Vector3(panel_w, hdr_h, wall_t), Vector3(nx * mid_r, 2.60 + hdr_h * 0.5, nz * mid_r), _mat_white, rot)
+			# Package v4 ViewportInner owns y=0.50..2.70 relative to FLOAT_CABIN_Y (41.30..43.50) on -Z
+			_add_box(hull, Vector3(panel_w, 0.50, wall_t), Vector3(nx * mid_r, 0.25, nz * mid_r), _mat_white, rot)
+			var hdr_h := CABIN_HEIGHT - 2.65
+			_add_box(hull, Vector3(panel_w, hdr_h, wall_t), Vector3(nx * mid_r, 2.65 + hdr_h * 0.5, nz * mid_r), _mat_white, rot)
 			if absf(ang_deg) > 30.0:
 				# Seal 4.1-deg outer gap between +/-40.9 deg ViewportInner edge and +/-45 deg segment boundary
 				var edge_ang := deg_to_rad(signf(ang_deg) * 42.8)
-				_add_box(hull, Vector3(0.42, 2.48, wall_t), Vector3(sin(edge_ang) * mid_r, 1.38, -cos(edge_ang) * mid_r), _mat_white, Vector3(0.0, -rad_to_deg(edge_ang), 0.0))
+				_add_box(hull, Vector3(0.42, 2.22, wall_t), Vector3(sin(edge_ang) * mid_r, 1.60, -cos(edge_ang) * mid_r), _mat_white, Vector3(0.0, -rad_to_deg(edge_ang), 0.0))
 		elif is_window:
 			# Lower wall skirt (below panoramic sill)
 			var low_h := WINDOW_Y_LOW

@@ -211,18 +211,19 @@ def main():
         poll_until(lambda: get_prop(mcp, "SurfaceScene", "_player_deck") == 2, 10.0, "deck 2")
         wait_all_hatches_idle(mcp)
 
-        # Deck 2 -> Airlock inner -> Airlock outer -> Elevator top
-        assert walk_to(mcp, 0.0, 2.35, 0.9, 15.0), "Walk to inner airlock hatch"
+        # Deck 2 -> Starboard Airlock inner -> Airlock outer -> Elevator top
+        assert walk_to(mcp, 1.35, 1.85, 0.45, 15.0), "Walk to inner airlock hatch"
         inject_key(mcp, KEY_F)
-        poll_until(lambda: parse_vec(get_prop(mcp, "SurfaceScene", "player_pos"))[2] > 2.8, 10.0, "inside airlock")
+        poll_until(lambda: parse_vec(get_prop(mcp, "SurfaceScene", "player_pos"))[2] > 2.4, 10.0, "inside airlock")
         wait_all_hatches_idle(mcp)
 
-        assert walk_to(mcp, 0.0, 4.10, 0.9, 15.0), "Walk to outer airlock hatch"
+        assert walk_to(mcp, 1.35, 3.60, 0.45, 15.0), "Walk to outer airlock hatch"
         inject_key(mcp, KEY_F)
-        poll_until(lambda: parse_vec(get_prop(mcp, "SurfaceScene", "player_pos"))[2] > 4.9, 12.0, "on elevator top")
+        poll_until(lambda: parse_vec(get_prop(mcp, "SurfaceScene", "player_pos"))[2] > 4.2, 12.0, "on elevator apron")
         wait_all_hatches_idle(mcp)
 
-        # Ride elevator down -> step off to surface
+        # Walk onto elevator platform -> ride elevator down -> step off to surface
+        assert walk_to(mcp, 0.0, 5.35, 0.6, 10.0), "Walk onto elevator platform"
         inject_key(mcp, KEY_F)
         poll_until(lambda: float(get_prop(mcp, "SurfaceScene", "elev_y")) <= 0.45, 65.0, "elevator bottom")
         inject_key(mcp, KEY_F)
@@ -316,18 +317,18 @@ def main():
         inject_key(mcp, KEY_F)  # step_off_top
         poll_until(lambda: get_prop(mcp, "SurfaceScene", "_on_airlock_deck") is True, 8.0, "on airlock deck")
         time.sleep(0.8)
-        assert walk_to(mcp, 0.0, 4.60, 0.5, 15.0), "Walk to outer airlock"
+        assert walk_to(mcp, 1.35, 4.35, 0.6, 15.0), "Walk to outer airlock"
         inject_key(mcp, KEY_F)
         time.sleep(0.5)
         wait_all_hatches_idle(mcp)
-        assert parse_vec(get_prop(mcp, "SurfaceScene", "player_pos"))[2] < 4.2, "Expected inside airlock"
-        assert walk_to(mcp, 0.0, 2.85, 0.6, 15.0), "Walk to inner airlock"
+        assert parse_vec(get_prop(mcp, "SurfaceScene", "player_pos"))[2] < 3.9, "Expected inside airlock"
+        assert walk_to(mcp, 1.35, 2.65, 0.6, 15.0), "Walk to inner airlock"
         inject_key(mcp, KEY_F)
         time.sleep(0.5)
         wait_all_hatches_idle(mcp)
-        assert parse_vec(get_prop(mcp, "SurfaceScene", "player_pos"))[2] < 2.6, "Expected in Deck 2 cabin bay"
+        assert parse_vec(get_prop(mcp, "SurfaceScene", "player_pos"))[2] < 2.2, "Expected in Deck 2 cabin bay"
 
-        assert walk_to(mcp, 2.10, 2.05, 0.7, 15.0), "Walk to Deck 2 hopper"
+        assert walk_to(mcp, 2.10, 2.05, 0.35, 15.0), "Walk to Deck 2 hopper"
         inject_key(mcp, KEY_F)  # deposit_hopper
         poll_until(lambda: float(get_prop(mcp, "SurfaceScene", "_loop:stockpile_kg")) > 0.05, 8.0, "deposited in hopper")
         save_shot(mcp, "s6_5_haul_up.png")
@@ -362,14 +363,15 @@ def main():
         assert walk_to(mcp, 2.10, 0.15, 0.7, 15.0), "Walk to Deck 2 water tap"
         inject_key(mcp, KEY_F)  # fill_water
         poll_until(lambda: get_prop(mcp, "SurfaceScene", "_carrying_canister") is True, 8.0, "water canister filled")
-        assert walk_to(mcp, 0.0, 2.45, 0.35, 15.0), "Walk to inner airlock"
+        assert walk_to(mcp, 1.35, 1.95, 0.45, 15.0), "Walk to inner airlock"
         inject_key(mcp, KEY_F)
-        poll_until(lambda: parse_vec(get_prop(mcp, "SurfaceScene", "player_pos"))[2] > 2.8, 10.0, "airlock")
+        poll_until(lambda: parse_vec(get_prop(mcp, "SurfaceScene", "player_pos"))[2] > 2.4, 10.0, "airlock")
         wait_all_hatches_idle(mcp)
-        assert walk_to(mcp, 0.0, 4.10, 0.9, 15.0), "Walk to outer airlock"
+        assert walk_to(mcp, 1.35, 3.60, 0.45, 15.0), "Walk to outer airlock"
         inject_key(mcp, KEY_F)
-        poll_until(lambda: parse_vec(get_prop(mcp, "SurfaceScene", "player_pos"))[2] > 4.9, 12.0, "elevator top")
+        poll_until(lambda: parse_vec(get_prop(mcp, "SurfaceScene", "player_pos"))[2] > 4.2, 12.0, "elevator apron")
         wait_all_hatches_idle(mcp)
+        assert walk_to(mcp, 0.0, 5.35, 0.6, 10.0), "Walk onto elevator platform"
         inject_key(mcp, KEY_F)  # elev_down
         poll_until(lambda: float(get_prop(mcp, "SurfaceScene", "elev_y")) <= 0.45, 65.0, "elevator bottom")
         inject_key(mcp, KEY_F)  # step_off_bottom

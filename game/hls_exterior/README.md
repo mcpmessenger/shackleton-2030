@@ -105,14 +105,14 @@ HLSExterior (Node3D, hls_exterior.gd)
 | Each leg (Strut 1,272 + Piston 544 + Foot 480) | 2,344 |
 | **Total** | **20,840** |
 
-## Window viewport (v3 double band)
+## Window viewport (v4 double band)
 
-Twenty openings in two rows of 10 columns, 8.04 degrees apart (`Window0`/`WindowLower0` toward `-X`, `Window9`/`WindowLower9` toward `+X`), centred on `-Z` (front face):
+Twenty openings in two rows of 10 columns, 8.04 degrees apart (`Window0`/`WindowLower0` toward `-X`, `Window9`/`WindowLower9` toward `+X`), centred on `-Z` (front face), with the **pair centred on float cabin eye level (`y = 42.45`)**:
 
-- **Upper row (`Window0..9`):** centred at `y = 42.45` (float cabin eye height; floor at `y = 40.80`)
-- **Lower row (`WindowLower0..9`):** centred at `y = 41.48` (outer `y = 41.07..41.89`, clear `0.16 m` horizontal mullion below upper row)
+- **Upper row (`Window0..9`):** centred at `y = 42.9344`
+- **Lower row (`WindowLower0..9`):** centred at `y = 41.9656` (clear `0.1576 m` horizontal mullion below upper row; outer band span `y = 41.5600 .. 43.3400`)
 - **Window dimensions:** outer frame `0.51 x 0.81 m`, clear opening `0.43 x 0.75 m` (each with horizontal crossbar)
-- **`ViewportInner`:** single inner wall arc at radius `4.24 m` spanning `y = 40.95..43.40` around all 20 openings. All anchor `z < 0`, `-Z` points out.
+- **`ViewportInner`:** single inner wall arc at radius `4.24 m` spanning `y = 41.3000 .. 43.5000` around all 20 openings. All anchor `z < 0`, `-Z` points out.
 
 From inside, the hull and panes are not drawn (backface culling), so you see out
 through the openings. Hide `ViewportInner` if your interior has its own wall.

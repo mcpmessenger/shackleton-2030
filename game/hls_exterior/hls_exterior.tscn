@@ -35,83 +35,83 @@ omni_range = 2.5
 [node name="WindowAnchors" type="Node3D" parent="."]
 
 [node name="Window0" type="Marker3D" parent="WindowAnchors"]
-position = Vector3(-2.5053, 42.45, -3.4256)
+position = Vector3(-2.5053, 42.9344, -3.4256)
 rotation = Vector3(0, 0.63146, 0)
 
 [node name="Window1" type="Marker3D" parent="WindowAnchors"]
-position = Vector3(-2.0016, 42.45, -3.7423)
+position = Vector3(-2.0016, 42.9344, -3.7423)
 rotation = Vector3(0, 0.49113, 0)
 
 [node name="Window2" type="Marker3D" parent="WindowAnchors"]
-position = Vector3(-1.4585, 42.45, -3.9855)
+position = Vector3(-1.4585, 42.9344, -3.9855)
 rotation = Vector3(0, 0.35081, 0)
 
 [node name="Window3" type="Marker3D" parent="WindowAnchors"]
-position = Vector3(-0.8867, 42.45, -4.1503)
+position = Vector3(-0.8867, 42.9344, -4.1503)
 rotation = Vector3(0, 0.21048, 0)
 
 [node name="Window4" type="Marker3D" parent="WindowAnchors"]
-position = Vector3(-0.2975, 42.45, -4.2335)
+position = Vector3(-0.2975, 42.9344, -4.2335)
 rotation = Vector3(0, 0.07016, 0)
 
 [node name="Window5" type="Marker3D" parent="WindowAnchors"]
-position = Vector3(0.2975, 42.45, -4.2335)
+position = Vector3(0.2975, 42.9344, -4.2335)
 rotation = Vector3(0, -0.07016, 0)
 
 [node name="Window6" type="Marker3D" parent="WindowAnchors"]
-position = Vector3(0.8867, 42.45, -4.1503)
+position = Vector3(0.8867, 42.9344, -4.1503)
 rotation = Vector3(0, -0.21048, 0)
 
 [node name="Window7" type="Marker3D" parent="WindowAnchors"]
-position = Vector3(1.4585, 42.45, -3.9855)
+position = Vector3(1.4585, 42.9344, -3.9855)
 rotation = Vector3(0, -0.35081, 0)
 
 [node name="Window8" type="Marker3D" parent="WindowAnchors"]
-position = Vector3(2.0016, 42.45, -3.7423)
+position = Vector3(2.0016, 42.9344, -3.7423)
 rotation = Vector3(0, -0.49113, 0)
 
 [node name="Window9" type="Marker3D" parent="WindowAnchors"]
-position = Vector3(2.5053, 42.45, -3.4256)
+position = Vector3(2.5053, 42.9344, -3.4256)
 rotation = Vector3(0, -0.63146, 0)
 
 [node name="WindowLower0" type="Marker3D" parent="WindowAnchors"]
-position = Vector3(-2.5053, 41.48, -3.4256)
+position = Vector3(-2.5053, 41.9656, -3.4256)
 rotation = Vector3(0, 0.63146, 0)
 
 [node name="WindowLower1" type="Marker3D" parent="WindowAnchors"]
-position = Vector3(-2.0016, 41.48, -3.7423)
+position = Vector3(-2.0016, 41.9656, -3.7423)
 rotation = Vector3(0, 0.49113, 0)
 
 [node name="WindowLower2" type="Marker3D" parent="WindowAnchors"]
-position = Vector3(-1.4585, 41.48, -3.9855)
+position = Vector3(-1.4585, 41.9656, -3.9855)
 rotation = Vector3(0, 0.35081, 0)
 
 [node name="WindowLower3" type="Marker3D" parent="WindowAnchors"]
-position = Vector3(-0.8867, 41.48, -4.1503)
+position = Vector3(-0.8867, 41.9656, -4.1503)
 rotation = Vector3(0, 0.21048, 0)
 
 [node name="WindowLower4" type="Marker3D" parent="WindowAnchors"]
-position = Vector3(-0.2975, 41.48, -4.2335)
+position = Vector3(-0.2975, 41.9656, -4.2335)
 rotation = Vector3(0, 0.07016, 0)
 
 [node name="WindowLower5" type="Marker3D" parent="WindowAnchors"]
-position = Vector3(0.2975, 41.48, -4.2335)
+position = Vector3(0.2975, 41.9656, -4.2335)
 rotation = Vector3(0, -0.07016, 0)
 
 [node name="WindowLower6" type="Marker3D" parent="WindowAnchors"]
-position = Vector3(0.8867, 41.48, -4.1503)
+position = Vector3(0.8867, 41.9656, -4.1503)
 rotation = Vector3(0, -0.21048, 0)
 
 [node name="WindowLower7" type="Marker3D" parent="WindowAnchors"]
-position = Vector3(1.4585, 41.48, -3.9855)
+position = Vector3(1.4585, 41.9656, -3.9855)
 rotation = Vector3(0, -0.35081, 0)
 
 [node name="WindowLower8" type="Marker3D" parent="WindowAnchors"]
-position = Vector3(2.0016, 41.48, -3.7423)
+position = Vector3(2.0016, 41.9656, -3.7423)
 rotation = Vector3(0, -0.49113, 0)
 
 [node name="WindowLower9" type="Marker3D" parent="WindowAnchors"]
-position = Vector3(2.5053, 41.48, -3.4256)
+position = Vector3(2.5053, 41.9656, -3.4256)
 rotation = Vector3(0, -0.63146, 0)
 
 [node name="NoseDock" type="Marker3D" parent="."]

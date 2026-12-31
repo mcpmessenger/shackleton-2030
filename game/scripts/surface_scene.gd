@@ -45,8 +45,10 @@ const FLOAT_SEAT_PORT_POS := Vector3(-1.72, FLOAT_CABIN_Y, 1.29)
 const FLOAT_HATCH_POS := Vector3(0.0, FLOAT_CABIN_Y, 1.10)
 const ELEVATOR_BOTTOM_Y := 0.35
 const ELEVATOR_Z := 5.4
-const AIRLOCK_INNER_Z := 2.65
-const AIRLOCK_OUTER_Z := 4.52
+const AIRLOCK_X := 1.35
+const AIRLOCK_PORT_X := -1.35
+const AIRLOCK_INNER_Z := 2.30
+const AIRLOCK_OUTER_Z := 4.00
 const AIRLOCK_CYCLE_DUR := 2.0
 const CABIN_DECK_SPAWN := Vector3(0.0, DECK1_Y, -0.45)
 const CABIN_BAY_POS := Vector3(0.0, ELEVATOR_TOP_Y, 1.75)
@@ -281,9 +283,9 @@ const HLS_SHELL_KIT = preload("res://scripts/hls_shell_kit.gd")
 const REACTOR_YARD_SCENE = preload("res://reactor_yard/reactor_yard.tscn")
 const VIPER_ROVER_SCENE = preload("res://viper_rover/viper_rover.tscn")
 const DECK_DISC_RADIUS := 4.22
-const AIRLOCK_CYL_RADIUS := 1.30
+const AIRLOCK_CYL_RADIUS := 1.28
 const AIRLOCK_CYL_HEIGHT := 2.45
-const AIRLOCK_CYL_CENTER_Z := 3.585
+const AIRLOCK_CYL_CENTER_Z := 3.15
 var _robot: Node3D = null
 var _visor_sheen: MeshInstance3D = null
 var _reactor_yard: Node3D = null
@@ -1215,33 +1217,96 @@ func _build_elevator() -> void:
 	airlock_deck.add_child(d2_disc["mesh"])
 	_part5_gross_added += int(d2_disc["tris"])
 
-	var d2_hull_wall := HLS_SHELL_KIT.make_arc_wall(DECK_DISC_RADIUS, 2.50, 0.14, 36.0, 324.0, 32, m_wall)
+	var d2_hull_wall := HLS_SHELL_KIT.make_arc_wall(DECK_DISC_RADIUS, 2.93, 0.14, 36.0, 324.0, 32, m_wall)
 	d2_hull_wall["mesh"].name = "Deck2HullArcWall"
 	airlock_deck.add_child(d2_hull_wall["mesh"])
 	_part5_gross_added += int(d2_hull_wall["tris"])
 
-	# Cylindrical airlock pressure vessel centered at (0, 0, 3.585), port/starboard arcs leaving z=2.65 & z=4.52 open
-	var airlock_port := HLS_SHELL_KIT.make_arc_wall(AIRLOCK_CYL_RADIUS, AIRLOCK_CYL_HEIGHT, 0.10, 218.0, 322.0, 12, m_wall)
-	airlock_port["mesh"].name = "AirlockCylinderPort"
-	airlock_port["mesh"].position = Vector3(0.0, 0.0, AIRLOCK_CYL_CENTER_Z)
-	airlock_deck.add_child(airlock_port["mesh"])
-	_part5_gross_added += int(airlock_port["tris"])
+	# Part 3: Twin cylindrical airlocks (starboard +X functional, port -X dressed & sealed as AIRLOCK 2)
+	for al_x in [AIRLOCK_X, AIRLOCK_PORT_X]:
+		var side_tag := "Stbd" if al_x > 0.0 else "Port"
+		var al_port := HLS_SHELL_KIT.make_arc_wall(AIRLOCK_CYL_RADIUS, AIRLOCK_CYL_HEIGHT, 0.10, 218.0, 322.0, 12, m_wall)
+		al_port["mesh"].name = "Airlock_%s_PortArc" % side_tag
+		al_port["mesh"].position = Vector3(al_x, 0.0, AIRLOCK_CYL_CENTER_Z)
+		airlock_deck.add_child(al_port["mesh"])
+		_part5_gross_added += int(al_port["tris"])
 
-	var airlock_stbd := HLS_SHELL_KIT.make_arc_wall(AIRLOCK_CYL_RADIUS, AIRLOCK_CYL_HEIGHT, 0.10, 38.0, 142.0, 12, m_wall)
-	airlock_stbd["mesh"].name = "AirlockCylinderStbd"
-	airlock_stbd["mesh"].position = Vector3(0.0, 0.0, AIRLOCK_CYL_CENTER_Z)
-	airlock_deck.add_child(airlock_stbd["mesh"])
-	_part5_gross_added += int(airlock_stbd["tris"])
+		var al_stbd := HLS_SHELL_KIT.make_arc_wall(AIRLOCK_CYL_RADIUS, AIRLOCK_CYL_HEIGHT, 0.10, 38.0, 142.0, 12, m_wall)
+		al_stbd["mesh"].name = "Airlock_%s_StbdArc" % side_tag
+		al_stbd["mesh"].position = Vector3(al_x, 0.0, AIRLOCK_CYL_CENTER_Z)
+		airlock_deck.add_child(al_stbd["mesh"])
+		_part5_gross_added += int(al_stbd["tris"])
 
-	var airlock_cap := HLS_SHELL_KIT.make_round_disc(AIRLOCK_CYL_RADIUS + 0.08, 0.10, 24, m_wall)
-	airlock_cap["mesh"].name = "AirlockCylinderCap"
-	airlock_cap["mesh"].position = Vector3(0.0, AIRLOCK_CYL_HEIGHT + 0.05, AIRLOCK_CYL_CENTER_Z)
-	airlock_deck.add_child(airlock_cap["mesh"])
-	_part5_gross_added += int(airlock_cap["tris"])
+		# B4: Trimmed cap disc (r=1.05) so it never protrudes outside the r=4.50 hull
+		var al_cap := HLS_SHELL_KIT.make_round_disc(1.05, 0.10, 24, m_wall)
+		al_cap["mesh"].name = "Airlock_%s_Cap" % side_tag
+		al_cap["mesh"].position = Vector3(al_x, AIRLOCK_CYL_HEIGHT + 0.05, AIRLOCK_CYL_CENTER_Z)
+		airlock_deck.add_child(al_cap["mesh"])
+		_part5_gross_added += int(al_cap["tris"])
+
+	# Port airlock (AIRLOCK 2) dressed & sealed: closed hatches at both ends, no cycle
+	for pz in [AIRLOCK_INNER_Z, AIRLOCK_OUTER_Z]:
+		var ph := HLS_SHELL_KIT.make_rounded_rect_hatch(1.20, 1.88, 0.22, 0.12, m_hatch, m_rail)
+		ph["root"].position = Vector3(AIRLOCK_PORT_X, 1.05, pz)
+		ph["root"].rotation_degrees = Vector3(0.0, 180.0, 0.0)
+		airlock_deck.add_child(ph["root"])
+		_part5_gross_added += int(ph["tris"])
+
+	# B1: Seal flanking slots, center divider, hatch shoulders, and overhead headers to Deck 1 underside (2.93 m)
+	for bspec in [
+		# Outer wedge bulkheads from airlock outer shoulders to arc-wall ends (36/324 deg at +/-2.48, 3.41)
+		{"sz": Vector3(1.20, 2.93, 0.18), "pos": Vector3(2.22, 1.465, 3.71), "rot": Vector3(0.0, -48.0, 0.0)},
+		{"sz": Vector3(1.20, 2.93, 0.18), "pos": Vector3(-2.22, 1.465, 3.71), "rot": Vector3(0.0, 48.0, 0.0)},
+		{"sz": Vector3(0.95, 2.93, 0.18), "pos": Vector3(2.55, 1.465, 3.15), "rot": Vector3(0.0, -72.0, 0.0)},
+		{"sz": Vector3(0.95, 2.93, 0.18), "pos": Vector3(-2.55, 1.465, 3.15), "rot": Vector3(0.0, 72.0, 0.0)},
+		{"sz": Vector3(0.85, 2.93, 0.18), "pos": Vector3(2.58, 1.465, 2.60), "rot": Vector3(0.0, -82.0, 0.0)},
+		{"sz": Vector3(0.85, 2.93, 0.18), "pos": Vector3(-2.58, 1.465, 2.60), "rot": Vector3(0.0, 82.0, 0.0)},
+		# Center divider bulkhead between twin airlocks
+		{"sz": Vector3(0.28, 2.93, 1.85), "pos": Vector3(0.0, 1.465, AIRLOCK_CYL_CENTER_Z), "rot": Vector3.ZERO},
+		# Side cheek panels framing the 1.20 m hatches at inner & outer bulkheads
+		{"sz": Vector3(0.75, 2.93, 0.14), "pos": Vector3(AIRLOCK_X + 0.96, 1.465, AIRLOCK_INNER_Z), "rot": Vector3.ZERO},
+		{"sz": Vector3(0.75, 2.93, 0.14), "pos": Vector3(AIRLOCK_X - 0.96, 1.465, AIRLOCK_INNER_Z), "rot": Vector3.ZERO},
+		{"sz": Vector3(0.75, 2.93, 0.14), "pos": Vector3(AIRLOCK_PORT_X + 0.96, 1.465, AIRLOCK_INNER_Z), "rot": Vector3.ZERO},
+		{"sz": Vector3(0.75, 2.93, 0.14), "pos": Vector3(AIRLOCK_PORT_X - 0.96, 1.465, AIRLOCK_INNER_Z), "rot": Vector3.ZERO},
+		{"sz": Vector3(0.75, 2.93, 0.14), "pos": Vector3(AIRLOCK_X + 0.96, 1.465, AIRLOCK_OUTER_Z), "rot": Vector3.ZERO},
+		{"sz": Vector3(0.75, 2.93, 0.14), "pos": Vector3(AIRLOCK_X - 0.96, 1.465, AIRLOCK_OUTER_Z), "rot": Vector3.ZERO},
+		{"sz": Vector3(0.75, 2.93, 0.14), "pos": Vector3(AIRLOCK_PORT_X + 0.96, 1.465, AIRLOCK_OUTER_Z), "rot": Vector3.ZERO},
+		{"sz": Vector3(0.75, 2.93, 0.14), "pos": Vector3(AIRLOCK_PORT_X - 0.96, 1.465, AIRLOCK_OUTER_Z), "rot": Vector3.ZERO},
+		# Overhead headers from hatch top / airlock cap (2.00..2.45) up to Deck 1 underside (2.93)
+		{"sz": Vector3(5.10, 0.96, 0.16), "pos": Vector3(0.0, 2.45, AIRLOCK_INNER_Z), "rot": Vector3.ZERO},
+		{"sz": Vector3(4.10, 0.96, 0.16), "pos": Vector3(0.0, 2.45, AIRLOCK_OUTER_Z), "rot": Vector3.ZERO},
+		{"sz": Vector3(4.80, 0.50, 1.80), "pos": Vector3(0.0, 2.69, AIRLOCK_CYL_CENTER_Z), "rot": Vector3.ZERO},
+	]:
+		var bmi := MeshInstance3D.new()
+		var bbm := BoxMesh.new(); bbm.size = bspec["sz"]
+		bmi.mesh = bbm; bmi.material_override = m_wall; bmi.position = bspec["pos"]; bmi.rotation_degrees = bspec["rot"]
+		bmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		airlock_deck.add_child(bmi)
+
+	# Part 4: Shallow dome tank bulkhead at ~y 34.5 under Deck 2 (terminates any downward sight lines on tankage)
+	var m_tank := StandardMaterial3D.new()
+	m_tank.albedo_color = Color(0.24, 0.27, 0.32)
+	m_tank.metallic = 0.55
+	m_tank.roughness = 0.48
+	var tank_dome := MeshInstance3D.new()
+	tank_dome.name = "TankDomeBulkhead"
+	var tsm := SphereMesh.new()
+	tsm.radius = 4.35; tsm.height = 0.90; tsm.radial_segments = 24; tsm.rings = 8
+	tank_dome.mesh = tsm; tank_dome.material_override = m_tank
+	tank_dome.position = Vector3(0.0, -0.52, 0.0)
+	tank_dome.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	airlock_deck.add_child(tank_dome)
+	var tank_lbl := Label3D.new()
+	tank_lbl.text = "PROPULSION TANKAGE — LOX / CH4 BULKHEAD"
+	tank_lbl.double_sided = false; tank_lbl.pixel_size = 0.003; tank_lbl.font_size = 38
+	tank_lbl.modulate = Color(0.92, 0.72, 0.32)
+	tank_lbl.position = Vector3(0.0, -0.20, 2.20)
+	tank_lbl.rotation_degrees = Vector3(-90.0, 0.0, 0.0)
+	airlock_deck.add_child(tank_lbl)
 
 	for spec in [
-		# Exterior apron leading out to the rectangular elevator basket
-		{"sz": Vector3(2.8, 0.14, 0.90), "pos": Vector3(0.0, -0.07, 4.50), "mat": m_deck},
+		# Exterior apron leading out from twin airlocks to the rectangular elevator basket
+		{"sz": Vector3(4.0, 0.14, 1.35), "pos": Vector3(0.0, -0.07, 4.38), "mat": m_deck},
 		# Deck 2 starboard stowage racks (on round disc clear of airlock cylinder)
 		{"sz": Vector3(0.46, 0.05, 1.10), "pos": Vector3(2.85, 0.85, 0.35), "mat": m_deck},
 		{"sz": Vector3(0.46, 0.05, 1.10), "pos": Vector3(2.85, 1.65, 0.35), "mat": m_deck},
@@ -1249,14 +1314,14 @@ func _build_elevator() -> void:
 		{"sz": Vector3(0.06, 1.90, 0.06), "pos": Vector3(2.64, 0.95, 0.87), "mat": m_rail},
 		{"sz": Vector3(0.32, 0.36, 0.38), "pos": Vector3(2.85, 1.06, 0.10), "mat": m_freight},
 		{"sz": Vector3(0.32, 0.36, 0.38), "pos": Vector3(2.85, 1.06, 0.60), "mat": m_hatch},
-		# Airlock cycle status beacon on port cylinder interior wall
-		{"sz": Vector3(0.08, 0.24, 0.36), "pos": Vector3(-1.20, 1.55, AIRLOCK_CYL_CENTER_Z), "mat": _airlock_cycle_mat},
+		# Airlock cycle status beacon on starboard cylinder interior wall
+		{"sz": Vector3(0.08, 0.24, 0.36), "pos": Vector3(AIRLOCK_X - 1.18, 1.55, AIRLOCK_CYL_CENTER_Z), "mat": _airlock_cycle_mat},
 		# Top call button housing & glowing cap on outer port stanchion (z=4.70)
 		{"sz": Vector3(0.14, 0.28, 0.16), "pos": Vector3(-1.18, 1.12, 4.70), "mat": m_hatch},
 		{"sz": Vector3(0.10, 0.12, 0.12), "pos": Vector3(-1.10, 1.14, 4.70), "mat": _top_call_btn_mat},
-		# Cabin-bay deck guide lights from spawn (z=1.75) toward inner door (z=2.55)
-		{"sz": Vector3(0.04, 0.012, 0.80), "pos": Vector3(-0.52, 0.006, 2.15), "mat": m_guide},
-		{"sz": Vector3(0.04, 0.012, 0.80), "pos": Vector3(0.52, 0.006, 2.15), "mat": m_guide},
+		# Cabin-bay deck guide lights leading toward starboard inner door
+		{"sz": Vector3(0.04, 0.012, 0.80), "pos": Vector3(AIRLOCK_X - 0.52, 0.006, 1.85), "mat": m_guide},
+		{"sz": Vector3(0.04, 0.012, 0.80), "pos": Vector3(AIRLOCK_X + 0.52, 0.006, 1.85), "mat": m_guide},
 	]:
 		var mi := MeshInstance3D.new()
 		var bm := BoxMesh.new(); bm.size = spec["sz"]
@@ -1268,7 +1333,7 @@ func _build_elevator() -> void:
 	for lspec in [
 		{"pos": Vector3(0.0, 2.2, 1.35), "energy": 1.55, "range": 6.0, "col": Color(0.96, 0.92, 0.86)},
 		{"pos": Vector3(0.0, 2.2, -0.80), "energy": 1.55, "range": 7.5, "col": Color(0.97, 0.93, 0.88)},
-		{"pos": Vector3(0.0, 2.1, AIRLOCK_CYL_CENTER_Z), "energy": 1.45, "range": 4.5, "col": Color(0.94, 0.93, 0.90)},
+		{"pos": Vector3(AIRLOCK_X, 2.1, AIRLOCK_CYL_CENTER_Z), "energy": 1.45, "range": 4.5, "col": Color(0.94, 0.93, 0.90)},
 	]:
 		var dl := OmniLight3D.new()
 		dl.position = lspec["pos"]
@@ -1278,10 +1343,10 @@ func _build_elevator() -> void:
 		dl.shadow_enabled = false
 		airlock_deck.add_child(dl)
 
-	# Hatch Transit wall assemblies at inner (z=2.65) and outer (z=4.52) airlock bulkheads
+	# Hatch Transit wall assemblies at starboard inner (z=2.30) and outer (z=4.00) airlock bulkheads
 	_inner_hatch_asm = HATCH_WALL_SCENE.instantiate()
 	_inner_hatch_asm.name = "AirlockInnerHatch"
-	_inner_hatch_asm.position = Vector3(0.0, 0.0, AIRLOCK_INNER_Z)
+	_inner_hatch_asm.position = Vector3(AIRLOCK_X, 0.0, AIRLOCK_INNER_Z)
 	_inner_hatch_asm.rotation_degrees = Vector3(0.0, 180.0, 0.0)
 	airlock_deck.add_child(_inner_hatch_asm)
 	_inner_hatch_ctrl = Node3D.new()
@@ -1310,7 +1375,7 @@ func _build_elevator() -> void:
 
 	_outer_hatch_asm = HATCH_WALL_SCENE.instantiate()
 	_outer_hatch_asm.name = "AirlockOuterHatch"
-	_outer_hatch_asm.position = Vector3(0.0, 0.0, AIRLOCK_OUTER_Z)
+	_outer_hatch_asm.position = Vector3(AIRLOCK_X, 0.0, AIRLOCK_OUTER_Z)
 	_outer_hatch_asm.rotation_degrees = Vector3(0.0, 180.0, 0.0)
 	airlock_deck.add_child(_outer_hatch_asm)
 	_outer_hatch_ctrl = Node3D.new()
@@ -1357,9 +1422,11 @@ func _build_elevator() -> void:
 
 	# Airlock interior + exterior signs (back-to-back single-sided; never mirrored)
 	for aspec in [
-		{"txt": "AIRLOCK", "pos": Vector3(0.0, 2.08, 4.38), "yaw": 180.0},
-		{"txt": "AIRLOCK", "pos": Vector3(0.0, 2.08, 4.65), "yaw": 0.0},
-		{"txt": "AIRLOCK", "pos": Vector3(0.0, 2.08, 2.78), "yaw": 0.0},
+		{"txt": "AIRLOCK 1", "pos": Vector3(AIRLOCK_X, 2.08, AIRLOCK_OUTER_Z - 0.14), "yaw": 180.0},
+		{"txt": "AIRLOCK 1", "pos": Vector3(AIRLOCK_X, 2.08, AIRLOCK_OUTER_Z + 0.14), "yaw": 0.0},
+		{"txt": "AIRLOCK 1", "pos": Vector3(AIRLOCK_X, 2.08, AIRLOCK_INNER_Z - 0.14), "yaw": 0.0},
+		{"txt": "AIRLOCK 2", "pos": Vector3(AIRLOCK_PORT_X, 2.08, AIRLOCK_OUTER_Z + 0.14), "yaw": 0.0},
+		{"txt": "AIRLOCK 2", "pos": Vector3(AIRLOCK_PORT_X, 2.08, AIRLOCK_INNER_Z - 0.14), "yaw": 0.0},
 	]:
 		var albl := Label3D.new()
 		albl.text = aspec["txt"]
@@ -3460,25 +3527,25 @@ func _register_interact_points() -> void:
 			_try_activate_hatch("deck1_floor")
 	)
 	_interact.register_point(
-		"airlock_inner_in", "ENTER AIRLOCK", Vector3(0.0, ELEVATOR_TOP_Y, 2.20), 2.0,
+		"airlock_inner_in", "ENTER AIRLOCK", Vector3(AIRLOCK_X, ELEVATOR_TOP_Y, AIRLOCK_INNER_Z - 0.45), 2.0,
 		func() -> bool: return mode == Mode.WALKING and _on_airlock_deck and _player_deck == 2 and player_pos.z < AIRLOCK_INNER_Z and _can_activate_hatch("airlock_inner"),
 		func() -> void:
 			_try_activate_hatch("airlock_inner")
 	)
 	_interact.register_point(
-		"airlock_inner_out", "EXIT TO DECK 2 AIRLOCK", Vector3(0.0, ELEVATOR_TOP_Y, 3.10), 2.0,
+		"airlock_inner_out", "EXIT TO DECK 2 AIRLOCK", Vector3(AIRLOCK_X, ELEVATOR_TOP_Y, AIRLOCK_INNER_Z + 0.45), 2.0,
 		func() -> bool: return mode == Mode.WALKING and _on_airlock_deck and _player_deck == 2 and player_pos.z >= AIRLOCK_INNER_Z and _can_activate_hatch("airlock_inner"),
 		func() -> void:
 			_try_activate_hatch("airlock_inner")
 	)
 	_interact.register_point(
-		"airlock_outer_out", "EXIT TO ELEVATOR DECK", Vector3(0.0, ELEVATOR_TOP_Y, 4.05), 2.0,
+		"airlock_outer_out", "EXIT TO ELEVATOR DECK", Vector3(AIRLOCK_X, ELEVATOR_TOP_Y, AIRLOCK_OUTER_Z - 0.45), 2.0,
 		func() -> bool: return mode == Mode.WALKING and _on_airlock_deck and _player_deck == 2 and player_pos.z <= AIRLOCK_OUTER_Z and _can_activate_hatch("airlock_outer"),
 		func() -> void:
 			_try_activate_hatch("airlock_outer")
 	)
 	_interact.register_point(
-		"airlock_outer_in", "ENTER AIRLOCK", Vector3(0.0, ELEVATOR_TOP_Y, 4.95), 2.0,
+		"airlock_outer_in", "ENTER AIRLOCK", Vector3(AIRLOCK_X, ELEVATOR_TOP_Y, AIRLOCK_OUTER_Z + 0.65), 2.0,
 		func() -> bool: return mode == Mode.WALKING and _on_airlock_deck and _player_deck == 2 and player_pos.z > AIRLOCK_OUTER_Z and _can_activate_hatch("airlock_outer"),
 		func() -> void:
 			_try_activate_hatch("airlock_outer")
@@ -4465,12 +4532,13 @@ func _tick_walking(dt: float) -> void:
 				d2_r = d2_r.normalized() * (DECK_DISC_RADIUS - 0.14)
 				player_pos.x = d2_r.x; player_pos.z = d2_r.y
 		elif player_pos.z <= AIRLOCK_OUTER_Z:
-			var cyl_off := Vector2(player_pos.x, player_pos.z - AIRLOCK_CYL_CENTER_Z)
+			var cyl_off := Vector2(player_pos.x - AIRLOCK_X, player_pos.z - AIRLOCK_CYL_CENTER_Z)
 			if cyl_off.length() > AIRLOCK_CYL_RADIUS - 0.16:
 				cyl_off = cyl_off.normalized() * (AIRLOCK_CYL_RADIUS - 0.16)
-				player_pos.x = cyl_off.x; player_pos.z = AIRLOCK_CYL_CENTER_Z + cyl_off.y
+				player_pos.x = AIRLOCK_X + cyl_off.x; player_pos.z = AIRLOCK_CYL_CENTER_Z + cyl_off.y
 		else:
-			player_pos.x = clampf(player_pos.x, -0.95, 0.95)
+			var apron_half := 1.85 if player_pos.z <= 4.78 else 0.95
+			player_pos.x = clampf(player_pos.x, -apron_half, apron_half)
 		if not in_shaft:
 			player_pos.y = ELEVATOR_TOP_Y
 		_on_airlock_deck = true
@@ -4767,7 +4835,7 @@ func _update_guide_light() -> void:
 		_guide_light.position = Vector3(0.0, DECK1_Y + 0.02, 1.50)
 	elif anc == "airlock_inner_door":
 		_guide_light.visible = true
-		_guide_light.position = Vector3(0.0, ELEVATOR_TOP_Y + 0.02, AIRLOCK_INNER_Z)
+		_guide_light.position = Vector3(AIRLOCK_X, ELEVATOR_TOP_Y + 0.02, AIRLOCK_INNER_Z)
 	elif anc == "elevator_platform":
 		_guide_light.visible = true
 		_guide_light.position = Vector3(0.0, elev_y + 0.02, ELEVATOR_Z)
@@ -5060,8 +5128,8 @@ func _try_activate_hatch(hatch_id: String) -> void:
 			_show_refusal_hint("PASSAGE IN PROGRESS")
 			return
 	if not _can_activate_hatch(hatch_id):
-		if hatch_id == "airlock_outer" and player_pos.z >= 3.6 and player_pos.z <= AIRLOCK_OUTER_Z and not _is_hatch_locked(hatch_id):
-			_carry.start_glide(Vector3(0.0, ELEVATOR_TOP_Y, 3.60), WALK_SPEED, "airlock_outer_align", Vector3(0.0, ELEVATOR_TOP_Y, AIRLOCK_OUTER_Z))
+		if hatch_id == "airlock_outer" and player_pos.z >= AIRLOCK_CYL_CENTER_Z and player_pos.z <= AIRLOCK_OUTER_Z and not _is_hatch_locked(hatch_id):
+			_carry.start_glide(Vector3(AIRLOCK_X, ELEVATOR_TOP_Y, AIRLOCK_CYL_CENTER_Z), WALK_SPEED, "airlock_outer_align", Vector3(AIRLOCK_X, ELEVATOR_TOP_Y, AIRLOCK_OUTER_Z))
 			return
 		var asm := _float_hatch_asm if hatch_id == "float_floor" else (_floor_hatch_asm if hatch_id == "deck1_floor" else (_inner_hatch_asm if hatch_id == "airlock_inner" else _outer_hatch_asm))
 		if asm and asm.has_method("set_light_state"):

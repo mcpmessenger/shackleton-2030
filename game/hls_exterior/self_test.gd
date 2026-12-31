@@ -47,16 +47,26 @@ func _init() -> void:
 	for k in 10:
 		anchor_names.append("WindowLower%d" % k)
 	_check(anchor_names.size() == 20, "20 window anchors")
+	var upper_y_sum := 0.0
+	var lower_y_sum := 0.0
 	for aname in anchor_names:
 		var w := hls.get_node_or_null("WindowAnchors/%s" % aname) as Marker3D
 		_check(w != null, "%s exists" % aname)
 		if w:
 			var look := -w.transform.basis.z
-			var exp_y := 41.48 if aname.begins_with("WindowLower") else 42.45
+			var is_lo := aname.begins_with("WindowLower")
+			var exp_y := 41.9656 if is_lo else 42.9344
+			if is_lo:
+				lower_y_sum += w.position.y
+			else:
+				upper_y_sum += w.position.y
 			print("  %-13s %s  looks %s" % [aname, _v(w.position), _v(look)])
 			_check(w.position.z < 0.0, "%s on -Z face" % aname)
-			_check(absf(w.position.y - exp_y) < EPS, "%s y=%.2f" % [aname, exp_y])
+			_check(absf(w.position.y - exp_y) < EPS, "%s y=%.4f" % [aname, exp_y])
 			_check(look.dot(Vector3(w.position.x, 0, w.position.z).normalized()) > 0.999, "%s faces out" % aname)
+	var pair_centre := ((upper_y_sum / 10.0) + (lower_y_sum / 10.0)) * 0.5
+	print("  pair centre y = %.4f (expected 42.4500)" % pair_centre)
+	_check(absf(pair_centre - 42.45) < EPS, "pair centre == 42.45")
 	var rail_m := hls.get_node_or_null("ElevatorRailTop") as Marker3D
 	_check(rail_m != null and rail_m.position.z > 0.0, "ElevatorRailTop stays at +Z")
 

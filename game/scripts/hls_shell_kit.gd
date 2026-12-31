@@ -163,6 +163,36 @@ static func make_arc_wall(radius: float, height: float, thickness: float, ang_st
 			norms.append(Vector3.UP)
 		indices.append_array([base, base + 1, base + 2, base, base + 2, base + 3])
 
+	if absf(ang_end_deg - ang_start_deg) < 359.9:
+		var sgn := 1.0 if a1 >= a0 else -1.0
+		var d_s := Vector2(sin(a0), cos(a0))
+		var n_s := Vector3(-d_s.y, 0.0, d_s.x) * sgn
+		var b_s := verts.size()
+		verts.append(Vector3(d_s.x * r_in, 0.0, d_s.y * r_in))
+		verts.append(Vector3(d_s.x * r_in, height, d_s.y * r_in))
+		verts.append(Vector3(d_s.x * r_out, height, d_s.y * r_out))
+		verts.append(Vector3(d_s.x * r_out, 0.0, d_s.y * r_out))
+		for _k in range(4):
+			norms.append(n_s)
+		if sgn > 0.0:
+			indices.append_array([b_s, b_s + 2, b_s + 1, b_s, b_s + 3, b_s + 2])
+		else:
+			indices.append_array([b_s, b_s + 1, b_s + 2, b_s, b_s + 2, b_s + 3])
+
+		var d_e := Vector2(sin(a1), cos(a1))
+		var n_e := Vector3(d_e.y, 0.0, -d_e.x) * sgn
+		var b_e := verts.size()
+		verts.append(Vector3(d_e.x * r_in, 0.0, d_e.y * r_in))
+		verts.append(Vector3(d_e.x * r_in, height, d_e.y * r_in))
+		verts.append(Vector3(d_e.x * r_out, height, d_e.y * r_out))
+		verts.append(Vector3(d_e.x * r_out, 0.0, d_e.y * r_out))
+		for _k in range(4):
+			norms.append(n_e)
+		if sgn > 0.0:
+			indices.append_array([b_e, b_e + 1, b_e + 2, b_e, b_e + 2, b_e + 3])
+		else:
+			indices.append_array([b_e, b_e + 2, b_e + 1, b_e, b_e + 3, b_e + 2])
+
 	var arr := []
 	arr.resize(Mesh.ARRAY_MAX)
 	arr[Mesh.ARRAY_VERTEX] = verts
