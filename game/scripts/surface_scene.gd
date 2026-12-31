@@ -2627,7 +2627,7 @@ var _xr_drift_vert: float = 0.0
 
 
 func is_zero_g_drift() -> bool:
-	return _on_airlock_deck and _player_deck == 0 and not _is_belted and _flight_stage == FlightStage.ORBIT_HOLD
+	return mode == Mode.WALKING and _on_airlock_deck and _player_deck == 0 and not _is_belted
 
 
 func can_hop() -> bool:

@@ -17,6 +17,7 @@ func _make_surface_stub() -> Node3D:
 
 func test_drift_gate_orbit_hold_vs_landed() -> void:
 	var sf := _make_surface_stub()
+	sf.mode = SurfaceSceneScript.Mode.WALKING
 	sf._flight_stage = SurfaceSceneScript.FlightStage.ORBIT_HOLD
 	sf._on_airlock_deck = true
 	sf._is_belted = true
@@ -28,9 +29,15 @@ func test_drift_gate_orbit_hold_vs_landed() -> void:
 	sf.unbuckle_cabin_seat()
 	assert_bool(sf.is_zero_g_drift()).is_true()
 
-	# LANDED in cabin -> walk mode, not zero-G drift
+	# LANDED in cabin (unbelted, deck 0, WALKING) -> zero-G drift still engages
 	sf._flight_stage = SurfaceSceneScript.FlightStage.LANDED
+	sf.mode = SurfaceSceneScript.Mode.WALKING
+	assert_bool(sf.is_zero_g_drift()).is_true()
+
+	# Deck 1 -> not zero-G drift
+	sf._player_deck = 1
 	assert_bool(sf.is_zero_g_drift()).is_false()
+	sf._player_deck = 0
 
 
 func test_hop_physics_apex_and_refusals() -> void:
