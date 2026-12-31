@@ -2769,6 +2769,7 @@ func toggle_headlights() -> void:
 
 
 var _rover_exit_until_ms: int = 0
+var _rover_exit_latch: bool = false
 
 
 func board_rover() -> void:
@@ -2776,6 +2777,7 @@ func board_rover() -> void:
 		return
 	if Time.get_ticks_msec() < _rover_exit_until_ms:
 		return
+	_rover_exit_latch = false
 	_cancel_click_move("board_rover")
 	mode = Mode.DRIVING
 	rover_speed = 0.0
@@ -2795,7 +2797,8 @@ func board_rover() -> void:
 func exit_rover() -> void:
 	if mode != Mode.DRIVING or not _rover:
 		return
-	_rover_exit_until_ms = Time.get_ticks_msec() + 500
+	_rover_exit_until_ms = Time.get_ticks_msec() + 1500
+	_rover_exit_latch = true
 	_world_tap_frame = Engine.get_process_frames()
 	mode = Mode.WALKING
 	rover_speed = 0.0
@@ -4303,6 +4306,8 @@ func _tick_walking(dt: float) -> void:
 		else:
 			return
 
+	if _rover_exit_latch and not _on_airlock_deck and _rover != null and player_pos.distance_to(rover_pos) > 2.8:
+		_rover_exit_latch = false
 	var fwd := Vector3(-sin(look_yaw), 0.0, -cos(look_yaw))
 	var right := Vector3(cos(look_yaw), 0.0, -sin(look_yaw))
 	var wish := (right * move_in.x - fwd * move_in.y)
@@ -5228,9 +5233,14 @@ func handle_world_tap(ray_orig: Vector3, ray_dir: Vector3) -> bool:
 			if dm < best_d:
 				best_d = dm; best_kind = "extract_%d" % m_i
 		if _rover:
-			var dr := _ray_sphere_dist(ray_orig, ray_dir, rover_pos + Vector3(0.0, 0.95, 0.0), 1.85, max_dist)
+			var dr := _ray_sphere_dist(ray_orig, ray_dir, rover_pos + Vector3(0.0, 0.80, 0.0), 1.10, max_dist)
 			if dr < best_d:
-				best_d = dr; best_kind = "load_rover" if _carrying_canister else "board_rover"
+				if _carrying_canister:
+					best_d = dr; best_kind = "load_rover"
+				elif _rover_exit_latch:
+					print("[ROVER] REBOARD_SUPPRESSED dist=%.2f" % player_pos.distance_to(rover_pos))
+				else:
+					best_d = dr; best_kind = "board_rover"
 		if _hls_cargo:
 			var ddh := _ray_sphere_dist(ray_orig, ray_dir, _depot_hatch_pos + Vector3(0.0, 1.15, 0.0), 1.65, max_dist)
 			if ddh < best_d:
