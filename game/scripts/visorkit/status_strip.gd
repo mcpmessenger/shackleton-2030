@@ -27,7 +27,7 @@ func register_stat(id: String, icon: String, stat_label: String, direction := "l
 	bottom.add_theme_constant_override("separation", 8)
 	var bar := VisorSegBar.new(138)
 	bottom.add_child(bar)
-	var val := VisorTheme.label("—", 23, VisorTheme.INK, true)
+	var val := VisorTheme.label("—", 26, VisorTheme.INK, true)
 	bottom.add_child(val)
 	cell.add_child(bottom)
 	_row.add_child(cell)

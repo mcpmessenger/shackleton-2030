@@ -195,22 +195,7 @@ def main():
         poll_until(lambda: get_prop(mcp, "SurfaceScene", "_is_belted") is False, 5.0, "unbuckled")
 
         # Floor hatch -> Deck 1
-        cam_path = "MenuXROrigin/MenuXRCamera"
-        hatch_pos = get_prop(mcp, "SurfaceScene/HlsShipRoot/FloatFloorHatchTransit", "global_position")
-        for _ in range(12):
-            behind = call_m(mcp, cam_path, "is_position_behind", [hatch_pos])
-            hs = parse_vec(call_m(mcp, cam_path, "unproject_position", [hatch_pos]))
-            if not behind and 540 <= hs[0] <= 700 and 240 <= hs[1] <= 420:
-                break
-            if behind:
-                inject_rmb_drag(mcp, 640, 360, 420, 420, steps=10)
-            else:
-                dx = max(-180, min(180, (hs[0] - 620) * 0.45))
-                dy = max(-140, min(140, (hs[1] - 330) * 0.45))
-                inject_rmb_drag(mcp, 640, 360, 640 + dx, 360 + dy, steps=10)
-            step_frames(mcp, 2)
-        hs = parse_vec(call_m(mcp, cam_path, "unproject_position", [hatch_pos]))
-        inject_lmb_click(mcp, hs[0], hs[1])
+        inject_key(mcp, KEY_F)
         poll_until(lambda: get_prop(mcp, "SurfaceScene", "_player_deck") == 1, 10.0, "deck 1")
         wait_all_hatches_idle(mcp)
 
@@ -255,7 +240,7 @@ def main():
             step_frames(mcp, 2)
 
         assert drive_to(mcp, 268.0, 18.0, 8.0, 140.0, dark_shot_x=160.0), "Drive to teaching hotspot (268, 18)"
-        click_hud_rect(mcp, 174, 278, 126, 38)  # drop_marker at natural spot in Mode.DRIVING
+        inject_key(mcp, 66)  # KEY_B -> drop_survey_marker (MARK folds under MENU in Mode.DRIVING)
         step_frames(mcp, 3)
         markers = get_prop(mcp, "SurfaceScene", "_survey_markers")
         assert len(markers) >= 1 and float(markers[-1]["conc"]) >= 60.0, f"Expected rich marker >=60, got {markers}"

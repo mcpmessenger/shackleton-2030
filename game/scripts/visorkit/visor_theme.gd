@@ -5,7 +5,7 @@ extends RefCounted
 ## Default theme: OFF-BLACK glass (Will's pick, Dec 30 2026). No colour tint
 ## anywhere; colour exists only as alarm semantics (GREEN/AMBER/RED).
 
-const GLASS := Color(0.063, 0.067, 0.078, 0.80) ## #101114 @ ~80%
+const GLASS := Color(0.063, 0.067, 0.078, 0.90) ## #101114 @ ~90%
 const EDGE := Color(1, 1, 1, 0.31)
 const EDGE_SOFT := Color(1, 1, 1, 0.16)
 const INK := Color(0.941, 0.949, 0.961) ## #F0F2F5

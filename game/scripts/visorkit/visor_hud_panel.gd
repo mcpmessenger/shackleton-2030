@@ -9,7 +9,7 @@ const VP_W := 1600
 const VP_H := 900
 
 var display_id: String = "unit_hud_panel"
-var panel_size: Vector2 = Vector2(1.48, 0.8325)
+var panel_size: Vector2 = Vector2(1.48 * 1.35, 0.8325 * 1.35)
 
 var state: VisorState
 var card: VisorMissionCard

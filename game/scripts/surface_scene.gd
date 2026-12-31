@@ -2351,7 +2351,7 @@ func _on_hud_button(btn_id: String) -> void:
 		_step_off_elevator()
 	elif btn_id == "interact" or btn_id == "ctx_interact":
 		_interact.trigger_active(player_pos, "chip")
-	elif btn_id == "headlights":
+	elif btn_id == "headlights" or btn_id == "headlamp":
 		toggle_headlights()
 	elif btn_id == "toggle_scanner":
 		toggle_scanner()
@@ -4911,6 +4911,8 @@ func _update_head_rig() -> void:
 	var lamp_xform: Transform3D = _cam_node.global_transform if (_cam_node != null and _cam_node.is_inside_tree()) else _head_rig.global_transform
 	if _headlamp:
 		_headlamp.global_transform = lamp_xform
+	if panel:
+		panel.global_transform = lamp_xform * Transform3D(Basis.IDENTITY, Vector3(0.0, 0.0, -0.94))
 	var lamp_active := 1.0 if (headlights_on or in_shadow) else 0.0
 	if _terrain_mat:
 		_terrain_mat.set_shader_parameter("lamp_on", lamp_active)
@@ -5706,12 +5708,14 @@ func _refresh_hud(_force: bool) -> void:
 		elif mode == Mode.ELEVATOR:
 			chips = [
 				{"id": "reset_airlock", "icon": "door", "label": "RESPAWN", "state": "idle"},
+				{"id": "headlamp", "icon": "lamp", "label": "LAMP", "state": "active" if headlights_on else "idle"},
 				{"id": "voice_ptt", "icon": "mic", "label": "TALK", "state": "idle"},
 				{"id": "menu", "icon": "grid", "label": "MENU", "state": "idle"},
 			]
 		elif mode == Mode.DRIVING:
 			chips = [
 				{"id": "exit_rover", "icon": "exit", "label": "EXIT ROVER", "state": "primary"},
+				{"id": "headlamp", "icon": "lamp", "label": "LAMP", "state": "active" if headlights_on else "idle"},
 				{"id": "toggle_scanner", "icon": "radar", "label": "SCAN", "state": "active" if scanner_active else "idle"},
 				{"id": "drop_marker", "icon": "drop", "label": "MARK", "state": "idle"},
 				{"id": "menu", "icon": "grid", "label": "MENU", "state": "idle"},
@@ -5719,22 +5723,25 @@ func _refresh_hud(_force: bool) -> void:
 		elif is_zero_g_drift():
 			chips = [
 				{"id": "drift_rise", "icon": "hop", "label": "RISE", "state": "active" if _hud_drive_held == "drift_rise" else "idle"},
+				{"id": "headlamp", "icon": "lamp", "label": "LAMP", "state": "active" if headlights_on else "idle"},
 				{"id": "drift_sink", "icon": "drop", "label": "SINK", "state": "active" if _hud_drive_held == "drift_sink" else "idle"},
 				{"id": "voice_ptt", "icon": "mic", "label": "TALK", "state": "idle"},
 				{"id": "menu", "icon": "grid", "label": "MENU", "state": "idle"},
 			]
 		elif _on_airlock_deck:
 			chips = [
-				{"id": "voice_ptt", "icon": "mic", "label": "TALK", "state": "idle"},
+				{"id": "toggle_scanner", "icon": "radar", "label": "SCAN", "state": "active" if scanner_active else "idle"},
+				{"id": "headlamp", "icon": "lamp", "label": "LAMP", "state": "active" if headlights_on else "idle"},
+				{"id": "hop", "icon": "hop", "label": "HOP", "state": "disabled"},
+				{"id": "drop_marker", "icon": "drop", "label": "MARK", "state": "idle"},
 				{"id": "menu", "icon": "grid", "label": "MENU", "state": "idle"},
 			]
 		else:
 			chips = [
 				{"id": "toggle_scanner", "icon": "radar", "label": "SCAN", "state": "active" if scanner_active else "idle"},
-				{"id": "drop_marker", "icon": "drop", "label": "MARK", "state": "idle"},
+				{"id": "headlamp", "icon": "lamp", "label": "LAMP", "state": "active" if headlights_on else "idle"},
 				{"id": "hop", "icon": "hop", "label": "HOP", "state": "idle" if can_hop() else "disabled"},
-				{"id": "headlights", "icon": "lamp", "label": "LAMP", "state": "active" if headlights_on else "idle"},
-				{"id": "voice_ptt", "icon": "mic", "label": "TALK", "state": "idle"},
+				{"id": "drop_marker", "icon": "drop", "label": "MARK", "state": "idle"},
 				{"id": "menu", "icon": "grid", "label": "MENU", "state": "idle"},
 			]
 		_visor_state.set_chips(chips)
