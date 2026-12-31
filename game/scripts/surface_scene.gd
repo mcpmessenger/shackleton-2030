@@ -1614,8 +1614,8 @@ func _build_elevator() -> void:
 	_float_hatch_ctrl.set("glide_speed", 2.2)
 	_float_hatch_ctrl.set("hold_seconds", 0.0)
 	_float_hatch_ctrl.set("bidirectional", true)
-	_float_hatch_ctrl.set("zone_center", Vector3(0.0, -1.3, -0.55))
-	_float_hatch_ctrl.set("zone_size", Vector3(3.2, 4.2, 3.6))
+	_float_hatch_ctrl.set("zone_center", Vector3(0.0, -0.5, -0.55))
+	_float_hatch_ctrl.set("zone_size", Vector3(3.2, 5.8, 3.6))
 	_float_hatch_ctrl.set("interact_action", "")
 	_float_hatch_asm.add_child(_float_hatch_ctrl)
 	_connect_hatch_signals("float_floor", _float_hatch_ctrl)
@@ -2365,6 +2365,8 @@ func _on_hud_button(btn_id: String) -> void:
 		pass  # hold-to-drift handled continuously while pressed in _tick_walking()
 	elif btn_id == "hop":
 		_registry.execute("hop")
+	elif btn_id == "jetpack":
+		_registry.execute("jet_thrust")
 	elif btn_id == "reset_airlock":
 		_registry.execute("respawn_airlock")
 	elif btn_id == "menu" or btn_id == "__menu":
@@ -2533,6 +2535,11 @@ func respawn_at_airlock(reason: String = "manual", announce: bool = true) -> voi
 	look_pitch = _look.pitch
 	o2_pct = 100.0
 	power_pct = 100.0
+	jetpack_propellant = 100.0
+	_airborne = false
+	_hop_vel_y = 0.0
+	_jetpack_recovery_timer = 0.0
+	_jetpack_thrusting = false
 	in_shadow = false
 	headlights_on = false
 	_low_o2_warned = false
@@ -2564,8 +2571,22 @@ var _drift_log_timer: float = 0.0
 
 const HOP_V0 := 2.0
 const LUNAR_GRAVITY := 1.62
+const JETPACK_ACCEL := 4.9
+const JETPACK_MAX_V := 7.0
+const JETPACK_CEIL_M := 40.0
+const JETPACK_BURN_RATE := 3.0
+const JETPACK_REFILL_RATE := 20.0
+const JETPACK_REFILL_RADIUS := 6.0
+const JETPACK_TILT_DEG := 20.0
+const JETPACK_SOFT_LAND_MAX := 2.5
+const JETPACK_HARD_LAND_MAX := 5.0
+const JETPACK_HARD_RECOVER_S := 0.8
 var _airborne: bool = false
 var _hop_vel_y: float = 0.0
+var jetpack_propellant: float = 100.0
+var _jetpack_recovery_timer: float = 0.0
+var _jetpack_thrusting: bool = false
+var _jetpack_plume_timer: float = 0.0
 var _xr_rstick_prev: bool = false
 var _xr_drift_vert: float = 0.0
 
@@ -2576,6 +2597,10 @@ func is_zero_g_drift() -> bool:
 
 func can_hop() -> bool:
 	return mode == Mode.WALKING and _flight_stage == FlightStage.LANDED and not _on_airlock_deck and not _is_belted and not _airborne and not _wake_active
+
+
+func can_jetpack() -> bool:
+	return mode == Mode.WALKING and _flight_stage == FlightStage.LANDED and not _on_airlock_deck and not _is_belted and not _wake_active and jetpack_propellant > 0.0
 
 
 func trigger_hop() -> bool:
@@ -2936,6 +2961,11 @@ func _register_actions() -> void:
 		func() -> bool: return can_hop(),
 		func() -> String: return "CANNOT HOP HERE",
 		func() -> void: trigger_hop()
+	)
+	_registry.register_action("jet_thrust", "JETPACK",
+		func() -> bool: return can_jetpack(),
+		func() -> String: return "OUT OF PROPELLANT" if jetpack_propellant <= 0.0 else "SURFACE ONLY",
+		func() -> void: pass
 	)
 	_registry.register_action("elev_up", "RIDE UP — AIRLOCK DECK",
 		func() -> bool: return mode == Mode.WALKING and not _on_airlock_deck and elev_dir == 0 and elev_y <= ELEVATOR_BOTTOM_Y + 0.8 and _is_on_platform_footprint(player_pos),
@@ -4473,6 +4503,24 @@ func _tick_walking(dt: float) -> void:
 
 	if _rover_exit_latch and not _on_airlock_deck and _rover != null and player_pos.distance_to(rover_pos) > 2.8:
 		_rover_exit_latch = false
+	if _jetpack_recovery_timer > 0.0:
+		_jetpack_recovery_timer = maxf(0.0, _jetpack_recovery_timer - dt)
+		move_in = Vector2.ZERO
+	var xr_jet := _xr_right != null and _xr_right.get_is_active() and (_xr_right.is_button_pressed(&"trigger_click") or _xr_right.get_float(&"trigger") > 0.55)
+	var thrust_held := can_jetpack() and _jetpack_recovery_timer <= 0.0 and (_hud_drive_held == "jetpack" or Input.is_key_pressed(KEY_SPACE) or xr_jet)
+	if thrust_held and not _airborne:
+		_airborne = true
+	if thrust_held != _jetpack_thrusting:
+		_jetpack_thrusting = thrust_held
+		if _audio:
+			_audio.set_jetpack_active(thrust_held)
+		_refresh_hud(true)
+	if mode == Mode.WALKING and not _on_airlock_deck and _flight_stage == FlightStage.LANDED and not thrust_held and jetpack_propellant < 100.0:
+		var near_airlock_ext := Vector2(player_pos.x, player_pos.z).distance_to(Vector2(0.0, AIRLOCK_OUTER_Z)) <= JETPACK_REFILL_RADIUS
+		var near_rover := _rover != null and player_pos.distance_to(rover_pos) <= JETPACK_REFILL_RADIUS
+		if near_airlock_ext or near_rover:
+			jetpack_propellant = minf(100.0, jetpack_propellant + JETPACK_REFILL_RATE * dt)
+
 	var fwd := Vector3(-sin(look_yaw), 0.0, -cos(look_yaw))
 	var right := Vector3(cos(look_yaw), 0.0, -sin(look_yaw))
 	var wish := (right * move_in.x - fwd * move_in.y)
@@ -4527,15 +4575,42 @@ func _tick_walking(dt: float) -> void:
 		if _audio:
 			_audio.set_step_gated(false)
 	elif _airborne:
-		if wish.length() > 0.05:
-			if wish.length() > 1.0:
-				wish = wish.normalized()
-			wish = wish * WALK_SPEED
-			player_vel.x = lerpf(player_vel.x, wish.x, clampf(dt * 2.5, 0.0, 1.0))
-			player_vel.z = lerpf(player_vel.z, wish.z, clampf(dt * 2.5, 0.0, 1.0))
+		if thrust_held:
+			var sc := maxf(_loop.get_rover_speed_scale(), 0.70)
+			var raw_accel := JETPACK_ACCEL * sc
+			var ground_here := sample_terrain_y(player_pos.x, player_pos.z)
+			var agl := maxf(0.0, player_pos.y - ground_here)
+			var ceil_t := clampf((agl - 34.0) / (JETPACK_CEIL_M - 34.0), 0.0, 1.0)
+			var tilt_rad := deg_to_rad(JETPACK_TILT_DEG)
+			var vert_base := raw_accel * cos(tilt_rad) if wish.length() > 0.05 else raw_accel
+			var vert_accel := lerpf(vert_base, LUNAR_GRAVITY, ceil_t)
+			if agl > JETPACK_CEIL_M:
+				vert_accel = minf(vert_accel, LUNAR_GRAVITY * 0.5)
+			if wish.length() > 0.05:
+				var tilt_dir := wish.normalized()
+				var horiz_accel := raw_accel * sin(tilt_rad)
+				player_vel.x = clampf(player_vel.x + tilt_dir.x * horiz_accel * dt, -WALK_SPEED * 2.2, WALK_SPEED * 2.2)
+				player_vel.z = clampf(player_vel.z + tilt_dir.z * horiz_accel * dt, -WALK_SPEED * 2.2, WALK_SPEED * 2.2)
+			_hop_vel_y += vert_accel * dt
+			jetpack_propellant = maxf(0.0, jetpack_propellant - JETPACK_BURN_RATE * dt)
+			if jetpack_propellant <= 0.0:
+				_refresh_hud(true)
+			if agl <= 5.0:
+				_jetpack_plume_timer += dt
+				if _jetpack_plume_timer >= 0.12:
+					_jetpack_plume_timer = 0.0
+					_spawn_hop_dust(Vector3(player_pos.x, ground_here, player_pos.z))
+		else:
+			_jetpack_plume_timer = 0.0
+			if wish.length() > 0.05:
+				if wish.length() > 1.0:
+					wish = wish.normalized()
+				wish = wish * WALK_SPEED
+				player_vel.x = lerpf(player_vel.x, wish.x, clampf(dt * 2.5, 0.0, 1.0))
+				player_vel.z = lerpf(player_vel.z, wish.z, clampf(dt * 2.5, 0.0, 1.0))
 		player_pos.x += player_vel.x * dt
 		player_pos.z += player_vel.z * dt
-		_hop_vel_y -= LUNAR_GRAVITY * dt
+		_hop_vel_y = clampf(_hop_vel_y - LUNAR_GRAVITY * dt, -JETPACK_MAX_V, JETPACK_MAX_V)
 		player_pos.y += _hop_vel_y * dt
 		walk_bob_phase = 0.0
 		if _audio:
@@ -4715,9 +4790,17 @@ func _tick_walking(dt: float) -> void:
 	else:
 		if _airborne:
 			if player_pos.y <= ground_y and _hop_vel_y <= 0.0:
+				var impact_v := absf(_hop_vel_y)
 				player_pos.y = ground_y
 				_hop_vel_y = 0.0
 				_airborne = false
+				if impact_v > JETPACK_HARD_LAND_MAX:
+					print("[JETPACK] CRASH impact_v=%.2f" % impact_v)
+					respawn_at_airlock("jetpack_crash")
+					return
+				elif impact_v > JETPACK_SOFT_LAND_MAX:
+					_jetpack_recovery_timer = JETPACK_HARD_RECOVER_S
+					print("[JETPACK] HARD_LAND impact_v=%.2f recover=%.1fs" % [impact_v, _jetpack_recovery_timer])
 				_spawn_hop_dust(player_pos)
 				if _audio:
 					_audio.play_step(true)
@@ -5697,6 +5780,9 @@ func _refresh_hud(_force: bool) -> void:
 		if mode == Mode.DRIVING:
 			panel.set_stat_label("ctx4", "CARGO")
 			_visor_state.set_stat("ctx4", clampf((r_cargo / 200.0) * 100.0, 0.0, 100.0))
+		elif mode == Mode.WALKING and not _on_airlock_deck:
+			panel.set_stat_label("ctx4", "PROP")
+			_visor_state.set_stat("ctx4", jetpack_propellant)
 		else:
 			panel.set_stat_label("ctx4", "COOLANT")
 			_visor_state.set_stat("ctx4", 100.0)
@@ -5766,6 +5852,7 @@ func _refresh_hud(_force: bool) -> void:
 		else:
 			chips = [
 				{"id": "toggle_scanner", "icon": "radar", "label": "SCAN", "state": "active" if scanner_active else "idle"},
+				{"id": "jetpack", "icon": "hop", "label": "JET", "state": "disabled" if not can_jetpack() else ("active" if _jetpack_thrusting else "idle")},
 				{"id": "headlamp", "icon": "lamp", "label": "LAMP", "state": "active" if headlights_on else "idle"},
 				{"id": "hop", "icon": "hop", "label": "HOP", "state": "idle" if can_hop() else "disabled"},
 				{"id": "drop_marker", "icon": "drop", "label": "MARK", "state": "idle"},
@@ -5930,6 +6017,8 @@ func sit_cabin_seat() -> void:
 	if _player_deck != 0:
 		return
 	_is_belted = true
+	_cancel_click_move("sit_seat")
+	player_vel = Vector3.ZERO
 	player_pos = FLOAT_SEAT_PORT_POS
 	if _float_cabin:
 		_float_cabin.animate_unbuckle(0.0)

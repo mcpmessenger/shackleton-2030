@@ -139,7 +139,7 @@ def main():
         poll_until(lambda: not bool(get_prop(mcp, "SurfaceScene", "_is_belted")), 5.0, "unbuckled_landed")
         cam_path = "MenuXROrigin/MenuXRCamera"
         hatch_pos = get_prop(mcp, "SurfaceScene/HlsShipRoot/FloatFloorHatchTransit", "global_position")
-        for _ in range(14):
+        for _ in range(20):
             behind = call_m(mcp, cam_path, "is_position_behind", [hatch_pos])
             hs = parse_vec(call_m(mcp, cam_path, "unproject_position", [hatch_pos]))
             if not behind and 540 <= hs[0] <= 700 and 240 <= hs[1] <= 420:

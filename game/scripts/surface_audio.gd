@@ -11,6 +11,7 @@ class_name SurfaceAudio
 
 var _elev_player: AudioStreamPlayer
 var _rover_player: AudioStreamPlayer
+var _jetpack_player: AudioStreamPlayer
 var _step_player: AudioStreamPlayer
 var _action_player: AudioStreamPlayer
 var _chime_player: AudioStreamPlayer
@@ -19,6 +20,7 @@ var _rng := RandomNumberGenerator.new()
 # MCP-observable active flags
 var elev_audio_active: bool = false
 var rover_audio_active: bool = false
+var jetpack_audio_active: bool = false
 var step_audio_gated: bool = false
 var companion_step_audio_active: bool = false
 
@@ -38,6 +40,12 @@ func _ready() -> void:
 	_rover_player.stream = _make_hum_loop(92.0, 184.0, 2.0) # 2.0 s steady drive hum
 	_rover_player.volume_db = -80.0
 	add_child(_rover_player)
+
+	_jetpack_player = AudioStreamPlayer.new()
+	_jetpack_player.bus = cond_bus
+	_jetpack_player.stream = _make_hum_loop(52.0, 104.0, 2.0) # 2.0 s steady suit-conducted thruster rumble
+	_jetpack_player.volume_db = -14.0
+	add_child(_jetpack_player)
 
 	_step_player = AudioStreamPlayer.new()
 	_step_player.bus = cond_bus
@@ -110,9 +118,22 @@ func play_chime() -> void:
 		_chime_player.play()
 
 
+func set_jetpack_active(active: bool) -> void:
+	jetpack_audio_active = active
+	if not _jetpack_player:
+		return
+	if active:
+		if not _jetpack_player.playing:
+			_jetpack_player.play()
+	else:
+		if _jetpack_player.playing:
+			_jetpack_player.stop()
+
+
 func stop_all() -> void:
 	set_elevator(false, false)
 	set_rover_speed(0.0, false)
+	set_jetpack_active(false)
 	step_audio_gated = false
 
 
