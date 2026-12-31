@@ -2382,6 +2382,10 @@ func _on_hud_button(btn_id: String) -> void:
 		exit_rover()
 	elif btn_id == "rover_fwd" or btn_id == "rover_rev" or btn_id == "rover_left" or btn_id == "rover_right":
 		pass  # hold-to-drive handled continuously while pressed in _gather_move_input()
+	elif btn_id == "drift_rise" or btn_id == "drift_sink":
+		pass  # hold-to-drift handled continuously while pressed in _tick_walking()
+	elif btn_id == "hop":
+		_registry.execute("hop")
 	elif btn_id == "reset_airlock":
 		_registry.execute("respawn_airlock")
 	elif btn_id == "menu":
@@ -2545,6 +2549,60 @@ func respawn_at_airlock(reason: String = "manual", announce: bool = true) -> voi
 
 
 var _elev_step_until_ms: int = 0
+var _drift_log_timer: float = 0.0
+
+const HOP_V0 := 2.0
+const LUNAR_GRAVITY := 1.62
+var _airborne: bool = false
+var _hop_vel_y: float = 0.0
+var _xr_rstick_prev: bool = false
+var _xr_drift_vert: float = 0.0
+
+
+func is_zero_g_drift() -> bool:
+	return _on_airlock_deck and _player_deck == 0 and not _is_belted and _flight_stage == FlightStage.ORBIT_HOLD
+
+
+func can_hop() -> bool:
+	return mode == Mode.WALKING and _flight_stage == FlightStage.LANDED and not _on_airlock_deck and not _is_belted and not _airborne and not _wake_active
+
+
+func trigger_hop() -> bool:
+	if not can_hop():
+		return false
+	var sc := maxf(_loop.get_rover_speed_scale(), 0.70)
+	_hop_vel_y = HOP_V0 * sc
+	_airborne = true
+	_spawn_hop_dust(player_pos)
+	print("[HOP] TAKEOFF v0=%.2f sc=%.2f pos=(%.2f,%.2f,%.2f)" % [_hop_vel_y, sc, player_pos.x, player_pos.y, player_pos.z])
+	_refresh_hud(true)
+	return true
+
+
+func _spawn_hop_dust(pos: Vector3) -> void:
+	if not is_inside_tree():
+		return
+	var p := CPUParticles3D.new()
+	p.one_shot = true
+	p.explosiveness = 0.9
+	p.amount = 14
+	p.lifetime = 0.70
+	p.direction = Vector3(0.0, 1.0, 0.0)
+	p.spread = 65.0
+	p.initial_velocity_min = 0.6
+	p.initial_velocity_max = 1.6
+	p.gravity = Vector3(0.0, -LUNAR_GRAVITY, 0.0)
+	var m := BoxMesh.new()
+	m.size = Vector3(0.06, 0.06, 0.06)
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.55, 0.56, 0.58, 0.85)
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.material = mat
+	p.mesh = m
+	p.position = pos + Vector3(0.0, 0.05, 0.0)
+	p.emitting = true
+	add_child(p)
+	get_tree().create_timer(1.2).timeout.connect(p.queue_free)
 
 
 func call_elevator(end_name: String) -> void:
@@ -2849,6 +2907,21 @@ func _register_actions() -> void:
 			return "DESCENT IN PROGRESS — STAY BELTED" if _flight_stage in [FlightStage.DESCEND_RAIL, FlightStage.DESCEND_QUIET, FlightStage.DESCEND_AUTOLAND] else "SEATBELT RELEASED",
 		func() -> void:
 			unbuckle_cabin_seat()
+	)
+	_registry.register_action("drift_rise", "RISE",
+		func() -> bool: return is_zero_g_drift(),
+		func() -> String: return "NOT IN ZERO-G DRIFT",
+		func() -> void: pass
+	)
+	_registry.register_action("drift_sink", "SINK",
+		func() -> bool: return is_zero_g_drift(),
+		func() -> String: return "NOT IN ZERO-G DRIFT",
+		func() -> void: pass
+	)
+	_registry.register_action("hop", "HOP",
+		func() -> bool: return can_hop(),
+		func() -> String: return "CANNOT HOP HERE",
+		func() -> void: trigger_hop()
 	)
 	_registry.register_action("elev_up", "RIDE UP — AIRLOCK DECK",
 		func() -> bool: return mode == Mode.WALKING and not _on_airlock_deck and elev_dir == 0 and elev_y <= ELEVATOR_BOTTOM_Y + 0.8 and _is_on_platform_footprint(player_pos),
@@ -3613,6 +3686,8 @@ func _input(event: InputEvent) -> void:
 			respawn_at_airlock("key_r")
 		elif kc == KEY_M:
 			if _registry: _registry.execute("menu")
+		elif kc == KEY_SPACE:
+			if can_hop() and _registry: _registry.execute("hop")
 		elif kc == KEY_P and OS.is_debug_build():
 			if _registry: _registry.execute("test_complete_phase")
 		elif kc == KEY_ESCAPE and _locked_panel and _locked_panel.visible:
@@ -3766,7 +3841,16 @@ func _process(delta: float) -> void:
 				l_raw.x, l_raw.y, r_raw.x, r_raw.y, player_pos.x, player_pos.y, player_pos.z, _player_deck
 			])
 
+	_xr_drift_vert = 0.0
 	if _xr_right and _xr_right.get_is_active():
+		if is_zero_g_drift():
+			var r_vec := _xr_right.get_vector2(&"primary")
+			if absf(r_vec.y) > XR_STICK_DEADZONE:
+				_xr_drift_vert = clampf(r_vec.y, -1.0, 1.0)
+		var rstick_click := _xr_right.is_button_pressed(&"primary_click")
+		if rstick_click and not _xr_rstick_prev and not menu_open and can_hop():
+			_registry.execute("hop")
+		_xr_rstick_prev = rstick_click
 		var xr_interact := _xr_right.is_button_pressed(&"ax_button") or _xr_right.is_button_pressed(&"trigger_click") or _xr_right.get_float(&"trigger") > 0.45
 		if xr_interact and not _prev_xr_interact:
 			_interact_nearest()
@@ -4222,20 +4306,55 @@ func _tick_walking(dt: float) -> void:
 	var fwd := Vector3(-sin(look_yaw), 0.0, -cos(look_yaw))
 	var right := Vector3(cos(look_yaw), 0.0, -sin(look_yaw))
 	var wish := (right * move_in.x - fwd * move_in.y)
-	var is_zero_g_drift := (_on_airlock_deck and _player_deck == 0 and not _is_belted and _flight_stage == FlightStage.ORBIT_HOLD)
+	var is_zero_g_drift := is_zero_g_drift()
+	if _player_deck == 0 and not _is_belted:
+		_drift_log_timer += dt
+		if _drift_log_timer >= 1.0:
+			_drift_log_timer = 0.0
+			_log_drift_state()
 	if is_zero_g_drift:
+		var look_b := _look.get_basis(0.0) if _look else Basis.from_euler(Vector3(look_pitch, look_yaw, 0.0))
+		var fwd_3d := (-look_b.z).normalized()
+		var right_3d := look_b.x.normalized()
+		var vert_in := (1.0 if _hud_drive_held == "drift_rise" else 0.0) - (1.0 if _hud_drive_held == "drift_sink" else 0.0) + _xr_drift_vert
+		var wish_3d := right_3d * move_in.x - fwd_3d * move_in.y + Vector3(0.0, vert_in, 0.0)
+		if wish_3d.length() > 0.05:
+			if wish_3d.length() > 1.0:
+				wish_3d = wish_3d.normalized()
+			wish_3d = wish_3d * (WALK_SPEED * 0.72)
+			player_vel = player_vel.lerp(wish_3d, clampf(dt * 2.2, 0.0, 1.0))
+		else:
+			player_vel = player_vel.lerp(Vector3.ZERO, clampf(dt * 0.65, 0.0, 1.0))
+		player_pos += player_vel * dt
+		# Soft vertical bounds inside float cabin: floor + 0.35 m to ceiling - 0.45 m
+		var y_min := FLOAT_CABIN_Y + 0.35
+		var y_max := FLOAT_CABIN_Y + 4.20 - 0.45
+		if player_pos.y < y_min:
+			player_vel.y += (y_min - player_pos.y) * 8.0 * dt
+			if player_vel.y < 0.0:
+				player_vel.y = lerpf(player_vel.y, 0.0, clampf(dt * 6.0, 0.0, 1.0))
+		elif player_pos.y > y_max:
+			player_vel.y -= (player_pos.y - y_max) * 8.0 * dt
+			if player_vel.y > 0.0:
+				player_vel.y = lerpf(player_vel.y, 0.0, clampf(dt * 6.0, 0.0, 1.0))
+		player_pos.y = clampf(player_pos.y, FLOAT_CABIN_Y + 0.10, FLOAT_CABIN_Y + 4.10)
+		walk_bob_phase = 0.0
+		if _audio:
+			_audio.set_step_gated(false)
+	elif _airborne:
 		if wish.length() > 0.05:
 			if wish.length() > 1.0:
 				wish = wish.normalized()
-			wish = wish * (WALK_SPEED * 0.72)
-			player_vel.x = lerpf(player_vel.x, wish.x, clampf(dt * 2.2, 0.0, 1.0))
-			player_vel.z = lerpf(player_vel.z, wish.z, clampf(dt * 2.2, 0.0, 1.0))
-		else:
-			player_vel.x = lerpf(player_vel.x, 0.0, clampf(dt * 0.65, 0.0, 1.0))
-			player_vel.z = lerpf(player_vel.z, 0.0, clampf(dt * 0.65, 0.0, 1.0))
+			wish = wish * WALK_SPEED
+			player_vel.x = lerpf(player_vel.x, wish.x, clampf(dt * 2.5, 0.0, 1.0))
+			player_vel.z = lerpf(player_vel.z, wish.z, clampf(dt * 2.5, 0.0, 1.0))
 		player_pos.x += player_vel.x * dt
 		player_pos.z += player_vel.z * dt
+		_hop_vel_y -= LUNAR_GRAVITY * dt
+		player_pos.y += _hop_vel_y * dt
 		walk_bob_phase = 0.0
+		if _audio:
+			_audio.set_step_gated(false)
 	elif wish.length() > 0.05:
 		if wish.length() > 1.0:
 			wish = wish.normalized()
@@ -4248,13 +4367,16 @@ func _tick_walking(dt: float) -> void:
 		step_audio_timer += dt
 		if step_audio_timer >= 0.68:
 			step_audio_timer = 0.0
-			_audio.play_step(true)
-		_audio.set_step_gated(true)
+			if _audio:
+				_audio.play_step(true)
+		if _audio:
+			_audio.set_step_gated(true)
 		dust_pct = minf(100.0, dust_pct + dt * 0.45)
 	else:
 		player_vel.x = 0.0
 		player_vel.z = 0.0
-		_audio.set_step_gated(false)
+		if _audio:
+			_audio.set_step_gated(false)
 		walk_bob_phase = move_toward(walk_bob_phase, 0.0, dt * 4.0)
 
 	# Upper-deck / elevator continuity at y = 35.0 m (airlock deck <-> elevator platform)
@@ -4278,9 +4400,7 @@ func _tick_walking(dt: float) -> void:
 				if fc_r.length() > 3.55:
 					fc_r = fc_r.normalized() * 3.55
 					player_pos.x = fc_r.x; player_pos.z = fc_r.y
-				if _flight_stage == FlightStage.ORBIT_HOLD:
-					player_pos.y = FLOAT_CABIN_Y + 0.14 + 0.04 * sin(_total_t * 1.1)
-				else:
+				if not is_zero_g_drift:
 					player_pos.y = FLOAT_CABIN_Y
 			if _companion and not _script_cam_override:
 				var ctgt0 := Vector3(0.95, FLOAT_CABIN_Y + 0.12, -1.65)
@@ -4408,7 +4528,18 @@ func _tick_walking(dt: float) -> void:
 			print("[EVA] ELEVATOR_BOARD end=bottom pos=(%.2f,%.2f,%.2f)" % [player_pos.x, player_pos.y, player_pos.z])
 		_was_on_platform = true
 	else:
-		player_pos.y = ground_y
+		if _airborne:
+			if player_pos.y <= ground_y and _hop_vel_y <= 0.0:
+				player_pos.y = ground_y
+				_hop_vel_y = 0.0
+				_airborne = false
+				_spawn_hop_dust(player_pos)
+				if _audio:
+					_audio.play_step(true)
+				print("[HOP] LAND pos=(%.2f,%.2f,%.2f)" % [player_pos.x, player_pos.y, player_pos.z])
+				_refresh_hud(true)
+		else:
+			player_pos.y = ground_y
 		if _was_on_platform:
 			_complete_bottom_exit()
 		else:
@@ -5363,6 +5494,17 @@ func _refresh_hud(_force: bool) -> void:
 				btns.append({"id": "unbuckle_seatbelt", "label": "UNBUCKLE", "rect": Rect2(22, 232, 250, 54), "accent": true})
 				btns.append({"id": "voice_ptt", "label": "TALK", "rect": Rect2(282, 232, 140, 54)})
 				btns.append({"id": "menu", "label": "M · MENU", "rect": Rect2(432, 232, 170, 54)})
+			elif is_zero_g_drift():
+				var ctx_z := _interact.resolve_active(player_pos)
+				btns.append({"id": "drift_rise", "label": "RISE", "rect": Rect2(22, 232, 108, 54), "accent": _hud_drive_held == "drift_rise"})
+				btns.append({"id": "drift_sink", "label": "SINK", "rect": Rect2(136, 232, 108, 54), "accent": _hud_drive_held == "drift_sink"})
+				if not ctx_z.is_empty():
+					btns.append({"id": "ctx_interact", "label": "F · " + str(ctx_z["label"]), "rect": Rect2(250, 232, 240, 54), "accent": true})
+					btns.append({"id": "voice_ptt", "label": "TALK", "rect": Rect2(496, 232, 100, 54)})
+					btns.append({"id": "menu", "label": "M · MENU", "rect": Rect2(602, 232, 116, 54)})
+				else:
+					btns.append({"id": "voice_ptt", "label": "TALK", "rect": Rect2(250, 232, 220, 54)})
+					btns.append({"id": "menu", "label": "M · MENU", "rect": Rect2(476, 232, 242, 54)})
 			else:
 				var ctx := _interact.resolve_active(player_pos)
 				if not ctx.is_empty():
@@ -5390,19 +5532,21 @@ func _refresh_hud(_force: bool) -> void:
 			var ctx_sf := _interact.resolve_active(player_pos)
 			if not ctx_sf.is_empty():
 				btns = [
-					{"id": "ctx_interact", "label": "F · " + str(ctx_sf["label"]), "rect": Rect2(22, 232, 210, 54), "accent": true},
-					{"id": "toggle_scanner", "label": "C · SCAN (%s)" % ("ON" if scanner_active else "OFF"), "rect": Rect2(238, 232, 134, 54), "accent": scanner_active},
-					{"id": "drop_marker", "label": "B · MARK (%d)" % _survey_markers.size(), "rect": Rect2(378, 232, 120, 54)},
-					{"id": "headlights", "label": "L · LAMP", "rect": Rect2(504, 232, 102, 54)},
-					{"id": "menu", "label": "M · MENU", "rect": Rect2(612, 232, 106, 54)},
+					{"id": "ctx_interact", "label": "F · " + str(ctx_sf["label"]), "rect": Rect2(22, 232, 196, 54), "accent": true},
+					{"id": "toggle_scanner", "label": "C · SCAN (%s)" % ("ON" if scanner_active else "OFF"), "rect": Rect2(224, 232, 124, 54), "accent": scanner_active},
+					{"id": "drop_marker", "label": "B · MARK (%d)" % _survey_markers.size(), "rect": Rect2(354, 232, 108, 54)},
+					{"id": "hop", "label": "HOP", "rect": Rect2(468, 232, 74, 54)},
+					{"id": "headlights", "label": "L · LAMP", "rect": Rect2(548, 232, 84, 54)},
+					{"id": "menu", "label": "M · MENU", "rect": Rect2(638, 232, 80, 54)},
 				]
 			else:
 				btns = [
-					{"id": "toggle_scanner", "label": "C · SCAN (%s)" % ("ON" if scanner_active else "OFF"), "rect": Rect2(22, 232, 180, 54), "accent": scanner_active},
-					{"id": "drop_marker", "label": "B · MARK (%d)" % _survey_markers.size(), "rect": Rect2(208, 232, 166, 54)},
-					{"id": "headlights", "label": "L · LAMP", "rect": Rect2(380, 232, 120, 54)},
-					{"id": "voice_ptt", "label": "TALK", "rect": Rect2(506, 232, 96, 54)},
-					{"id": "menu", "label": "M · MENU", "rect": Rect2(608, 232, 110, 54)},
+					{"id": "toggle_scanner", "label": "C · SCAN (%s)" % ("ON" if scanner_active else "OFF"), "rect": Rect2(22, 232, 166, 54), "accent": scanner_active},
+					{"id": "drop_marker", "label": "B · MARK (%d)" % _survey_markers.size(), "rect": Rect2(194, 232, 150, 54)},
+					{"id": "hop", "label": "HOP", "rect": Rect2(350, 232, 84, 54)},
+					{"id": "headlights", "label": "L · LAMP", "rect": Rect2(440, 232, 100, 54)},
+					{"id": "voice_ptt", "label": "TALK", "rect": Rect2(546, 232, 80, 54)},
+					{"id": "menu", "label": "M · MENU", "rect": Rect2(632, 232, 86, 54)},
 				]
 
 		var trend_glyph := "▲" if _scan_trend == "RISING" else ("▼" if _scan_trend == "FALLING" else "—")
@@ -5575,8 +5719,11 @@ func unbuckle_cabin_seat() -> void:
 	if _float_cabin:
 		_float_cabin.set_seatbelt_visible(false, "seat_port")
 		_float_cabin.animate_unbuckle(1.0)
-	player_pos = Vector3(-1.15, FLOAT_CABIN_Y, 1.10)
+	var start_y := FLOAT_CABIN_Y + 0.35 if _flight_stage == FlightStage.ORBIT_HOLD else FLOAT_CABIN_Y
+	player_pos = Vector3(-1.15, start_y, 1.10)
 	print("[SEAT] UNBUCKLED deck=float_cabin pos=(%.2f,%.2f,%.2f)" % [player_pos.x, player_pos.y, player_pos.z])
+	_drift_log_timer = 0.0
+	_log_drift_state()
 	_update_guide_light()
 	_refresh_hud(true)
 
@@ -5682,6 +5829,12 @@ func _fit_hls_legs_to_terrain() -> void:
 	hls_leg_extensions = exts
 	hls_leg_errors_m = errs
 	print("[HLS] LEG_FIT ext=%s err_m=%s" % [str(exts), str(errs)])
+
+
+func _log_drift_state() -> void:
+	print("[DRIFT] stage=%d deck=%d on_deck=%s belted=%s zero_g=%s" % [
+		_flight_stage, _player_deck, str(_on_airlock_deck), str(_is_belted), str(is_zero_g_drift())
+	])
 
 
 func _style_hls_interior_viewport() -> void:

@@ -66,6 +66,8 @@ func test_every_registered_action_has_player_surface_or_whitelist() -> void:
 		"headlights": true,
 		"menu": true,
 		"respawn_airlock": true,
+		"drift_rise": true,
+		"drift_sink": true,
 		"extract_regolith": interact_body.contains("_start_extraction"),
 	}
 

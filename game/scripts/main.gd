@@ -882,7 +882,7 @@ func _process_menu_interaction() -> void:
 			var hold_btn := ""
 			if best_mon == hud_panel_hold and hud_panel_hold.has_method("get_button_at_uv"):
 				hold_btn = str(hud_panel_hold.call("get_button_at_uv", best_hit["uv"]))
-			var is_hold_drive := hold_btn in ["rover_fwd", "rover_rev", "rover_left", "rover_right"]
+			var is_hold_drive := hold_btn in ["rover_fwd", "rover_rev", "rover_left", "rover_right", "drift_rise", "drift_sink"]
 			if active_scene and active_scene.has_method("set_hud_hold"):
 				active_scene.call("set_hud_hold", hold_btn if (is_hold_drive and (_lmb_down or non_mouse_pressed)) else "")
 			if click_just_fired and is_hold_drive:
