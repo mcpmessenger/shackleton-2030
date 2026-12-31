@@ -785,7 +785,7 @@ func _input(event: InputEvent) -> void:
 
 
 func _process_menu_interaction() -> void:
-	var panel: BeatPanel = active_scene.get("panel") if active_scene else null
+	var panel: Node3D = active_scene.get("panel") if active_scene else null
 	if panel == null:
 		return
 	var r_active := menu_right.get_is_active()
@@ -878,7 +878,7 @@ func _process_menu_interaction() -> void:
 			else:
 				m.clear_hover()
 		if best_mon != null:
-			var hud_panel_hold: BeatPanel = active_scene.get("panel") if active_scene else null
+			var hud_panel_hold: Node3D = active_scene.get("panel") if active_scene else null
 			var hold_btn := ""
 			if best_mon == hud_panel_hold and hud_panel_hold.has_method("get_button_at_uv"):
 				hold_btn = str(hud_panel_hold.call("get_button_at_uv", best_hit["uv"]))
@@ -890,7 +890,7 @@ func _process_menu_interaction() -> void:
 				_prev_lmb_down = _lmb_down
 				return
 			if click_just_fired and menu_overlay:
-				var hud_panel: BeatPanel = active_scene.get("panel") if active_scene else null
+				var hud_panel: Node3D = active_scene.get("panel") if active_scene else null
 				if best_mon == hud_panel or str(best_mon.get("display_id")) == "hatch_locked_panel":
 					var hud_res: Dictionary = best_mon.handle_tap(best_hit["uv"], true)
 					if not str(hud_res.get("ctrl", "")).is_empty() or str(best_mon.get("display_id")) == "hatch_locked_panel":

@@ -1,0 +1,268 @@
+class_name VisorHudPanel
+extends Node3D
+
+## 1600x900 VisorKit HUD + TilePanel mounted as a head-locked 3D SubViewport quad.
+## Implements the monitor interface expected by main.gd (raycast_uv, handle_tap,
+## get_button_at_uv, set_hover_uv, clear_hover) while routing all UI through VisorState.
+
+const VP_W := 1600
+const VP_H := 900
+
+var display_id: String = "unit_hud_panel"
+var panel_size: Vector2 = Vector2(1.48, 0.8325)
+
+var state: VisorState
+var card: VisorMissionCard
+var strip: VisorStatusStrip
+var pill: VisorPromptPill
+var rail: VisorChipRail
+var tile_panel: VisorTilePanel
+
+var _viewport: SubViewport
+var _quad: MeshInstance3D
+var _clock_dot: VisorTilePanel.Dot
+var _clock_status_lbl: Label
+var _clock_time_lbl: Label
+
+
+func build() -> void:
+	_viewport = SubViewport.new()
+	_viewport.name = "Viewport"
+	_viewport.size = Vector2i(VP_W, VP_H)
+	_viewport.transparent_bg = true
+	_viewport.disable_3d = true
+	_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	add_child(_viewport)
+
+	var root := Control.new()
+	root.name = "Root"
+	root.size = Vector2(VP_W, VP_H)
+	root.custom_minimum_size = Vector2(VP_W, VP_H)
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_viewport.add_child(root)
+
+	card = VisorMissionCard.new()
+	card.name = "MissionCard"
+	card.position = Vector2(40, 36)
+	root.add_child(card)
+
+	var clock := _build_clock_chip()
+	clock.name = "ClockChip"
+	clock.position = Vector2(1252, 36)
+	root.add_child(clock)
+
+	strip = VisorStatusStrip.new()
+	strip.name = "StatusStrip"
+	strip.position = Vector2(40, 756)
+	strip.register_stat("o2", "o2", "O2", "low_bad")
+	strip.register_stat("power", "bolt", "POWER", "low_bad")
+	strip.register_stat("dust", "dust", "DUST", "high_bad")
+	strip.register_stat("ctx4", "drop", "COOLANT", "low_bad")
+	root.add_child(strip)
+
+	pill = VisorPromptPill.new()
+	pill.name = "PromptPill"
+	pill.position = Vector2(585, 664)
+	pill.clear_prompt()
+	root.add_child(pill)
+
+	rail = VisorChipRail.new()
+	rail.name = "ChipRail"
+	rail.position = Vector2(996, 756)
+	root.add_child(rail)
+
+	tile_panel = VisorTilePanel.new()
+	tile_panel.name = "TilePanel"
+	tile_panel.position = Vector2(330, 110)
+	tile_panel.close_panel()
+	root.add_child(tile_panel)
+
+	state = VisorState.new()
+	state.bind(card, strip, pill, rail, tile_panel)
+
+	var qm := QuadMesh.new()
+	qm.size = panel_size
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.no_depth_test = true
+	mat.render_priority = 12
+	mat.albedo_texture = _viewport.get_texture()
+	_quad = MeshInstance3D.new()
+	_quad.mesh = qm
+	_quad.material_override = mat
+	_quad.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_quad)
+
+
+func _build_clock_chip() -> PanelContainer:
+	var pc := PanelContainer.new()
+	pc.add_theme_stylebox_override("panel", VisorTheme.panel())
+	pc.custom_minimum_size = Vector2(308, 68)
+	pc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pc.add_child(row)
+	_clock_dot = VisorTilePanel.Dot.new(VisorTheme.GREEN)
+	row.add_child(_clock_dot)
+	_clock_status_lbl = VisorTheme.label("NOMINAL", 23, VisorTheme.INK, true)
+	_clock_status_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	row.add_child(_clock_status_lbl)
+	_clock_time_lbl = VisorTheme.label("T+ 00:00", 23, VisorTheme.MUTED, true)
+	_clock_time_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	row.add_child(_clock_time_lbl)
+	return pc
+
+
+func set_terminal_open(is_open: bool) -> void:
+	var show_hud := not is_open
+	if card:
+		card.visible = show_hud
+	if strip:
+		strip.visible = show_hud
+	if pill and is_open:
+		pill.visible = false
+	if rail:
+		rail.visible = show_hud
+
+
+func set_clock(status_word: String, status_state: String, clock_text: String) -> void:
+	if _clock_status_lbl:
+		_clock_status_lbl.text = status_word
+	if _clock_time_lbl:
+		_clock_time_lbl.text = clock_text
+	if _clock_dot:
+		var col := VisorTheme.GREEN
+		if status_state == "warning":
+			col = VisorTheme.RED
+		elif status_state == "caution":
+			col = VisorTheme.AMBER
+		_clock_dot.color = col
+		_clock_dot.queue_redraw()
+
+
+func set_stat_label(stat_id: String, stat_label: String) -> void:
+	if strip == null or not strip._cells.has(stat_id):
+		return
+	var row_node := strip.get_child(0)
+	if row_node == null:
+		return
+	var keys := strip._cells.keys()
+	var idx := keys.find(stat_id)
+	if idx >= 0 and idx < row_node.get_child_count():
+		var cell := row_node.get_child(idx)
+		if cell.get_child_count() > 0:
+			var top := cell.get_child(0)
+			if top.get_child_count() > 1 and top.get_child(1) is Label:
+				(top.get_child(1) as Label).text = stat_label
+
+
+func raycast_uv(ray_orig: Vector3, ray_dir: Vector3, max_dist: float = 4.0) -> Dictionary:
+	if not visible:
+		return {"hit": false}
+	var inv := global_transform.affine_inverse()
+	var o := inv * ray_orig
+	var d := (inv.basis * ray_dir).normalized()
+	if absf(d.z) < 0.0001:
+		return {"hit": false}
+	var t := -o.z / d.z
+	if t <= 0.01 or t > max_dist:
+		return {"hit": false}
+	var p := o + d * t
+	var u := (p.x / panel_size.x) + 0.5
+	var v := 0.5 - (p.y / panel_size.y)
+	if u < 0.0 or u > 1.0 or v < 0.0 or v > 1.0:
+		return {"hit": false}
+	var uv := Vector2(u, v)
+	var px := _px_from_uv(uv)
+	if tile_panel != null and tile_panel.visible:
+		if not tile_panel.get_global_rect().has_point(px) and _hit_control_id(px).is_empty():
+			return {"hit": false}
+	else:
+		if _hit_control_id(px).is_empty():
+			return {"hit": false}
+	return {"hit": true, "dist": t, "uv": uv}
+
+
+func _px_from_uv(uv: Vector2) -> Vector2:
+	return Vector2(uv.x * float(VP_W), uv.y * float(VP_H))
+
+
+func _hit_control_id(px: Vector2) -> String:
+	if tile_panel != null and tile_panel.visible:
+		if tile_panel._back_btn != null and tile_panel._back_btn.visible:
+			if tile_panel._back_btn.get_global_rect().has_point(px):
+				return "__back"
+		if tile_panel._grid != null:
+			for i in range(tile_panel._grid.get_child_count()):
+				var ch := tile_panel._grid.get_child(i) as Control
+				if ch != null and ch.get_global_rect().has_point(px):
+					if i < tile_panel._tiles.size():
+						var t_def: Dictionary = tile_panel._tiles[i]
+						if str(t_def.get("state", "idle")) != "disabled":
+							return str(t_def.get("id", ""))
+		return ""
+	if rail != null:
+		for i in range(rail.get_child_count()):
+			var ch := rail.get_child(i) as Control
+			if ch != null and ch.get_global_rect().has_point(px):
+				if i < rail._chips.size():
+					var c_def: Dictionary = rail._chips[i]
+					if str(c_def.get("state", "idle")) != "disabled":
+						return str(c_def.get("id", ""))
+	if pill != null and pill.visible and pill.get_global_rect().has_point(px):
+		return "ctx_interact"
+	return ""
+
+
+func get_button_at_uv(uv: Vector2) -> String:
+	return _hit_control_id(_px_from_uv(uv))
+
+
+func get_chip_uv(ctrl_id: String) -> Vector2:
+	if tile_panel != null and tile_panel.visible:
+		if ctrl_id == "__back" and tile_panel._back_btn != null:
+			var r := tile_panel._back_btn.get_global_rect()
+			return Vector2((r.position.x + r.size.x * 0.5) / float(VP_W), (r.position.y + r.size.y * 0.5) / float(VP_H))
+		if tile_panel._grid != null:
+			for i in range(mini(tile_panel._grid.get_child_count(), tile_panel._tiles.size())):
+				if str(tile_panel._tiles[i].get("id", "")) == ctrl_id:
+					var r := (tile_panel._grid.get_child(i) as Control).get_global_rect()
+					return Vector2((r.position.x + r.size.x * 0.5) / float(VP_W), (r.position.y + r.size.y * 0.5) / float(VP_H))
+	if rail != null:
+		for i in range(mini(rail.get_child_count(), rail._chips.size())):
+			if str(rail._chips[i].get("id", "")) == ctrl_id:
+				var r := (rail.get_child(i) as Control).get_global_rect()
+				return Vector2((r.position.x + r.size.x * 0.5) / float(VP_W), (r.position.y + r.size.y * 0.5) / float(VP_H))
+	if ctrl_id == "ctx_interact" and pill != null and pill.visible:
+		var r := pill.get_global_rect()
+		return Vector2((r.position.x + r.size.x * 0.5) / float(VP_W), (r.position.y + r.size.y * 0.5) / float(VP_H))
+	return Vector2(-1.0, -1.0)
+
+
+func set_hover_uv(uv: Vector2) -> void:
+	if _viewport == null:
+		return
+	var ev := InputEventMouseMotion.new()
+	ev.position = _px_from_uv(uv)
+	_viewport.push_input(ev)
+
+
+func clear_hover() -> void:
+	if _viewport == null:
+		return
+	var ev := InputEventMouseMotion.new()
+	ev.position = Vector2(-10.0, -10.0)
+	_viewport.push_input(ev)
+
+
+func handle_tap(uv: Vector2, _is_button_only: bool = false) -> Dictionary:
+	var px := _px_from_uv(uv)
+	var cid := _hit_control_id(px)
+	if not cid.is_empty():
+		print("[DISPLAY] TAP id=%s ctrl=%s state=PRESSED" % [display_id, cid])
+		if state != null:
+			state.action_requested.emit(cid)
+		return {"ctrl": cid}
+	return {}

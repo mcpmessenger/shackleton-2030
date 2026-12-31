@@ -16,8 +16,10 @@ KEY_W = 87
 def hud_btn_screen_pt(mcp, rx, ry, rw, rh):
     hud_path = "SurfaceScene/EvaHeadRig/UnitHudPanel"
     psize = parse_vec(get_prop(mcp, hud_path, "panel_size"))
+    ctrl_id = "drift_rise" if rx == 22 else "drift_sink"
+    uv = parse_vec(call_m(mcp, hud_path, "get_chip_uv", [ctrl_id]))
     wpt = call_m(mcp, hud_path, "to_global", [
-        v3(((rx + rw * 0.5) / 740.0 - 0.5) * psize[0], (0.5 - (ry + rh * 0.5) / 400.0) * psize[1], 0.0)
+        v3((uv[0] - 0.5) * psize[0], (0.5 - uv[1]) * psize[1], 0.0)
     ])
     return parse_vec(call_m(mcp, "MenuXROrigin/MenuXRCamera", "unproject_position", [wpt]))
 

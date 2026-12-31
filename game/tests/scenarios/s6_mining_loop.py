@@ -149,12 +149,20 @@ def drive_to(mcp, target_x, target_z, stop_dist=8.0, timeout=140.0, dark_shot_x=
 def click_hud_rect(mcp, rx, ry, rw, rh):
     hud_path = "SurfaceScene/EvaHeadRig/UnitHudPanel"
     psize = parse_vec(get_prop(mcp, hud_path, "panel_size"))
+    if rx == 22 and ry == 232:
+        ctrl_id = "unbuckle_seatbelt"
+    elif rx == 174:
+        ctrl_id = "drop_marker"
+    elif rx == 448:
+        ctrl_id = "exit_rover"
+    else:
+        raise RuntimeError(f"Unknown HUD rect ({rx},{ry},{rw},{rh})")
+    uv = parse_vec(call_m(mcp, hud_path, "get_chip_uv", [ctrl_id]))
     wpt = call_m(mcp, hud_path, "to_global", [
-        v3(((rx + rw * 0.5) / 740.0 - 0.5) * psize[0],
-           (0.5 - (ry + rh * 0.5) / 400.0) * psize[1], 0.0)
+        v3((uv[0] - 0.5) * psize[0], (0.5 - uv[1]) * psize[1], 0.0)
     ])
     pt = parse_vec(call_m(mcp, "MenuXROrigin/MenuXRCamera", "unproject_position", [wpt]))
-    print(f"[HUD_CLICK] rect=({rx},{ry},{rw},{rh}) pt={pt}")
+    print(f"[HUD_CLICK] ctrl={ctrl_id} uv={uv} pt={pt}")
     inject_lmb_click(mcp, pt[0], pt[1])
     step_frames(mcp, 2)
 

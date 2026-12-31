@@ -86,7 +86,9 @@ def main():
 
         # Drive a few metres
         pos0 = parse_vec(get_prop(mcp, "SurfaceScene", "rover_pos"))
-        hold_hud_button(mcp, (22, 232, 166, 42), 2.0)
+        inject(mcp, {"kind": "key", "keycode": 87, "pressed": True})
+        time.sleep(2.0)
+        inject(mcp, {"kind": "key", "keycode": 87, "pressed": False})
         poll_until(lambda: abs(float(get_prop(mcp, "SurfaceScene", "rover_speed"))) < 0.05, 5.0, "rover stops")
         pos1 = parse_vec(get_prop(mcp, "SurfaceScene", "rover_pos"))
         driven = math.hypot(pos1[0] - pos0[0], pos1[2] - pos0[2])
