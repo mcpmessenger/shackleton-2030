@@ -861,7 +861,15 @@ func _process_menu_interaction() -> void:
 		var best_hit := {"hit": false}
 		var best_dist := 14.0
 		var best_mon: Node = null
+		var hud_panel_prio: Node3D = active_scene.get("panel") if active_scene else null
+		var hatch_prio := false
+		if active_scene and active_scene.has_method("is_ray_on_float_hatch"):
+			var tp_open := hud_panel_prio != null and hud_panel_prio.get("tile_panel") != null and bool(hud_panel_prio.get("tile_panel").visible)
+			if not tp_open:
+				hatch_prio = bool(active_scene.call("is_ray_on_float_hatch", ray_orig, ray_dir))
 		for m in monitors:
+			if hatch_prio and m == hud_panel_prio:
+				continue
 			var mh: Dictionary = m.raycast_uv(ray_orig, ray_dir, best_dist)
 			if bool(mh.get("hit", false)) and float(mh.get("dist", 999.0)) <= best_dist:
 				best_dist = float(mh["dist"])

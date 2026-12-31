@@ -194,8 +194,23 @@ def main():
         click_hud_rect(mcp, 22, 232, 250, 54)
         poll_until(lambda: get_prop(mcp, "SurfaceScene", "_is_belted") is False, 5.0, "unbuckled")
 
-        # Floor hatch -> Deck 1
-        inject_key(mcp, KEY_F)
+        # Floor hatch -> Deck 1 (click activation)
+        cam_path = "MenuXROrigin/MenuXRCamera"
+        hatch_pos = get_prop(mcp, "SurfaceScene/HlsShipRoot/FloatFloorHatchTransit", "global_position")
+        for _ in range(12):
+            behind = call_m(mcp, cam_path, "is_position_behind", [hatch_pos])
+            hs = parse_vec(call_m(mcp, cam_path, "unproject_position", [hatch_pos]))
+            if not behind and 540 <= hs[0] <= 700 and 240 <= hs[1] <= 420:
+                break
+            if behind:
+                inject_rmb_drag(mcp, 640, 360, 420, 420, steps=10)
+            else:
+                dx = max(-180, min(180, (hs[0] - 620) * 0.45))
+                dy = max(-140, min(140, (hs[1] - 330) * 0.45))
+                inject_rmb_drag(mcp, 640, 360, 640 + dx, 360 + dy, steps=10)
+            step_frames(mcp, 2)
+        hs = parse_vec(call_m(mcp, cam_path, "unproject_position", [hatch_pos]))
+        inject_lmb_click(mcp, hs[0], hs[1])
         poll_until(lambda: get_prop(mcp, "SurfaceScene", "_player_deck") == 1, 10.0, "deck 1")
         wait_all_hatches_idle(mcp)
 

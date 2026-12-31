@@ -4487,7 +4487,22 @@ func _tick_walking(dt: float) -> void:
 		var fwd_3d := (-look_b.z).normalized()
 		var right_3d := look_b.x.normalized()
 		var vert_in := (1.0 if _hud_drive_held == "drift_rise" else 0.0) - (1.0 if _hud_drive_held == "drift_sink" else 0.0) + _xr_drift_vert
-		var wish_3d := right_3d * move_in.x - fwd_3d * move_in.y + Vector3(0.0, vert_in, 0.0)
+		var wish_3d := Vector3.ZERO
+		if _click_move_active and _gather_move_input(true).length() <= 0.05 and absf(vert_in) <= 0.05:
+			var to_t := _click_move_target - player_pos
+			if to_t.length() <= 0.65:
+				_click_move_active = false
+				if _click_move_beacon:
+					_click_move_beacon.visible = false
+				print("[EVA] CLICKMOVE ARRIVE pos=(%.2f,%.2f,%.2f)" % [player_pos.x, player_pos.y, player_pos.z])
+			else:
+				wish_3d = to_t.normalized()
+		else:
+			if absf(vert_in) > 0.05:
+				_click_move_active = false
+				if _click_move_beacon:
+					_click_move_beacon.visible = false
+			wish_3d = right_3d * move_in.x - fwd_3d * move_in.y + Vector3(0.0, vert_in, 0.0)
 		if wish_3d.length() > 0.05:
 			if wish_3d.length() > 1.0:
 				wish_3d = wish_3d.normalized()
@@ -4767,7 +4782,7 @@ func set_hud_hold(btn_id: String) -> void:
 	_hud_drive_held = btn_id
 
 
-func _gather_move_input() -> Vector2:
+func _gather_move_input(manual_only: bool = false) -> Vector2:
 	if _wake_active or _is_menu_open():
 		_hud_drive_held = ""
 		_last_stick_raw = Vector2.ZERO
@@ -4800,6 +4815,8 @@ func _gather_move_input() -> Vector2:
 	var manual_v := key_v if key_v.length() >= stick_v.length() else stick_v
 	if manual_v.length() > 0.05:
 		_cancel_click_move("manual_input")
+		return manual_v
+	if manual_only:
 		return manual_v
 	if _click_move_active and mode == Mode.WALKING and not _hatch_carrying and not _extracting:
 		var delta_xz := Vector2(_click_move_target.x - player_pos.x, _click_move_target.z - player_pos.z)
@@ -5288,6 +5305,12 @@ func _ray_sphere_dist(ray_orig: Vector3, ray_dir: Vector3, center: Vector3, radi
 	return INF
 
 
+func is_ray_on_float_hatch(ray_orig: Vector3, ray_dir: Vector3) -> bool:
+	if mode != Mode.WALKING or not _on_airlock_deck or _player_deck != 0 or _is_belted or _float_hatch_asm == null:
+		return false
+	return _ray_aabb_dist(ray_orig, ray_dir, _float_hatch_asm.global_transform, AABB(Vector3(-0.85, -0.45, -0.85), Vector3(1.70, 0.90, 1.70)), 6.0) < 6.0
+
+
 func handle_world_tap(ray_orig: Vector3, ray_dir: Vector3) -> bool:
 	if _look and _look.is_lmb_drag():
 		print("[TAP] dist=%.0f verdict=rejected_drag" % _look.get_lmb_travel_px())
@@ -5496,9 +5519,12 @@ func _try_ground_click_move(ray_orig: Vector3, ray_dir: Vector3) -> bool:
 			if t >= 0.25 and t <= 16.0:
 				p = ray_orig + dir * t
 				found = true
-		elif dir.y < 0.12:
+		elif dir.y < 0.12 or _player_deck == 0:
 			var h_dir := Vector2(dir.x, dir.z)
-			if h_dir.length_squared() > 0.001:
+			if _player_deck == 0 and is_zero_g_drift():
+				p = ray_orig + dir * 2.5
+				found = true
+			elif h_dir.length_squared() > 0.001:
 				h_dir = h_dir.normalized()
 				p = Vector3(player_pos.x + h_dir.x * 2.2, py, player_pos.z + h_dir.y * 2.2)
 				found = true
@@ -5507,7 +5533,8 @@ func _try_ground_click_move(ray_orig: Vector3, ray_dir: Vector3) -> bool:
 				var r_fc := Vector2(p.x, p.z)
 				if r_fc.length() > 3.50:
 					r_fc = r_fc.normalized() * 3.50
-				hit = Vector3(r_fc.x, FLOAT_CABIN_Y, r_fc.y)
+				var tgt_y := clampf(p.y - ship_y, FLOAT_CABIN_Y + 0.35, FLOAT_CABIN_Y + 4.20 - 0.45) if is_zero_g_drift() else FLOAT_CABIN_Y
+				hit = Vector3(r_fc.x, tgt_y, r_fc.y)
 			elif _player_deck == 1 or p.z < AIRLOCK_INNER_Z:
 				var r_disc := Vector2(p.x, p.z)
 				if r_disc.length() > DECK_DISC_RADIUS - 0.18:
@@ -5891,6 +5918,7 @@ func unbuckle_cabin_seat() -> void:
 		_float_cabin.animate_unbuckle(1.0)
 	var start_y := FLOAT_CABIN_Y + 0.35 if _flight_stage == FlightStage.ORBIT_HOLD else FLOAT_CABIN_Y
 	player_pos = Vector3(-1.15, start_y, 1.10)
+	player_vel = Vector3(0.0, 0.25, 0.0) if is_zero_g_drift() else Vector3.ZERO
 	print("[SEAT] UNBUCKLED deck=float_cabin pos=(%.2f,%.2f,%.2f)" % [player_pos.x, player_pos.y, player_pos.z])
 	_drift_log_timer = 0.0
 	_log_drift_state()
