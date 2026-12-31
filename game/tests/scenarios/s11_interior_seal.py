@@ -9,9 +9,10 @@ from _mcp_common import (
     parse_vec, poll_until, set_prop, step, step_frames, v3,
 )
 
-OUT_DIR = r"C:\Users\senti\shackleton-2028\evidence\0.24.0"
+OUT_DIR = r"C:\Users\senti\shackleton-2028\evidence\0.24.2"
 KEY_0 = 48
 KEY_8 = 56
+KEY_F = 70
 
 
 def save_shot(mcp, name):
@@ -109,6 +110,47 @@ def main():
         # Part 4: Verify TankDomeBulkhead node exists under Deck 2
         has_dome = bool(call_m(mcp, "SurfaceScene/HlsShipRoot/HlsAirlockDeck", "has_node", ["TankDomeBulkhead"]))
         step("S11.3 deck2_seal_and_tank_dome", has_dome, f"TankDomeBulkhead={has_dome}")
+
+        # Inside-chamber screenshot at chamber centre (0, 35, 3.585) showing cycle console + hatch
+        set_prop(mcp, "SurfaceScene", "player_pos", v3(0.0, 35.0, 3.585))
+        step_frames(mcp, 3)
+        drag_look_to(mcp, 2.35, -0.08)  # look toward port cycle beacon + outer hatch
+        step_frames(mcp, 3)
+        save_shot(mcp, "07_airlock_chamber_inside.png")
+
+        # Yaw-continuity check on both airlock entries (switch to unlocked surface mode via M -> 8)
+        inject_key(mcp, 77)  # KEY_M
+        poll_until(lambda: get_prop(mcp, ".", "active_mode") == "mission_select", 10.0, "menu")
+        inject_key(mcp, KEY_8)
+        poll_until(lambda: get_prop(mcp, ".", "active_mode") == "surface", 10.0, "surface unlocked")
+        step_frames(mcp, 3)
+
+        # 1) airlock_inner -> airlock
+        set_prop(mcp, "SurfaceScene", "_unlocked_hatches", {"airlock_inner": True, "airlock_outer": True})
+        set_prop(mcp, "SurfaceScene", "player_pos", v3(0.0, 35.0, 2.25))
+        step_frames(mcp, 2)
+        drag_look_to(mcp, math.pi, -0.05)  # facing +Z into airlock (yaw ~3.14, far from 38 deg = 0.66)
+        yaw_in_before = float(get_prop(mcp, "SurfaceScene", "look_yaw"))
+        inject_key(mcp, KEY_F)
+        poll_until(lambda: parse_vec(get_prop(mcp, "SurfaceScene", "player_pos"))[2] > 2.8, 10.0, "inner->airlock")
+        poll_until(lambda: int(get_prop(mcp, "SurfaceScene", "_inner_hatch_ctrl:state")) not in (2, 3, 4, 5), 10.0, "inner idle")
+        yaw_in_after = float(get_prop(mcp, "SurfaceScene", "look_yaw"))
+        dyaw_in = abs(wrap_angle(yaw_in_after - yaw_in_before))
+        step("S11.4 airlock_inner_yaw_continuity", dyaw_in < 0.08,
+             f"yaw {math.degrees(yaw_in_before):.1f}->{math.degrees(yaw_in_after):.1f} deg (diff={math.degrees(dyaw_in):.1f})")
+
+        # 2) airlock_outer -> airlock
+        set_prop(mcp, "SurfaceScene", "player_pos", v3(0.0, 35.0, 4.95))
+        step_frames(mcp, 2)
+        drag_look_to(mcp, 0.0, -0.05)  # facing -Z into airlock (yaw ~0.0, far from 38 deg = 0.66)
+        yaw_out_before = float(get_prop(mcp, "SurfaceScene", "look_yaw"))
+        inject_key(mcp, KEY_F)
+        poll_until(lambda: parse_vec(get_prop(mcp, "SurfaceScene", "player_pos"))[2] < 4.2, 10.0, "outer->airlock")
+        poll_until(lambda: int(get_prop(mcp, "SurfaceScene", "_outer_hatch_ctrl:state")) not in (2, 3, 4, 5), 10.0, "outer idle")
+        yaw_out_after = float(get_prop(mcp, "SurfaceScene", "look_yaw"))
+        dyaw_out = abs(wrap_angle(yaw_out_after - yaw_out_before))
+        step("S11.5 airlock_outer_yaw_continuity", dyaw_out < 0.08,
+             f"yaw {math.degrees(yaw_out_before):.1f}->{math.degrees(yaw_out_after):.1f} deg (diff={math.degrees(dyaw_out):.1f})")
     finally:
         mcp.stop_game(run_id)
         mcp.close()
