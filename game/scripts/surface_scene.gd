@@ -304,6 +304,9 @@ var _map_sweep_radius := 120.0
 var _map_sweep_time_s := 0.0
 var _map_asset_memory: Dictionary = {}
 const MAP_SWEEP_TTL_S := 300.0
+var _lunarlink_sky: LunarlinkSky = null
+var _radio: LunarlinkRadio = null
+var _radio_started_once := false
 var _surface_crew_idx := 0
 const SURFACE_CREW_LINES := [
 	"Haul the canisters from the prospect field up the elevator to the Deck 2 hopper — ISRU splits H2O, O2, and H2.",
@@ -391,6 +394,13 @@ func build(verify_cfg: Dictionary = {}) -> void:
 
 	_build_environment()
 	_build_starfield()
+	_lunarlink_sky = LunarlinkSky.new()
+	_lunarlink_sky.name = "LunarlinkSky"
+	add_child(_lunarlink_sky)
+	_radio = LunarlinkRadio.new()
+	_radio.name = "LunarlinkRadio"
+	add_child(_radio)
+	_radio.state_changed.connect(_sync_radio_panel)
 	_load_and_build_terrain()
 	_build_earth_viirs()
 	_build_landed_ships()
@@ -2247,6 +2257,24 @@ func _on_hud_button(btn_id: String) -> void:
 			close_visor_terminal()
 		else:
 			_registry.execute("open_map")
+	elif btn_id == "open_radio":
+		_registry.execute("open_radio")
+	elif btn_id == "__radio_close":
+		if panel and panel.radio_panel:
+			panel.radio_panel.visible = false
+		_refresh_hud(true)
+	elif btn_id == "__radio_toggle":
+		if _radio:
+			_radio.toggle_play_stop()
+	elif btn_id == "__radio_vol_down":
+		if _radio:
+			_radio.adjust_volume(-0.15)
+	elif btn_id == "__radio_vol_up":
+		if _radio:
+			_radio.adjust_volume(0.15)
+	elif btn_id.begins_with("__radio_ch:"):
+		if _radio:
+			_radio.select_and_play(btn_id.substr(11))
 	elif btn_id == "drop_marker":
 		drop_survey_marker()
 	elif btn_id == "exit_rover":
@@ -2881,6 +2909,11 @@ func _register_actions() -> void:
 		func() -> String: return "",
 		func() -> void: open_visor_terminal("map")
 	)
+	_registry.register_action("open_radio", "RADIO",
+		func() -> bool: return true,
+		func() -> String: return "",
+		func() -> void: _toggle_radio_panel()
+	)
 	_registry.register_action("drop_marker", "DROP MARKER",
 		func() -> bool: return not _on_airlock_deck,
 		func() -> String: return "SURFACE ONLY",
@@ -3506,6 +3539,36 @@ func _ensure_topo_cache() -> void:
 	])
 
 
+func _toggle_radio_panel() -> void:
+	if panel == null or panel.radio_panel == null:
+		return
+	var will_open := not panel.radio_panel.visible
+	panel.radio_panel.visible = will_open
+	if will_open and _radio != null and not _radio_started_once:
+		_radio_started_once = true
+		_radio.select_and_play("COUNTRY")
+	_sync_radio_panel()
+	_refresh_hud(true)
+
+
+func _sync_radio_panel() -> void:
+	if panel and panel.radio_panel and _radio:
+		panel.radio_panel.sync_state(_radio.get_state())
+
+
+func get_lunarlink_text() -> String:
+	return _lunarlink_sky.get_link_text() if _lunarlink_sky else "LUNARLINK · NO PASS"
+
+
+func get_lunarlink_sky_state() -> Dictionary:
+	return _lunarlink_sky.get_sky_state() if _lunarlink_sky else {}
+
+
+func set_lunarlink_sky_clock(t_s: float) -> void:
+	if _lunarlink_sky:
+		_lunarlink_sky.set_sky_clock(t_s)
+
+
 func _build_suit_map_data() -> Dictionary:
 	_ensure_topo_cache()
 	_update_map_asset_memory()
@@ -3542,6 +3605,7 @@ func _build_suit_map_data() -> Dictionary:
 		"assets": assets,
 		"sweep": {"pos": _map_sweep_pos, "radius": _map_sweep_radius, "fresh": sweep_fresh},
 		"topo": _topo_cache,
+		"lunarlink_text": get_lunarlink_text(),
 		"ship_pos": assets["ship_pos"]["pos"],
 		"depot_pos": assets["depot_pos"]["pos"],
 		"reactor_pos": assets["reactor_pos"]["pos"],
@@ -5974,19 +6038,18 @@ func _refresh_hud(_force: bool) -> void:
 			chips = [
 				{"id": "toggle_scanner", "icon": "radar", "label": "SCAN", "state": "active" if scanner_active else "idle"},
 				{"id": "headlamp", "icon": "lamp", "label": "LAMP", "state": "active" if headlights_on else "idle"},
+				{"id": "open_radio", "icon": "mic", "label": "RADIO", "state": "active" if (panel != null and panel.radio_panel != null and panel.radio_panel.visible) else "idle"},
 				{"id": "open_map", "icon": "radar", "label": "MAP", "state": "active" if _active_terminal_id == "map" else "idle"},
 				{"id": "hop", "icon": "hop", "label": "HOP", "state": "disabled"},
-				{"id": "drop_marker", "icon": "drop", "label": "MARK", "state": "idle"},
 				{"id": "menu", "icon": "grid", "label": "MENU", "state": "idle"},
 			]
 		else:
 			chips = [
 				{"id": "toggle_scanner", "icon": "radar", "label": "SCAN", "state": "active" if scanner_active else "idle"},
-				{"id": "jetpack", "icon": "hop", "label": "JET", "state": "disabled" if not can_jetpack() else ("active" if _jetpack_thrusting else "idle")},
-				{"id": "headlamp", "icon": "lamp", "label": "LAMP", "state": "active" if headlights_on else "idle"},
-				{"id": "open_map", "icon": "radar", "label": "MAP", "state": "active" if _active_terminal_id == "map" else "idle"},
 				{"id": "hop", "icon": "hop", "label": "HOP", "state": "idle" if can_hop() else "disabled"},
-				{"id": "drop_marker", "icon": "drop", "label": "MARK", "state": "idle"},
+				{"id": "jetpack", "icon": "hop", "label": "JET", "state": "disabled" if not can_jetpack() else ("active" if _jetpack_thrusting else "idle")},
+				{"id": "open_radio", "icon": "mic", "label": "RADIO", "state": "active" if (panel != null and panel.radio_panel != null and panel.radio_panel.visible) else "idle"},
+				{"id": "open_map", "icon": "radar", "label": "MAP", "state": "active" if _active_terminal_id == "map" else "idle"},
 				{"id": "menu", "icon": "grid", "label": "MENU", "state": "idle"},
 			]
 		_visor_state.set_chips(chips)

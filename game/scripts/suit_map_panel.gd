@@ -14,6 +14,7 @@ const CRATER_FIT_M := 1060.0
 const GLASS_FILL_ALPHA := 0.55
 
 var _title: Label
+var _link_lbl: Label
 var _coord_lbl: Label
 var _canvas: _MapCanvas
 var _back_btn: PanelContainer
@@ -419,8 +420,12 @@ func _init() -> void:
 	add_child(vb)
 
 	var header := HBoxContainer.new()
+	header.add_theme_constant_override("separation", 18)
 	_title = VisorTheme.label("SUIT TACTICAL MAP · HEADING UP", 32, VisorTheme.INK, true)
 	header.add_child(_title)
+	_link_lbl = VisorTheme.label("LUNARLINK · NO PASS", 26, VisorTheme.MUTED, true)
+	_link_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	header.add_child(_link_lbl)
 	var hsp := Control.new()
 	hsp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(hsp)
@@ -622,6 +627,8 @@ func update_map(data: Dictionary) -> void:
 	var yaw := float(data.get("player_yaw", 0.0))
 	_canvas.target_yaw = yaw
 	_canvas.map_data = data
+	if _link_lbl != null:
+		_link_lbl.text = str(data.get("lunarlink_text", "LUNARLINK · NO PASS"))
 	_refresh_header_readout()
 	_canvas.queue_redraw()
 

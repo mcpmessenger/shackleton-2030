@@ -18,6 +18,7 @@ var pill: VisorPromptPill
 var rail: VisorChipRail
 var tile_panel: VisorTilePanel
 var map_panel: VisorMapPanel
+var radio_panel: VisorRadioPanel
 
 var _viewport: SubViewport
 var _quad: MeshInstance3D
@@ -83,6 +84,12 @@ func build() -> void:
 	map_panel.position = Vector2(40, 36)
 	map_panel.close_map()
 	root.add_child(map_panel)
+
+	radio_panel = VisorRadioPanel.new()
+	radio_panel.name = "RadioPanel"
+	radio_panel.position = Vector2(530, 170)
+	radio_panel.visible = false
+	root.add_child(radio_panel)
 
 	state = VisorState.new()
 	state.bind(card, strip, pill, rail, tile_panel)
@@ -211,6 +218,10 @@ func _px_from_uv(uv: Vector2) -> Vector2:
 
 
 func _hit_control_id(px: Vector2) -> String:
+	if radio_panel != null and radio_panel.visible:
+		var r_hit := radio_panel.get_hit_control(px)
+		if not r_hit.is_empty():
+			return r_hit
 	if map_panel != null and map_panel.visible:
 		if map_panel._back_btn != null and map_panel._back_btn.visible:
 			if map_panel._back_btn.get_global_rect().has_point(px):
@@ -263,6 +274,10 @@ func get_button_at_uv(uv: Vector2) -> String:
 
 
 func get_chip_uv(ctrl_id: String) -> Vector2:
+	if radio_panel != null and radio_panel.visible:
+		var ruv := radio_panel.get_control_uv(ctrl_id, VP_W, VP_H)
+		if ruv.x >= 0.0:
+			return ruv
 	if map_panel != null and map_panel.visible:
 		if ctrl_id == "__back" and map_panel._back_btn != null:
 			var mr := map_panel._back_btn.get_global_rect()

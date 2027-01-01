@@ -5,7 +5,7 @@ extends HBoxContainer
 ## More than 4 defs: the first 3 stay, the rest fold into a MENU chip.
 signal chip_pressed(id)
 
-const MAX_CHIPS := 5
+const MAX_CHIPS := 6
 var _chips: Array[Dictionary] = []
 
 func _init() -> void:
@@ -20,11 +20,18 @@ func set_chips(defs: Array) -> void:
 	if use.size() > MAX_CHIPS:
 		use = use.slice(0, MAX_CHIPS - 1)
 		use.append({"id": "__menu", "icon": "grid", "label": "MENU", "state": "idle"})
-	var compact := use.size() > 4
-	add_theme_constant_override("separation", 6 if compact else 8)
+	var chip_w := 140
+	var sep := 8
+	if use.size() > 5:
+		chip_w = 92
+		sep = 6
+	elif use.size() > 4:
+		chip_w = 112
+		sep = 6
+	add_theme_constant_override("separation", sep)
 	for def in use:
 		_chips.append(def)
-		add_child(_make_chip(def, 112 if compact else 140))
+		add_child(_make_chip(def, chip_w))
 
 func _make_chip(def: Dictionary, chip_w: int = 140) -> PanelContainer:
 	var state: String = def.get("state", "idle")
