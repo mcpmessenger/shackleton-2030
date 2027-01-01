@@ -10,7 +10,7 @@ from _mcp_common import (
     inject_lmb_click, inject_rmb_drag, parse_vec, poll_until, set_prop, step, step_frames, v3,
 )
 
-OUT_DIR = r"C:\Users\senti\shackleton-2028\evidence\0.29.1"
+OUT_DIR = r"C:\Users\senti\shackleton-2028\evidence\0.29.2"
 KEY_4 = 52
 KEY_W = 87
 
@@ -143,12 +143,18 @@ def main():
              err_rov <= 2.0 and err_hop <= 2.0,
              f"err_rover={err_rov:.2f}m, err_hopper={err_hop:.2f}m")
 
-        # (4) Confirmed scan flips zone marker + verify LOCAL default, non-overlapping labels, true zone radius
+        # (4) Panel size >= 92% x 88%, LOCAL default, non-overlapping labels, true zone radius
+        mrect = call_m(mcp, map_path, "get_global_rect", [])
+        w_pct = float(mrect["w"]) / 1600.0
+        h_pct = float(mrect["h"]) / 900.0
+        step("S21.4a map_panel_size_92x88",
+             w_pct >= 0.92 and h_pct >= 0.88,
+             f"size=({mrect['w']:.0f}x{mrect['h']:.0f}) = ({w_pct*100:.1f}% x {h_pct*100:.1f}%)")
+
         call_m(mcp, "SurfaceScene", "_mark_zone_scanned", [v3(268.0, 0.0, 18.0), 88.0])
         mdata2 = call_m(mcp, "SurfaceScene", "_build_suit_map_data", [])
         call_m(mcp, map_path, "update_map", [mdata2])
         step_frames(mcp, 4)
-        save_shot(mcp, "01_suit_map_local.png")
 
         rmode0 = str(call_m(mcp, map_path, "get_range_mode", []))
         lrects = call_m(mcp, map_path, "get_label_rects", []) or {}
@@ -176,13 +182,57 @@ def main():
              rmode0 == "local" and ship_rover_clear and not any_overlap and max_r_err <= 0.5,
              f"range={rmode0}, ship_rover_clear={ship_rover_clear}, any_overlap={any_overlap}, max_zone_r_err={max_r_err:.3f}m")
 
-        z0_status = str(mdata2["zones"][0]["status"])
-        step("S21.5 confirmed_scan_flips_zone", z0_status == "confirmed", f"zone0={z0_status}")
+        # (4c) Heading-up rotation: face due North, then turn +90 deg West -> SHIP bearing & N tick rotate 90 deg (+/- 3 deg)
+        look_at_world(mcp, [0.0, ty + 1.62, 40.0], [0.0, ty + 1.62, -60.0])
+        mdata_n = call_m(mcp, "SurfaceScene", "_build_suit_map_data", [])
+        call_m(mcp, map_path, "update_map", [mdata_n])
+        time.sleep(0.9)
+        step_frames(mcp, 4)
+        ctr = parse_vec(call_m(mcp, map_path, "get_canvas_center", []))
+        sp0 = parse_vec(call_m(mcp, map_path, "get_marker_screen_pos", ["ship_pos"]))
+        nt0 = parse_vec(call_m(mcp, map_path, "get_north_tick_pos", []))
+        ang_ship0 = math.degrees(math.atan2(sp0[1] - ctr[1], sp0[0] - ctr[0]))
+        ang_n0 = math.degrees(math.atan2(nt0[1] - ctr[1], nt0[0] - ctr[0]))
 
-        # Toggle RANGE -> crater, close, reopen -> resets to local
+        look_at_world(mcp, [0.0, ty + 1.62, 40.0], [-100.0, ty + 1.62, 40.0])
+        mdata_rot = call_m(mcp, "SurfaceScene", "_build_suit_map_data", [])
+        call_m(mcp, map_path, "update_map", [mdata_rot])
+        time.sleep(0.9)
+        step_frames(mcp, 4)
+        save_shot(mcp, "01_suit_map_heading_up.png")
+
+        sp1 = parse_vec(call_m(mcp, map_path, "get_marker_screen_pos", ["ship_pos"]))
+        nt1 = parse_vec(call_m(mcp, map_path, "get_north_tick_pos", []))
+        ang_ship1 = math.degrees(math.atan2(sp1[1] - ctr[1], sp1[0] - ctr[0]))
+        ang_n1 = math.degrees(math.atan2(nt1[1] - ctr[1], nt1[0] - ctr[0]))
+        def _ang_diff(a, b):
+            return ((a - b + 180.0) % 360.0) - 180.0
+        d_ship = _ang_diff(ang_ship1, ang_ship0)
+        d_n = _ang_diff(ang_n1, ang_n0)
+        step("S21.4c heading_up_rotation_90deg",
+             abs(abs(d_ship) - 90.0) <= 3.0 and abs(abs(d_n) - 90.0) <= 3.0 and abs(_ang_diff(d_ship, d_n)) <= 3.0,
+             f"d_ship={d_ship:.2f}deg, d_north={d_n:.2f}deg")
+
+        # (4d) Contour spot checks (both ranges)
+        cs_loc = call_m(mcp, map_path, "get_contour_samples", []) or []
+        c_loc = cs_loc[0]
+        c_loc_p = parse_vec(c_loc["pos"])
+        true_y_loc = float(call_m(mcp, "SurfaceScene", "sample_terrain_y", [c_loc_p[0], c_loc_p[1]]))
+        err_loc = abs(true_y_loc - float(c_loc["elev"]))
+
+        # Toggle RANGE -> crater, check crater contour, close, reopen -> resets to local
         click_hud_ctrl(mcp, "__map_range")
         step_frames(mcp, 4)
         rmode_crater = str(call_m(mcp, map_path, "get_range_mode", []))
+        cs_cra = call_m(mcp, map_path, "get_contour_samples", []) or []
+        c_cra = cs_cra[0]
+        c_cra_p = parse_vec(c_cra["pos"])
+        true_y_cra = float(call_m(mcp, "SurfaceScene", "sample_terrain_y", [c_cra_p[0], c_cra_p[1]]))
+        err_cra = abs(true_y_cra - float(c_cra["elev"]))
+        step("S21.4d topo_contour_accuracy_both_ranges",
+             err_loc <= 10.0 and err_cra <= 50.0,
+             f"local_err={err_loc:.2f}m (<=10m), crater_err={err_cra:.2f}m (<=50m)")
+
         click_hud_ctrl(mcp, "__back")
         step_frames(mcp, 2)
         click_hud_ctrl(mcp, "open_map")
@@ -191,6 +241,20 @@ def main():
         step("S21.5b range_toggle_and_reopen_local",
              rmode_crater == "crater" and rmode_reopen == "local",
              f"after_toggle={rmode_crater}, after_reopen={rmode_reopen}")
+
+        # (5) Scan-fed sweep rules: LZ scan -> ship live, depot last-known; scan at (160, 20) -> zone0 known, zone1 unknown
+        lz_ship_live = bool(mdata2["assets"]["ship_pos"]["live"])
+        lz_depot_live = bool(mdata2["assets"]["depot_pos"]["live"])
+        ty_s = float(call_m(mcp, "SurfaceScene", "sample_terrain_y", [160.0, 20.0]))
+        set_prop(mcp, "SurfaceScene", "player_pos", v3(160.0, ty_s, 20.0))
+        call_m(mcp, "SurfaceScene", "_trigger_sensor_ping", [])
+        mdata_s = call_m(mcp, "SurfaceScene", "_build_suit_map_data", [])
+        z0_known = bool(mdata_s["zones"][0]["known"])
+        z1_known = bool(mdata_s["zones"][1]["known"])
+        z0_status = str(mdata_s["zones"][0]["status"])
+        step("S21.5 scan_sweep_known_vs_last_known",
+             lz_ship_live and (not lz_depot_live) and z0_known and (not z1_known) and z0_status == "confirmed",
+             f"lz_ship_live={lz_ship_live}, lz_depot_live={lz_depot_live}, z0_known={z0_known}, z1_known={z1_known}, z0={z0_status}")
 
         # Close map via BACK
         click_hud_ctrl(mcp, "__back")

@@ -298,6 +298,12 @@ var _sensor_ghosts: Array[Dictionary] = []
 var _sensor_ping_timer := 0.0
 var _zone_scan_status: Dictionary = {}
 var _map_refresh_timer := 0.0
+var _topo_cache: Dictionary = {}
+var _map_sweep_pos := Vector3.ZERO
+var _map_sweep_radius := 120.0
+var _map_sweep_time_s := 0.0
+var _map_asset_memory: Dictionary = {}
+const MAP_SWEEP_TTL_S := 300.0
 var _surface_crew_idx := 0
 const SURFACE_CREW_LINES := [
 	"Haul the canisters from the prospect field up the elevator to the Deck 2 hopper — ISRU splits H2O, O2, and H2.",
@@ -399,6 +405,8 @@ func build(verify_cfg: Dictionary = {}) -> void:
 	_refresh_door_plates()
 	_refresh_consoles_now()
 	_build_hopper_and_sensors()
+	_ensure_topo_cache()
+	_update_map_asset_memory()
 	_loop.init_reserves(PROSPECT_FIELD_SEED, PROSPECT_HOTSPOTS.size())
 	print("[PROSPECT] FIELD seed=%d hotspots=%d" % [PROSPECT_FIELD_SEED, PROSPECT_HOTSPOTS.size()])
 
@@ -3366,7 +3374,10 @@ func _trigger_sensor_ping() -> void:
 	_sensor_ping_timer = 6.0
 	for g in _sensor_ghosts:
 		SensorOutline.set_ghost_alpha(g, 1.0)
-	print("[SENSOR] PING assets=%d duration=6.0s" % _sensor_ghosts.size())
+	_map_sweep_pos = player_pos
+	_map_sweep_time_s = _total_t
+	_update_map_asset_memory()
+	print("[SENSOR] PING assets=%d duration=6.0s sweep=(%.1f,%.1f)" % [_sensor_ghosts.size(), _map_sweep_pos.x, _map_sweep_pos.z])
 
 
 func _tick_sensor_outlines(dt: float) -> void:
@@ -3459,26 +3470,80 @@ func _raycast_terrain(ray_orig: Vector3, ray_dir: Vector3, max_dist: float) -> D
 	return {"hit": false}
 
 
+func _live_asset_positions() -> Dictionary:
+	return {
+		"ship_pos": _hls_main.global_position if _hls_main else Vector3.ZERO,
+		"depot_pos": _hls_cargo.global_position if _hls_cargo else Vector3(-35.0, 0.0, -195.0),
+		"reactor_pos": _reactor_yard.global_position if _reactor_yard else Vector3.ZERO,
+		"rover_pos": rover_pos,
+		"hopper_pos": _hopper_drone.global_position if _hopper_drone else Vector3.ZERO,
+	}
+
+
+func _update_map_asset_memory() -> void:
+	var live := _live_asset_positions()
+	var sweep_fresh := (_total_t - _map_sweep_time_s) <= MAP_SWEEP_TTL_S
+	for k: String in live.keys():
+		var lp: Vector3 = live[k]
+		if not _map_asset_memory.has(k):
+			_map_asset_memory[k] = {"pos": lp, "seen_s": _total_t}
+		elif sweep_fresh and Vector2(lp.x - _map_sweep_pos.x, lp.z - _map_sweep_pos.z).length() <= _map_sweep_radius:
+			_map_asset_memory[k] = {"pos": lp, "seen_s": _total_t}
+
+
+func _ensure_topo_cache() -> void:
+	if not _topo_cache.is_empty():
+		return
+	_topo_cache = VisorMapPanel.precompute_topo(Callable(self, "sample_terrain_y"))
+	var loc: Dictionary = _topo_cache.get("local", {})
+	var cra: Dictionary = _topo_cache.get("crater", {})
+	print("[MAP] TOPO_CACHE local=%dx%d@%.0fm (%.1fms) crater=%dx%d@%.0fm (%.1fms)" % [
+		int(loc.get("grid_n", 0)), int(loc.get("grid_n", 0)), float(loc.get("step_m", 0.0)), float(loc.get("gen_ms", 0.0)),
+		int(cra.get("grid_n", 0)), int(cra.get("grid_n", 0)), float(cra.get("step_m", 0.0)), float(cra.get("gen_ms", 0.0)),
+	])
+
+
 func _build_suit_map_data() -> Dictionary:
+	_ensure_topo_cache()
+	_update_map_asset_memory()
+	var sweep_fresh := (_total_t - _map_sweep_time_s) <= MAP_SWEEP_TTL_S
+	var sw2 := Vector2(_map_sweep_pos.x, _map_sweep_pos.z)
 	var zones: Array[Dictionary] = []
 	for i in range(PROSPECT_HOTSPOTS.size()):
 		var hs: Dictionary = PROSPECT_HOTSPOTS[i]
+		var hp: Vector2 = hs["pos"]
+		var z_known := sweep_fresh and hp.distance_to(sw2) <= _map_sweep_radius
 		zones.append({
-			"pos": hs["pos"],
+			"pos": hp,
 			"radius": float(hs["sigma"]),
-			"status": str(_zone_scan_status.get(i, "unscanned")),
+			"status": str(_zone_scan_status.get(i, "unscanned")) if z_known else "unscanned",
+			"known": z_known,
 		})
+	var live := _live_asset_positions()
+	var assets: Dictionary = {}
+	for k: String in live.keys():
+		var lp: Vector3 = live[k]
+		var in_sweep := sweep_fresh and Vector2(lp.x - _map_sweep_pos.x, lp.z - _map_sweep_pos.z).length() <= _map_sweep_radius
+		var mem: Dictionary = _map_asset_memory.get(k, {"pos": lp, "seen_s": _total_t})
+		assets[k] = {
+			"pos": lp if in_sweep else mem.get("pos", lp),
+			"live": in_sweep,
+			"age_s": 0.0 if in_sweep else maxf(0.0, _total_t - float(mem.get("seen_s", 0.0))),
+		}
 	var d := {
 		"player_pos": player_pos,
 		"player_yaw": look_yaw,
 		"rim_radius": SOFT_BOUND_RADIUS,
 		"shadow_x": SHADOW_ENTER_X,
 		"zones": zones,
-		"ship_pos": _hls_main.global_position if _hls_main else Vector3.ZERO,
-		"depot_pos": _hls_cargo.global_position if _hls_cargo else Vector3(-35.0, 0.0, -195.0),
-		"reactor_pos": _reactor_yard.global_position if _reactor_yard else Vector3.ZERO,
-		"rover_pos": rover_pos,
-		"hopper_pos": _hopper_drone.global_position if _hopper_drone else Vector3.ZERO,
+		"assets": assets,
+		"sweep": {"pos": _map_sweep_pos, "radius": _map_sweep_radius, "fresh": sweep_fresh},
+		"topo": _topo_cache,
+		"ship_pos": assets["ship_pos"]["pos"],
+		"depot_pos": assets["depot_pos"]["pos"],
+		"reactor_pos": assets["reactor_pos"]["pos"],
+		"rover_pos": assets["rover_pos"]["pos"],
+		"hopper_pos": assets["hopper_pos"]["pos"],
 	}
 	return d
 

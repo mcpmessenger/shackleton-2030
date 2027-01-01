@@ -80,7 +80,7 @@ func build() -> void:
 
 	map_panel = VisorMapPanel.new()
 	map_panel.name = "SuitMapPanel"
-	map_panel.position = Vector2(330, 110)
+	map_panel.position = Vector2(40, 36)
 	map_panel.close_map()
 	root.add_child(map_panel)
 
@@ -166,6 +166,11 @@ func set_stat_label(stat_id: String, stat_label: String) -> void:
 			var top := cell.get_child(0)
 			if top.get_child_count() > 1 and top.get_child(1) is Label:
 				(top.get_child(1) as Label).text = stat_label
+
+
+func _process(delta: float) -> void:
+	if map_panel != null and map_panel.visible:
+		map_panel.tick_rotation(delta)
 
 
 func raycast_uv(ray_orig: Vector3, ray_dir: Vector3, max_dist: float = 4.0) -> Dictionary:
