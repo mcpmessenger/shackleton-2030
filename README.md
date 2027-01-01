@@ -8,7 +8,7 @@ icy regolith in permanent shadow, extract it, haul it, process it into water,
 oxygen, and propellant, and bank it in the cargo Starship. The ledger is the
 score.
 
-Current build: **0.18.0** (versionCode 52), package `com.shackleton2030.game`.
+Current build: **0.28.1** (versionCode 82), package `com.shackleton2030.game`.
 
 ## The loop
 
@@ -41,6 +41,29 @@ A button). In the PICO emulator a physical keyboard delivers no input to the
 game, so the emulator build is fully playable by mouse clicks and drags
 alone — every transfer, including every hatch, works by clicking the physical
 hatch or door in the world.
+
+## How it's built
+
+Shackleton 2030 is built by an agentic pipeline: a human director, an AI
+specifier/verifier, an AI builder, and two MCP servers — one that plays the
+game, one that builds its assets. Every round ships only after independent
+verification and a human playtest.
+
+```mermaid
+flowchart TD
+    W["Will — director<br/>calls, cuts, playtest gate"] -->|fragments + verdicts| M["Muse — specs +<br/>independent verification"]
+    M -->|one directive| A["Antigravity — builder"]
+    C["Claude sessions — asset packages<br/>crew · HLS · hopper · VIPER"] -->|packages| A
+    A -->|298 tools| B["Breakpoint MCP"]
+    A --> BL["Blender MCP"]
+    B -->|input injection · state reads · screenshots| G["Godot — Shackleton 2030"]
+    BL -->|GLBs + textures| G
+    G -->|scenario results + evidence| A
+    A -->|push master → main| GH[("GitHub")]
+    M -->|verify head, diff, tests| GH
+    G -->|APK + adb| E["PICO emulator"]
+    E -->|playtest| W
+```
 
 ## Grounding
 
