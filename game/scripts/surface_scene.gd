@@ -507,7 +507,10 @@ func build(verify_cfg: Dictionary = {}) -> void:
 	_guide_light = null
 	_update_guide_light()
 
-	_click_move_beacon = null
+	_click_move_beacon = _build_monochrome_ring()
+	_click_move_beacon.name = "ClickMoveRing"
+	_click_move_beacon.visible = false
+	add_child(_click_move_beacon)
 	if _start_in_float_cabin:
 		print("[UX] MAP_OPEN loc=float_cabin")
 		print("[UNIT] WAKE unit=OPT-SHK-01 station=SHACKLETON_RIM posting=permanent")
@@ -5100,8 +5103,20 @@ func _tick_driving(dt: float) -> void:
 		rover_yaw = wrapf(rover_yaw - steer * ROVER_TURN_RATE * signf(rover_speed) * dt, -PI, PI)
 
 	var fwd := Vector3(-sin(rover_yaw), 0.0, -cos(rover_yaw))
-	rover_pos += fwd * rover_speed * dt
-	rover_pos.y = sample_terrain_y(rover_pos.x, rover_pos.z)
+	var next_rp := rover_pos + fwd * rover_speed * dt
+	# HLS hull cylinder push-out + steep crater wall guard
+	var ship_d := Vector2(next_rp.x, next_rp.z).length()
+	if ship_d < 5.4:
+		var push_n := Vector2(0.0, 1.0) if ship_d < 0.01 else Vector2(next_rp.x, next_rp.z) / ship_d
+		next_rp.x = push_n.x * 5.4
+		next_rp.z = push_n.y * 5.4
+		rover_speed = minf(rover_speed, 0.2)
+	var next_y := sample_terrain_y(next_rp.x, next_rp.z)
+	if absf(next_y - rover_pos.y) > maxf(0.65 * absf(rover_speed) * dt + 0.12, 0.35):
+		rover_speed = 0.0
+	else:
+		rover_pos = next_rp
+		rover_pos.y = next_y
 
 	# Align rover pitch/roll gently to local DEM slope
 	var h_f := sample_terrain_y(rover_pos.x + fwd.x * 1.5, rover_pos.z + fwd.z * 1.5)
@@ -5200,6 +5215,27 @@ func _gather_move_input(manual_only: bool = false) -> Vector2:
 			nsynth = nsynth.normalized()
 		_last_stick_raw = Vector2(nsynth.x, -nsynth.y)
 		return nsynth
+	if _nav_active and mode == Mode.DRIVING:
+		var r_delta := Vector2(_nav_target.x - rover_pos.x, _nav_target.z - rover_pos.z)
+		if r_delta.length() <= 3.0:
+			return Vector2.ZERO
+		var rdir := r_delta.normalized()
+		var rfwd := Vector2(-sin(rover_yaw), -cos(rover_yaw))
+		var rright := Vector2(cos(rover_yaw), -sin(rover_yaw))
+		var ang_err := atan2(rdir.dot(rright), rdir.dot(rfwd))
+		var ship_d := Vector2(rover_pos.x, rover_pos.z).length()
+		if ship_d < 6.4:
+			var out_n := Vector2(rover_pos.x, rover_pos.z).normalized()
+			if rdir.dot(out_n) < 0.1:
+				var tang := Vector2(-out_n.y, out_n.x)
+				if tang.dot(rdir) < 0.0:
+					tang = -tang
+				ang_err = atan2(tang.dot(rright), tang.dot(rfwd))
+		var steer_cmd := clampf(ang_err * 1.8, -1.0, 1.0)
+		var throt_cmd := 0.55 if absf(ang_err) > 1.7 else 1.0
+		var r_synth := Vector2(steer_cmd, -throt_cmd)
+		_last_stick_raw = Vector2(r_synth.x, -r_synth.y)
+		return r_synth
 	return Vector2.ZERO
 
 
@@ -5337,13 +5373,55 @@ func get_rover_tv_map_state() -> Dictionary:
 	}
 
 
+func _build_monochrome_ring() -> Node3D:
+	var root := Node3D.new()
+	var halo_mat := StandardMaterial3D.new()
+	halo_mat.albedo_color = Color(0.85, 0.88, 0.92, 0.28)
+	halo_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	halo_mat.emission_enabled = true
+	halo_mat.emission = Color(0.88, 0.90, 0.95)
+	halo_mat.emission_energy_multiplier = 0.8
+	halo_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	var halo := MeshInstance3D.new()
+	var hm := TorusMesh.new()
+	hm.inner_radius = 0.42
+	hm.outer_radius = 0.62
+	hm.rings = 24
+	hm.ring_segments = 8
+	halo.mesh = hm
+	halo.scale = Vector3(1.0, 0.15, 1.0)
+	halo.material_override = halo_mat
+	halo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(halo)
+
+	var core_mat := StandardMaterial3D.new()
+	core_mat.albedo_color = Color(0.96, 0.98, 1.0, 0.94)
+	core_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	core_mat.emission_enabled = true
+	core_mat.emission = Color(1.0, 1.0, 1.0)
+	core_mat.emission_energy_multiplier = 1.4
+	core_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	var core := MeshInstance3D.new()
+	var cm := TorusMesh.new()
+	cm.inner_radius = 0.48
+	cm.outer_radius = 0.56
+	cm.rings = 24
+	cm.ring_segments = 8
+	core.mesh = cm
+	core.scale = Vector3(1.0, 0.15, 1.0)
+	core.material_override = core_mat
+	core.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(core)
+	return root
+
+
 func _get_nav_map_payload(origin_pos: Vector3 = player_pos) -> Dictionary:
 	if not _nav_has_dest:
 		return {"has_dest": false, "status": _nav_status}
 	var d := Vector2(_nav_target.x - origin_pos.x, _nav_target.z - origin_pos.z).length()
 	var st := _nav_status
 	if _nav_active:
-		if mode == Mode.WALKING and not _on_airlock_deck:
+		if mode == Mode.DRIVING or (mode == Mode.WALKING and not _on_airlock_deck):
 			st = "NAV · %s · %d M" % [_nav_label, roundi(d)]
 		else:
 			st = "NAV · %s · %d M (ON FOOT)" % [_nav_label, roundi(d)]
@@ -5384,11 +5462,12 @@ func set_nav_world(pos: Vector3, label: String = "DEST", marker_key: String = ""
 	_nav_marker_key = marker_key
 	_nav_target = Vector3(pos.x, sample_terrain_y(pos.x, pos.z), pos.z)
 	_nav_label = label
-	var dist_m := Vector2(_nav_target.x - player_pos.x, _nav_target.z - player_pos.z).length()
+	var ref_p := rover_pos if mode == Mode.DRIVING else player_pos
+	var dist_m := Vector2(_nav_target.x - ref_p.x, _nav_target.z - ref_p.z).length()
 	_nav_best_dist = dist_m
 	_nav_stuck_timer = 0.0
 	_nav_status_timer = 0.0
-	_nav_status = "NAV · %s · %d M" % [_nav_label, roundi(dist_m)] if (mode == Mode.WALKING and not _on_airlock_deck) else "NAV · %s · %d M (ON FOOT)" % [_nav_label, roundi(dist_m)]
+	_nav_status = "NAV · %s · %d M" % [_nav_label, roundi(dist_m)] if (mode == Mode.DRIVING or (mode == Mode.WALKING and not _on_airlock_deck)) else "NAV · %s · %d M (ON FOOT)" % [_nav_label, roundi(dist_m)]
 	if panel and panel.map_panel and panel.map_panel.visible:
 		panel.map_panel.update_map(_build_suit_map_data())
 	if panel and panel.has_method("set_nav_readout"):
@@ -5425,14 +5504,15 @@ func _tick_nav(dt: float) -> void:
 		var live := _live_asset_positions()
 		if live.has(_nav_marker_key):
 			_nav_target = live[_nav_marker_key]
-	var cur_dist := Vector2(_nav_target.x - player_pos.x, _nav_target.z - player_pos.z).length()
-	if _nav_active and mode == Mode.WALKING and not _on_airlock_deck and not _hatch_carrying and not _extracting:
+	var ref_pos := rover_pos if mode == Mode.DRIVING else player_pos
+	var cur_dist := Vector2(_nav_target.x - ref_pos.x, _nav_target.z - ref_pos.z).length()
+	if _nav_active and (mode == Mode.DRIVING or (mode == Mode.WALKING and not _on_airlock_deck and not _hatch_carrying and not _extracting)):
 		if cur_dist <= 3.0:
 			_nav_active = false
 			_nav_has_dest = false
 			_nav_status = "NAV · ARRIVED"
 			_nav_status_timer = 4.0
-			print("[NAV] ARRIVED pos=(%.1f,%.1f)" % [player_pos.x, player_pos.z])
+			print("[NAV] ARRIVED pos=(%.1f,%.1f)" % [ref_pos.x, ref_pos.z])
 		else:
 			_nav_status = "NAV · %s · %d M" % [_nav_label, roundi(cur_dist)]
 			if cur_dist < _nav_best_dist - 0.35:
@@ -5445,7 +5525,7 @@ func _tick_nav(dt: float) -> void:
 					_nav_has_dest = false
 					_nav_status = "NAV · BLOCKED"
 					_nav_status_timer = 5.0
-					print("[NAV] BLOCKED pos=(%.1f,%.1f) dist=%.1f" % [player_pos.x, player_pos.z, cur_dist])
+					print("[NAV] BLOCKED pos=(%.1f,%.1f) dist=%.1f" % [ref_pos.x, ref_pos.z, cur_dist])
 	else:
 		_nav_status = "NAV · %s · %d M (ON FOOT)" % [_nav_label, roundi(cur_dist)]
 	if panel and panel.has_method("set_nav_readout"):
@@ -5453,7 +5533,7 @@ func _tick_nav(dt: float) -> void:
 
 
 func get_nav_state() -> Dictionary:
-	return _get_nav_map_payload(player_pos)
+	return _get_nav_map_payload(rover_pos if mode == Mode.DRIVING else player_pos)
 
 
 func get_hud_ctrl_screen_pos(ctrl_id: String) -> Vector2:
@@ -5476,8 +5556,12 @@ func get_debug_xr_text() -> String:
 	var xr_init := (xr_iface != null and xr_iface.is_initialized())
 	var amap_path := str(ProjectSettings.get_setting("xr/openxr/default_action_map", ""))
 	var primary_ok := xr_init and not amap_path.is_empty() and _xr_left != null and (_xr_left.get_input(&"primary") != null)
-	return "XR L (%.2f, %.2f) · R (%.2f, %.2f) · PRIMARY: %s" % [
-		l_raw.x, l_raw.y, r_raw.x, r_raw.y, "OK" if primary_ok else "MISSING"
+	var tr_l := XRServer.get_tracker(&"left_hand")
+	var tr_r := XRServer.get_tracker(&"right_hand")
+	var prof_l := str(tr_l.get("profile")).get_file() if (tr_l != null and not str(tr_l.get("profile")).is_empty()) else "none"
+	var prof_r := str(tr_r.get("profile")).get_file() if (tr_r != null and not str(tr_r.get("profile")).is_empty()) else "none"
+	return "XR L (%.2f, %.2f) [%s] · R (%.2f, %.2f) [%s] · PRIMARY: %s" % [
+		l_raw.x, l_raw.y, prof_l, r_raw.x, r_raw.y, prof_r, "OK" if primary_ok else "MISSING"
 	]
 
 
@@ -5868,6 +5952,14 @@ func handle_world_tap(ray_orig: Vector3, ray_dir: Vector3) -> bool:
 		else:
 			close_visor_terminal()
 			return true
+	if mode == Mode.DRIVING:
+		var tr_drv := _raycast_terrain(ray_orig, ray_dir, 260.0)
+		if bool(tr_drv.get("hit", false)):
+			var thit_drv: Vector3 = tr_drv["pos"]
+			if Vector2(thit_drv.x - rover_pos.x, thit_drv.z - rover_pos.z).length() > 3.0:
+				set_nav_world(thit_drv, "DRIVE", "")
+				return true
+		return false
 	if mode != Mode.WALKING:
 		return false
 	if _hopper_armed and not _on_airlock_deck and _hopper_drone != null:

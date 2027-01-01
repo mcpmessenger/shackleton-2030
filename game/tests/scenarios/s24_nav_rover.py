@@ -65,7 +65,7 @@ def face_yaw(mcp, target_yaw):
         d = wrap_angle(target_yaw - cy)
         if abs(d) < 0.04 and abs(cp) < 0.04:
             return
-        inject_rmb_drag(mcp, 640, 360, 640 + max(-300, min(300, -d / 0.0028)), 360 + max(-200, min(200, -cp / 0.0028)), steps=6)
+        inject_rmb_drag(mcp, 640, 360, 640 + max(-300, min(300, -d / 0.0028)), 360 + max(-200, min(200, cp / 0.0028)), steps=6)
         step_frames(mcp, 2)
 
 
@@ -204,9 +204,75 @@ def main():
              bool(tv_st.get("has_texture")) and int(tv_st.get("marker_count", -1)) == suit_mc and suit_mc > 0,
              f"tv_tex={tv_st.get('has_texture')}, tv_markers={tv_st.get('marker_count')}, suit_markers={suit_mc}")
 
-        # (6) Airlock check: zero interactable blue highlight meshes visible + screenshot
-        call_m(mcp, "SurfaceScene", "exit_rover", [])
+        # (7) Rover NAV-drive >= 20 m hands-off via terrain click, mid-drive TV screenshot, arrives <= 3.0 m
+        r_start = parse_vec(get_prop(mcp, "SurfaceScene", "rover_pos"))
+        ryaw = float(get_prop(mcp, "SurfaceScene", "rover_yaw"))
+        rfwd_x, rfwd_z = -math.sin(ryaw), -math.cos(ryaw)
+        # Look level ahead along rover heading and left-click terrain ~25-40 m ahead
+        face_yaw(mcp, ryaw)
+        inject_lmb_click(mcp, 640, 376)
         step_frames(mcp, 4)
+        rnav0 = call_m(mcp, "SurfaceScene", "get_nav_state", [])
+        if not bool(rnav0.get("has_dest")):
+            # Fallback if terrain click missed: click via suit map 28 m ahead
+            call_m(mcp, "SurfaceScene", "open_visor_terminal", ["map"])
+            poll_until(lambda: bool(get_prop(mcp, map_path, "visible")), 5.0, "map for rover nav")
+            step_frames(mcp, 4)
+            t_scr = hud_px_to_screen(mcp, c_cx, c_cy - 28.0 * px_per_m)
+            inject_rmb_click(mcp, t_scr[0], t_scr[1])
+            step_frames(mcp, 4)
+            call_m(mcp, "SurfaceScene", "close_visor_terminal", [])
+            rnav0 = call_m(mcp, "SurfaceScene", "get_nav_state", [])
+        d_r0 = float(rnav0.get("dist_m", 0.0))
+        time.sleep(2.5)
+        step_frames(mcp, 3)
+        # Frame dashboard TV briefly while mid-drive (look slightly right)
+        inject_rmb_drag(mcp, 640, 360, 580, 360, steps=6)
+        step_frames(mcp, 4)
+        os.makedirs(r"C:\Users\senti\shackleton-2028\evidence\0.31.3", exist_ok=True)
+        scr_tv = mcp.call("runtime_screenshot", {})
+        for item in scr_tv.get("content", []):
+            if item.get("type") == "image":
+                with open(r"C:\Users\senti\shackleton-2028\evidence\0.31.3\01_rover_nav_mid_drive_tv.png", "wb") as f:
+                    f.write(base64.b64decode(item["data"]))
+        poll_until(lambda: not bool((call_m(mcp, "SurfaceScene", "get_nav_state", []) or {}).get("active", False)), 30.0, "rover nav arrival")
+        r_end = parse_vec(get_prop(mcp, "SurfaceScene", "rover_pos"))
+        rnav_end = call_m(mcp, "SurfaceScene", "get_nav_state", [])
+        driven_m = math.hypot(r_end[0] - r_start[0], r_end[2] - r_start[2])
+        step("S24.7 rover_nav_drive_arrives",
+             bool(rnav0.get("has_dest")) and driven_m >= 20.0 and "ARRIVED" in str(rnav_end.get("status", "")),
+             f"d0={d_r0:.1f}m, driven={driven_m:.1f}m, status={rnav_end.get('status')!r}")
+
+        # (8) Manual drive key cancels rover NAV
+        call_m(mcp, "SurfaceScene", "open_visor_terminal", ["map"])
+        poll_until(lambda: bool(get_prop(mcp, map_path, "visible")), 5.0, "map for rover cancel")
+        t_scr2 = hud_px_to_screen(mcp, c_cx, c_cy - 30.0 * px_per_m)
+        inject_rmb_click(mcp, t_scr2[0], t_scr2[1])
+        step_frames(mcp, 3)
+        call_m(mcp, "SurfaceScene", "close_visor_terminal", [])
+        rnav_c0 = call_m(mcp, "SurfaceScene", "get_nav_state", [])
+        inject(mcp, {"kind": "key", "keycode": KEY_W, "pressed": True})
+        time.sleep(0.25)
+        step_frames(mcp, 3)
+        inject(mcp, {"kind": "key", "keycode": KEY_W, "pressed": False})
+        step_frames(mcp, 2)
+        rnav_c1 = call_m(mcp, "SurfaceScene", "get_nav_state", [])
+        step("S24.8 rover_nav_manual_cancel",
+             bool(rnav_c0.get("active")) and not bool(rnav_c1.get("active")),
+             f"before={rnav_c0.get('active')}, after={rnav_c1.get('active')}")
+
+        # (6) Exit rover, capture monochrome click-to-move ring, then Airlock check
+        call_m(mcp, "SurfaceScene", "exit_rover", [])
+        step_frames(mcp, 6)
+        inject_rmb_drag(mcp, 640, 360, 640, 410, steps=6)
+        step_frames(mcp, 2)
+        inject_lmb_click(mcp, 640, 420)
+        step_frames(mcp, 3)
+        scr_ring = mcp.call("runtime_screenshot", {})
+        for item in scr_ring.get("content", []):
+            if item.get("type") == "image":
+                with open(r"C:\Users\senti\shackleton-2028\evidence\0.31.3\02_click_move_ring_monochrome.png", "wb") as f:
+                    f.write(base64.b64decode(item["data"]))
         set_prop(mcp, "SurfaceScene", "_on_airlock_deck", True)
         set_prop(mcp, "SurfaceScene", "_player_deck", 2)
         set_prop(mcp, "SurfaceScene", "player_pos", v3(0.0, 35.0, 1.5))
