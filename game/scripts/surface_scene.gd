@@ -288,6 +288,16 @@ var _robot: Node3D = null
 var _visor_sheen: MeshInstance3D = null
 var _reactor_yard: Node3D = null
 var _viper_rover: Node3D = null
+var _hopper_drone: HopperDrone = null
+var _hopper_armed := false
+var _hopper_flying_to_target := false
+var _hopper_target := Vector3.ZERO
+var _hopper_ping_count := 0
+var _hopper_last_ice := 0.0
+var _sensor_ghosts: Array[Dictionary] = []
+var _sensor_ping_timer := 0.0
+var _zone_scan_status: Dictionary = {}
+var _map_refresh_timer := 0.0
 var _surface_crew_idx := 0
 const SURFACE_CREW_LINES := [
 	"Haul the canisters from the prospect field up the elevator to the Deck 2 hopper — ISRU splits H2O, O2, and H2.",
@@ -388,6 +398,7 @@ func build(verify_cfg: Dictionary = {}) -> void:
 	_build_orion_pass()
 	_refresh_door_plates()
 	_refresh_consoles_now()
+	_build_hopper_and_sensors()
 	_loop.init_reserves(PROSPECT_FIELD_SEED, PROSPECT_HOTSPOTS.size())
 	print("[PROSPECT] FIELD seed=%d hotspots=%d" % [PROSPECT_FIELD_SEED, PROSPECT_HOTSPOTS.size()])
 
@@ -783,11 +794,13 @@ func _update_rover_console() -> void:
 
 
 func toggle_scanner() -> void:
+	_trigger_sensor_ping()
 	if _on_airlock_deck:
 		return
 	scanner_active = not scanner_active
 	var cur_p := (rover_pos + Vector3(-sin(rover_yaw), 0.0, -cos(rover_yaw)) * 1.8) if mode == Mode.DRIVING else player_pos
 	_scan_conc = sample_ice_concentration(cur_p)
+	_mark_zone_scanned(cur_p, _scan_conc)
 	_scan_prev_conc = _scan_conc
 	_scan_trend = "STEADY"
 	_scan_log_timer = 2.0
@@ -2221,6 +2234,8 @@ func _on_hud_button(btn_id: String) -> void:
 		toggle_headlights()
 	elif btn_id == "toggle_scanner":
 		toggle_scanner()
+	elif btn_id == "open_map":
+		_registry.execute("open_map")
 	elif btn_id == "drop_marker":
 		drop_survey_marker()
 	elif btn_id == "exit_rover":
@@ -2846,9 +2861,14 @@ func _register_actions() -> void:
 		func() -> void: exit_rover()
 	)
 	_registry.register_action("toggle_scanner", "SCAN",
-		func() -> bool: return not _on_airlock_deck,
-		func() -> String: return "SURFACE ONLY",
+		func() -> bool: return true,
+		func() -> String: return "",
 		func() -> void: toggle_scanner()
+	)
+	_registry.register_action("open_map", "MAP",
+		func() -> bool: return true,
+		func() -> String: return "",
+		func() -> void: open_visor_terminal("map")
 	)
 	_registry.register_action("drop_marker", "DROP MARKER",
 		func() -> bool: return not _on_airlock_deck,
@@ -3311,8 +3331,168 @@ func _add_terminal_bezel(parent_n: Node3D, node_name: String, term_id: String, p
 	wm.refresh(_build_terminal_cfg(term_id))
 
 
+func _build_hopper_and_sensors() -> void:
+	var h_scene: PackedScene = preload("res://hopper_drone/hopper_drone.tscn")
+	_hopper_drone = h_scene.instantiate() as HopperDrone
+	_hopper_drone.name = "HopperDrone"
+	add_child(_hopper_drone)
+	_hopper_drone.set_terrain_sampler(func(p: Vector3) -> float: return sample_terrain_y(p.x, p.z))
+	_hopper_drone.set_ice_sampler(func(p: Vector3) -> float: return sample_ice_concentration(p) / 100.0)
+	_hopper_drone.set_refill_points([_depot_hatch_pos, player_pos])
+	_hopper_drone.prospect_ping.connect(_on_hopper_prospect_ping)
+	_hopper_drone.landed.connect(func(_h: float) -> void:
+		if _hopper_flying_to_target:
+			_hopper_flying_to_target = false
+			_hopper_drone.cut_engine()
+			_hopper_drone.set_input(Vector2.ZERO, 0.0, 0.0)
+			print("[HOPPER] LANDED_AT_TARGET pos=(%.1f,%.1f)" % [_hopper_drone.global_position.x, _hopper_drone.global_position.z])
+	)
+	_hopper_drone.deploy(Vector3(-32.0, 0.0, -189.0))
+
+	_sensor_ghosts.clear()
+	if _rover:
+		_sensor_ghosts.append(SensorOutline.build_ghost_for(_rover, "VIPER ROVER", 2.2))
+	if _hopper_drone:
+		_sensor_ghosts.append(SensorOutline.build_ghost_for(_hopper_drone, "HOPPER", 1.2))
+	if _reactor_yard:
+		_sensor_ghosts.append(SensorOutline.build_ghost_for(_reactor_yard, "KILOPOWER REACTOR", 7.0))
+	if _hls_cargo:
+		_sensor_ghosts.append(SensorOutline.build_ghost_for(_hls_cargo, "CARGO DEPOT", 5.5))
+	if _hls_main:
+		_sensor_ghosts.append(SensorOutline.build_ghost_for(_hls_main, "HLS SHIP", 6.5))
+
+
+func _trigger_sensor_ping() -> void:
+	_sensor_ping_timer = 6.0
+	for g in _sensor_ghosts:
+		SensorOutline.set_ghost_alpha(g, 1.0)
+	print("[SENSOR] PING assets=%d duration=6.0s" % _sensor_ghosts.size())
+
+
+func _tick_sensor_outlines(dt: float) -> void:
+	if _sensor_ping_timer <= 0.0:
+		return
+	_sensor_ping_timer = maxf(0.0, _sensor_ping_timer - dt)
+	var a := clampf(_sensor_ping_timer / 2.0, 0.0, 1.0) if _sensor_ping_timer < 2.0 else 1.0
+	for g in _sensor_ghosts:
+		SensorOutline.set_ghost_alpha(g, a)
+
+
+func _on_hopper_prospect_ping(world_pos: Vector3, ice: float) -> void:
+	_hopper_ping_count += 1
+	_hopper_last_ice = ice
+	_mark_zone_scanned(world_pos, ice * 100.0)
+
+
+func _mark_zone_scanned(world_pos: Vector3, conc_pct: float) -> void:
+	var p2 := Vector2(world_pos.x, world_pos.z)
+	for i in range(PROSPECT_HOTSPOTS.size()):
+		var hp: Vector2 = PROSPECT_HOTSPOTS[i]["pos"]
+		if p2.distance_to(hp) <= 36.0:
+			_zone_scan_status[i] = "confirmed" if conc_pct >= 60.0 else "empty"
+
+
+func _tick_hopper(_dt: float) -> void:
+	if not _hopper_drone:
+		return
+	if not _hopper_drone.is_airborne():
+		_hopper_drone.set_refill_points([_depot_hatch_pos, player_pos])
+	if not _hopper_flying_to_target:
+		if not _hopper_drone.is_airborne():
+			_hopper_drone.set_input(Vector2.ZERO, 0.0, 0.0)
+		return
+	if _hopper_drone.is_crashed() or _hopper_drone.get_propellant() <= 0.1:
+		_hopper_flying_to_target = false
+		_hopper_drone.set_input(Vector2.ZERO, 0.0, 0.0)
+		return
+	var cur := _hopper_drone.global_position
+	var delta_xz := Vector2(_hopper_target.x - cur.x, _hopper_target.z - cur.z)
+	var dist_xz := delta_xz.length()
+	var agl := _hopper_drone.get_altitude()
+	var vel := _hopper_drone.get_velocity()
+	var vel_xz := Vector2(vel.x, vel.z)
+	var desired_v := Vector2.ZERO
+	if dist_xz > 0.4:
+		var dir_xz := delta_xz / dist_xz
+		var max_spd := minf(7.5, sqrt(2.0 * 1.6 * maxf(0.0, dist_xz - 0.4)))
+		desired_v = dir_xz * max_spd
+	var move_world := Vector2(
+		clampf((desired_v.x - vel_xz.x) * 0.85, -1.0, 1.0),
+		clampf((desired_v.y - vel_xz.y) * 0.85, -1.0, 1.0)
+	)
+	var vert := 0.0
+	if dist_xz < 1.8 and vel_xz.length() < 0.65:
+		vert = -0.45 if agl > 2.5 else -0.25
+	else:
+		var target_agl := clampf(dist_xz * 0.25 + 4.5, 4.5, 25.0)
+		vert = clampf((target_agl - agl) * 0.45, -0.35, 1.0)
+	# Convert world XZ wish to drone-local (x=right, y=back)
+	var basis_inv := _hopper_drone.global_basis.inverse()
+	var wish3 := basis_inv * Vector3(move_world.x, 0.0, move_world.y)
+	_hopper_drone.set_input(Vector2(clampf(wish3.x, -1.0, 1.0), clampf(wish3.z, -1.0, 1.0)), vert, 0.0)
+
+
+func _raycast_terrain(ray_orig: Vector3, ray_dir: Vector3, max_dist: float) -> Dictionary:
+	var dir := ray_dir.normalized()
+	var prev_t := 0.5
+	var prev_d := (ray_orig.y + dir.y * prev_t) - sample_terrain_y(ray_orig.x + dir.x * prev_t, ray_orig.z + dir.z * prev_t)
+	var t := 2.0
+	while t <= max_dist:
+		var p := ray_orig + dir * t
+		var d := p.y - sample_terrain_y(p.x, p.z)
+		if prev_d > 0.0 and d <= 0.0:
+			var lo := prev_t
+			var hi := t
+			for _i in range(6):
+				var mid := (lo + hi) * 0.5
+				var mp := ray_orig + dir * mid
+				if mp.y - sample_terrain_y(mp.x, mp.z) > 0.0:
+					lo = mid
+				else:
+					hi = mid
+			var hit := ray_orig + dir * ((lo + hi) * 0.5)
+			hit.y = sample_terrain_y(hit.x, hit.z)
+			return {"hit": true, "pos": hit}
+		prev_t = t
+		prev_d = d
+		t += 2.0
+	return {"hit": false}
+
+
+func _build_suit_map_data() -> Dictionary:
+	var zones: Array[Dictionary] = []
+	for i in range(PROSPECT_HOTSPOTS.size()):
+		var hs: Dictionary = PROSPECT_HOTSPOTS[i]
+		zones.append({
+			"pos": hs["pos"],
+			"radius": float(hs["sigma"]),
+			"status": str(_zone_scan_status.get(i, "unscanned")),
+		})
+	var d := {
+		"player_pos": player_pos,
+		"player_yaw": look_yaw,
+		"rim_radius": SOFT_BOUND_RADIUS,
+		"shadow_x": SHADOW_ENTER_X,
+		"zones": zones,
+		"ship_pos": _hls_main.global_position if _hls_main else Vector3.ZERO,
+		"depot_pos": _hls_cargo.global_position if _hls_cargo else Vector3(-35.0, 0.0, -195.0),
+		"reactor_pos": _reactor_yard.global_position if _reactor_yard else Vector3.ZERO,
+		"rover_pos": rover_pos,
+		"hopper_pos": _hopper_drone.global_position if _hopper_drone else Vector3.ZERO,
+	}
+	return d
+
+
 func open_visor_terminal(term_id: String) -> void:
 	_active_terminal_id = term_id
+	if term_id == "map":
+		if _visor_state:
+			_visor_state.close_panel()
+		if panel and panel.map_panel:
+			panel.map_panel.open_map(_build_suit_map_data())
+		return
+	if panel and panel.map_panel:
+		panel.map_panel.close_map()
 	if _visor_state:
 		_visor_state.open_panel(_build_terminal_cfg(term_id))
 	if panel and panel.has_method("set_terminal_open"):
@@ -3322,6 +3502,8 @@ func open_visor_terminal(term_id: String) -> void:
 func close_visor_terminal() -> void:
 	_active_terminal_id = ""
 	_locked_hatch_id = ""
+	if panel and panel.map_panel:
+		panel.map_panel.close_map()
 	if _visor_state:
 		_visor_state.close_panel()
 	if panel and panel.has_method("set_terminal_open"):
@@ -3978,6 +4160,13 @@ func _process(delta: float) -> void:
 	_update_robot_unit(dt)
 	_update_head_rig()
 	_update_mirrors(dt)
+	_tick_hopper(dt)
+	_tick_sensor_outlines(dt)
+	if _active_terminal_id == "map" and panel and panel.map_panel and panel.map_panel.visible:
+		_map_refresh_timer += dt
+		if _map_refresh_timer >= 0.25:
+			_map_refresh_timer = 0.0
+			panel.map_panel.update_map(_build_suit_map_data())
 	if _visor_state != null and (_airborne or mode == Mode.ELEVATOR):
 		var agl_live := get_player_agl_m()
 		_visor_state.set_stat_text("alt", clampf((agl_live / 50.0) * 100.0, 0.0, 100.0), "%.1f M" % agl_live)
@@ -5220,6 +5409,26 @@ func handle_world_tap(ray_orig: Vector3, ray_dir: Vector3) -> bool:
 		return true
 	if mode != Mode.WALKING:
 		return false
+	if _hopper_armed and not _on_airlock_deck and _hopper_drone != null:
+		var tr := _raycast_terrain(ray_orig, ray_dir, 140.0)
+		if bool(tr.get("hit", false)):
+			var thit: Vector3 = tr["pos"]
+			var hdist := Vector2(thit.x - _hopper_drone.global_position.x, thit.z - _hopper_drone.global_position.z).length()
+			if hdist <= 120.0:
+				var est_burn := clampf(hdist / 8.0, 3.0, 18.0) * 2.0 + 4.0
+				_hopper_armed = false
+				if _hopper_drone.get_propellant() < est_burn or _hopper_drone.get_propellant() <= 4.0:
+					_show_refusal_hint("INSUFFICIENT PROPELLANT")
+					_refresh_hud(true)
+					return true
+				_hopper_target = thit
+				_hopper_flying_to_target = true
+				_hopper_drone.ignite()
+				print("[HOPPER] ARMED_HOP_LAUNCH target=(%.1f,%.1f) dist=%.1f" % [thit.x, thit.z, hdist])
+				_refresh_hud(true)
+				return true
+		_hopper_armed = false
+		_refresh_hud(true)
 	var max_dist := 6.0
 	var best_d := INF
 	var best_kind := ""
@@ -5315,6 +5524,11 @@ func handle_world_tap(ray_orig: Vector3, ray_dir: Vector3) -> bool:
 			if dtc < best_d:
 				best_d = dtc; best_kind = "terminal:" + str(tc["id"])
 
+	if not _on_airlock_deck and _hopper_drone != null:
+		var dh := _ray_sphere_dist(ray_orig, ray_dir, _hopper_drone.global_position, 1.25, 25.0)
+		if dh < best_d:
+			best_d = dh; best_kind = "arm_hopper"
+
 	if _companion:
 		var dcomp := _ray_sphere_dist(ray_orig, ray_dir, _companion.global_position + Vector3(0.0, 1.05, 0.0), 0.48, 10.0)
 		if dcomp < best_d:
@@ -5324,7 +5538,11 @@ func handle_world_tap(ray_orig: Vector3, ray_dir: Vector3) -> bool:
 		return _try_ground_click_move(ray_orig, ray_dir)
 	_world_tap_frame = Engine.get_process_frames()
 	print("[HATCH] ASSEMBLY_CLICK target=%s dist=%.2f" % [best_kind, best_d])
-	if best_kind.begins_with("terminal:"):
+	if best_kind == "arm_hopper":
+		_hopper_armed = true
+		print("[HOPPER] ARMED prop=%.1f" % (_hopper_drone.get_propellant() if _hopper_drone else 0.0))
+		_refresh_hud(true)
+	elif best_kind.begins_with("terminal:"):
 		open_visor_terminal(best_kind.trim_prefix("terminal:"))
 	elif best_kind == "crew_talk":
 		var cline: String = SURFACE_CREW_LINES[_surface_crew_idx % SURFACE_CREW_LINES.size()]
@@ -5609,7 +5827,9 @@ func _refresh_hud(_force: bool) -> void:
 
 		# 4. PromptPill (single contextual prompt)
 		var ctx := _interact.resolve_active(player_pos)
-		if not ctx.is_empty():
+		if _hopper_armed:
+			_visor_state.show_prompt("hop", "HOPPER ARMED — CLICK TERRAIN TO HOP")
+		elif not ctx.is_empty():
 			var cid := str(ctx.get("id", ""))
 			var lbl := str(ctx["label"])
 			if cid == "deck1_hatch_down" and _is_hatch_locked("deck1_floor"):
@@ -5628,7 +5848,24 @@ func _refresh_hud(_force: bool) -> void:
 		elif not _refusal_hint.is_empty():
 			_visor_state.show_prompt("gear", _refusal_hint)
 		else:
-			_visor_state.clear_prompt()
+			var ghost_hit := false
+			if _sensor_ping_timer > 0.0 and _head_rig != null:
+				var ro := _head_rig.global_position
+				var rd := -_head_rig.global_basis.z.normalized()
+				var g_best := INF
+				var g_lbl := ""
+				for g in _sensor_ghosts:
+					var gn := g.get("node") as Node3D
+					if gn != null and is_instance_valid(gn):
+						var gd := _ray_sphere_dist(ro, rd, gn.global_position, float(g.get("radius", 3.5)), 500.0)
+						if gd < g_best:
+							g_best = gd
+							g_lbl = str(g.get("label", ""))
+				if g_best < INF and not g_lbl.is_empty():
+					_visor_state.show_prompt("radar", "%s — %d M" % [g_lbl, roundi(g_best)])
+					ghost_hit = true
+			if not ghost_hit:
+				_visor_state.clear_prompt()
 
 		# 5. ChipRail (max 4 chips per PRD, driven from current mode & availability)
 		var chips: Array = []
@@ -5665,6 +5902,7 @@ func _refresh_hud(_force: bool) -> void:
 			chips = [
 				{"id": "toggle_scanner", "icon": "radar", "label": "SCAN", "state": "active" if scanner_active else "idle"},
 				{"id": "headlamp", "icon": "lamp", "label": "LAMP", "state": "active" if headlights_on else "idle"},
+				{"id": "open_map", "icon": "radar", "label": "MAP", "state": "active" if _active_terminal_id == "map" else "idle"},
 				{"id": "hop", "icon": "hop", "label": "HOP", "state": "disabled"},
 				{"id": "drop_marker", "icon": "drop", "label": "MARK", "state": "idle"},
 				{"id": "menu", "icon": "grid", "label": "MENU", "state": "idle"},
@@ -5674,6 +5912,7 @@ func _refresh_hud(_force: bool) -> void:
 				{"id": "toggle_scanner", "icon": "radar", "label": "SCAN", "state": "active" if scanner_active else "idle"},
 				{"id": "jetpack", "icon": "hop", "label": "JET", "state": "disabled" if not can_jetpack() else ("active" if _jetpack_thrusting else "idle")},
 				{"id": "headlamp", "icon": "lamp", "label": "LAMP", "state": "active" if headlights_on else "idle"},
+				{"id": "open_map", "icon": "radar", "label": "MAP", "state": "active" if _active_terminal_id == "map" else "idle"},
 				{"id": "hop", "icon": "hop", "label": "HOP", "state": "idle" if can_hop() else "disabled"},
 				{"id": "drop_marker", "icon": "drop", "label": "MARK", "state": "idle"},
 				{"id": "menu", "icon": "grid", "label": "MENU", "state": "idle"},

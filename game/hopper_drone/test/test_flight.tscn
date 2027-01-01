@@ -1,0 +1,55 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://hopper_drone/test/test_pilot.gd" id="1_714uc"]
+[ext_resource type="PackedScene" path="res://hopper_drone/hopper_drone.tscn" id="2_dqmrf"]
+[ext_resource type="Script" path="res://hopper_drone/hopper_drone.gd" id="3_ao2ad"]
+
+[sub_resource type="Environment" id="Environment_h21gd"]
+background_mode = 1
+background_color = Color(0.004, 0.004, 0.008, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.45, 0.48, 0.55, 1)
+ambient_light_energy = 0.55
+tonemap_mode = 2
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_cifjc"]
+albedo_color = Color(0.27, 0.265, 0.255, 1)
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_kqrj1"]
+material = SubResource("StandardMaterial3D_cifjc")
+top_radius = 200.0
+bottom_radius = 200.0
+height = 0.2
+radial_segments = 96
+
+[node name="TestFlight" type="Node3D" unique_id=1126615217]
+script = ExtResource("1_714uc")
+
+[node name="Env" type="WorldEnvironment" parent="." unique_id=1000035749]
+environment = SubResource("Environment_h21gd")
+
+[node name="Sun" type="DirectionalLight3D" parent="." unique_id=879005610]
+transform = Transform3D(0.81915206, -0.32898995, 0.46984634, 0, 0.81915206, 0.57357645, -0.57357645, -0.46984634, 0.6710101, 0, 0, 0)
+light_energy = 1.4
+shadow_enabled = true
+directional_shadow_max_distance = 80.0
+
+[node name="Ground" type="MeshInstance3D" parent="." unique_id=309376211]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.1, 0)
+mesh = SubResource("CylinderMesh_kqrj1")
+
+[node name="Drone" type="Node3D" parent="." unique_id=2114440963 instance=ExtResource("2_dqmrf")]
+script = ExtResource("3_ao2ad")
+
+[node name="Camera" type="Camera3D" parent="." unique_id=1657776159]
+current = true
+fov = 70.0
+
+[node name="HUD" type="CanvasLayer" parent="." unique_id=1884605316]
+
+[node name="Readout" type="Label" parent="HUD" unique_id=592523121]
+offset_left = 20.0
+offset_top = 16.0
+offset_right = 20.0
+offset_bottom = 16.0
+theme_override_font_sizes/font_size = 18

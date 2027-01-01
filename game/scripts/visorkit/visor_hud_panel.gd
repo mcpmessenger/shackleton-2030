@@ -17,6 +17,7 @@ var strip: VisorStatusStrip
 var pill: VisorPromptPill
 var rail: VisorChipRail
 var tile_panel: VisorTilePanel
+var map_panel: VisorMapPanel
 
 var _viewport: SubViewport
 var _quad: MeshInstance3D
@@ -77,8 +78,17 @@ func build() -> void:
 	tile_panel.close_panel()
 	root.add_child(tile_panel)
 
+	map_panel = VisorMapPanel.new()
+	map_panel.name = "SuitMapPanel"
+	map_panel.position = Vector2(330, 110)
+	map_panel.close_map()
+	root.add_child(map_panel)
+
 	state = VisorState.new()
 	state.bind(card, strip, pill, rail, tile_panel)
+	map_panel.back_pressed.connect(func() -> void:
+		if state != null:
+			state.action_requested.emit("__back"))
 
 	var qm := QuadMesh.new()
 	qm.size = panel_size
@@ -176,7 +186,10 @@ func raycast_uv(ray_orig: Vector3, ray_dir: Vector3, max_dist: float = 4.0) -> D
 		return {"hit": false}
 	var uv := Vector2(u, v)
 	var px := _px_from_uv(uv)
-	if tile_panel != null and tile_panel.visible:
+	if map_panel != null and map_panel.visible:
+		if not map_panel.get_global_rect().has_point(px) and _hit_control_id(px).is_empty():
+			return {"hit": false}
+	elif tile_panel != null and tile_panel.visible:
 		if not tile_panel.get_global_rect().has_point(px) and _hit_control_id(px).is_empty():
 			return {"hit": false}
 	else:
@@ -190,6 +203,11 @@ func _px_from_uv(uv: Vector2) -> Vector2:
 
 
 func _hit_control_id(px: Vector2) -> String:
+	if map_panel != null and map_panel.visible:
+		if map_panel._back_btn != null and map_panel._back_btn.visible:
+			if map_panel._back_btn.get_global_rect().has_point(px):
+				return "__back"
+		return ""
 	if tile_panel != null and tile_panel.visible:
 		if tile_panel._back_btn != null and tile_panel._back_btn.visible:
 			if tile_panel._back_btn.get_global_rect().has_point(px):
@@ -221,6 +239,11 @@ func get_button_at_uv(uv: Vector2) -> String:
 
 
 func get_chip_uv(ctrl_id: String) -> Vector2:
+	if map_panel != null and map_panel.visible:
+		if ctrl_id == "__back" and map_panel._back_btn != null:
+			var mr := map_panel._back_btn.get_global_rect()
+			return Vector2((mr.position.x + mr.size.x * 0.5) / float(VP_W), (mr.position.y + mr.size.y * 0.5) / float(VP_H))
+		return Vector2(-1.0, -1.0)
 	if tile_panel != null and tile_panel.visible:
 		if ctrl_id == "__back" and tile_panel._back_btn != null:
 			var r := tile_panel._back_btn.get_global_rect()
