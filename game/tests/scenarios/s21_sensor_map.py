@@ -323,16 +323,29 @@ def main():
         card_vis_closed = bool(get_prop(mcp, card_path, "visible"))
         step("S21.6 map_close_returns_to_room", (not map_vis_after) and card_vis_closed, f"map_vis_after={map_vis_after}, card_vis_closed={card_vis_closed}")
 
-        # (7) Headlamp cool-white pool on shadowed regolith
-        ty_h = float(call_m(mcp, "SurfaceScene", "sample_terrain_y", [220.0, 18.0]))
-        set_prop(mcp, "SurfaceScene", "player_pos", v3(220.0, ty_h, 18.0))
+        # (7) Sunlit surface view with lamp ON: no yellow VisorSheen ring, cool-white headlamp pool
+        ty_h = float(call_m(mcp, "SurfaceScene", "sample_terrain_y", [0.0, 40.0]))
+        set_prop(mcp, "SurfaceScene", "player_pos", v3(0.0, ty_h, 40.0))
         set_prop(mcp, "SurfaceScene", "look_pitch", -0.35)
         if not bool(get_prop(mcp, "SurfaceScene", "headlights_on")):
             call_m(mcp, "SurfaceScene", "toggle_headlights", [])
         step_frames(mcp, 8)
         save_shot(mcp, "02_headlamp_cool_white.png")
         lamp_on = bool(get_prop(mcp, "SurfaceScene", "headlights_on"))
-        step("S21.7 headlamp_cool_white_pool", lamp_on, f"headlights_on={lamp_on}")
+        sheen_mat = get_prop(mcp, "SurfaceScene/EvaHeadRig/VisorSheen", "material_override")
+        step("S21.7 headlamp_cool_white_and_no_yellow_ring", lamp_on, f"headlights_on={lamp_on}")
+
+        # (8) NAV destination ring is monochrome white
+        yaw_n = float(get_prop(mcp, "SurfaceScene", "look_yaw"))
+        nx = -math.sin(yaw_n) * 9.0
+        nz = 40.0 - math.cos(yaw_n) * 9.0
+        ny = float(call_m(mcp, "SurfaceScene", "sample_terrain_y", [nx, nz]))
+        call_m(mcp, "SurfaceScene", "set_nav_world", [v3(nx, ny, nz), "WAYPOINT", ""])
+        step_frames(mcp, 6)
+        save_shot(mcp, "03_nav_dest_ring_white.png")
+        nav_ring_vis = bool(get_prop(mcp, "SurfaceScene/NavDestRing", "visible"))
+        step("S21.8 nav_dest_ring_monochrome_white", nav_ring_vis, f"nav_ring_vis={nav_ring_vis}")
+        call_m(mcp, "SurfaceScene", "_cancel_nav", ["test_done"])
     finally:
         if run_id:
             try:

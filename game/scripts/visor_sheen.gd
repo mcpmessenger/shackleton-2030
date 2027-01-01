@@ -9,7 +9,7 @@ const SHEEN_SHADER_CODE := """
 shader_type spatial;
 render_mode unshaded, blend_mix, depth_test_disabled, depth_draw_never, shadows_disabled, cull_disabled;
 uniform sampler2D screen_tex : hint_screen_texture, filter_linear_mipmap;
-uniform float intensity : hint_range(0.0, 1.0) = 1.0;
+uniform float intensity : hint_range(0.0, 1.0) = 0.0;
 
 void fragment() {
 	vec2 p = UV * 2.0 - 1.0;
@@ -21,8 +21,8 @@ void fragment() {
 	vec3 scene_col = mix(c0, c1, 0.35);
 	float luma = dot(scene_col, vec3(0.2126, 0.7152, 0.0722));
 	float bright = smoothstep(0.05, 0.72, luma);
-	vec3 gold = vec3(1.0, 0.76, 0.28);
-	vec3 tinted = mix(scene_col * gold, gold * (0.40 + 0.60 * luma), 0.55);
+	vec3 neutral_tint = vec3(0.94, 0.97, 1.0);
+	vec3 tinted = mix(scene_col * neutral_tint, neutral_tint * (0.40 + 0.60 * luma), 0.55);
 	float rim_fade = 1.0 - smoothstep(0.90, 1.0, r);
 	ALBEDO = tinted;
 	ALPHA = clamp(edge * (0.02 + 0.48 * bright) * intensity, 0.0, 0.48) * rim_fade;
@@ -38,7 +38,7 @@ static func attach(parent: Node3D, layer_mask: int = 1) -> MeshInstance3D:
 	var mat := ShaderMaterial.new()
 	mat.shader = sh
 	mat.render_priority = -10
-	mat.set_shader_parameter("intensity", 1.0)
+	mat.set_shader_parameter("intensity", 0.0)
 	var mi := MeshInstance3D.new()
 	mi.name = "VisorSheen"
 	mi.mesh = qm

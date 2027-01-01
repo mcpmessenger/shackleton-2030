@@ -358,6 +358,7 @@ var _script_cam_look := Vector3.ZERO
 var _click_move_active := false
 var _click_move_target := Vector3.ZERO
 var _click_move_beacon: Node3D = null
+var _nav_beacon: Node3D = null
 var _elev_arrived_end := ""
 var _nav_has_dest := false
 var _nav_active := false
@@ -511,6 +512,10 @@ func build(verify_cfg: Dictionary = {}) -> void:
 	_click_move_beacon.name = "ClickMoveRing"
 	_click_move_beacon.visible = false
 	add_child(_click_move_beacon)
+	_nav_beacon = _build_monochrome_ring()
+	_nav_beacon.name = "NavDestRing"
+	_nav_beacon.visible = false
+	add_child(_nav_beacon)
 	if _start_in_float_cabin:
 		print("[UX] MAP_OPEN loc=float_cabin")
 		print("[UNIT] WAKE unit=OPT-SHK-01 station=SHACKLETON_RIM posting=permanent")
@@ -4343,6 +4348,8 @@ func _process(delta: float) -> void:
 			ObjectiveSystem.update_guide_fade(_guide_light, _head_rig.global_position, 1.5)
 	if _click_move_beacon and _click_move_beacon.visible and _head_rig:
 		ObjectiveSystem.update_guide_fade(_click_move_beacon, _head_rig.global_position, 1.5)
+	if _nav_beacon and _nav_beacon.visible and _head_rig:
+		ObjectiveSystem.update_guide_fade(_nav_beacon, _head_rig.global_position, 1.5)
 	_tick_gamepad_look_and_buttons(dt)
 	_update_robot_unit(dt)
 	_update_head_rig()
@@ -5479,7 +5486,12 @@ func set_nav_world(pos: Vector3, label: String = "DEST", marker_key: String = ""
 	_nav_best_dist = dist_m
 	_nav_stuck_timer = 0.0
 	_nav_status_timer = 0.0
+	if _nav_beacon:
+		_nav_beacon.visible = false
 	_nav_status = "NAV · %s · %d M" % [_nav_label, roundi(dist_m)] if (mode == Mode.DRIVING or (mode == Mode.WALKING and not _on_airlock_deck)) else "NAV · %s · %d M (ON FOOT)" % [_nav_label, roundi(dist_m)]
+	if _nav_beacon:
+		_nav_beacon.position = _nav_target + Vector3(0.0, 0.05, 0.0)
+		_nav_beacon.visible = true
 	if panel and panel.map_panel and panel.map_panel.visible:
 		panel.map_panel.update_map(_build_suit_map_data())
 	if panel and panel.has_method("set_nav_readout"):
@@ -5496,6 +5508,8 @@ func _cancel_nav(reason: String) -> void:
 	_nav_stuck_timer = 0.0
 	_nav_status = ""
 	_nav_status_timer = 0.0
+	if _nav_beacon:
+		_nav_beacon.visible = false
 	if panel and panel.has_method("set_nav_readout"):
 		panel.set_nav_readout("")
 	if panel and panel.map_panel and panel.map_panel.visible:
@@ -5516,6 +5530,8 @@ func _tick_nav(dt: float) -> void:
 		var live := _live_asset_positions()
 		if live.has(_nav_marker_key):
 			_nav_target = live[_nav_marker_key]
+			if _nav_beacon:
+				_nav_beacon.position = _nav_target + Vector3(0.0, 0.05, 0.0)
 	var ref_pos := rover_pos if mode == Mode.DRIVING else player_pos
 	var cur_dist := Vector2(_nav_target.x - ref_pos.x, _nav_target.z - ref_pos.z).length()
 	if _nav_active and (mode == Mode.DRIVING or (mode == Mode.WALKING and not _on_airlock_deck and not _hatch_carrying and not _extracting)):
@@ -5524,6 +5540,8 @@ func _tick_nav(dt: float) -> void:
 			_nav_has_dest = false
 			_nav_status = "NAV · ARRIVED"
 			_nav_status_timer = 4.0
+			if _nav_beacon:
+				_nav_beacon.visible = false
 			print("[NAV] ARRIVED pos=(%.1f,%.1f)" % [ref_pos.x, ref_pos.z])
 		else:
 			_nav_status = "NAV · %s · %d M" % [_nav_label, roundi(cur_dist)]
@@ -5537,6 +5555,8 @@ func _tick_nav(dt: float) -> void:
 					_nav_has_dest = false
 					_nav_status = "NAV · BLOCKED"
 					_nav_status_timer = 5.0
+					if _nav_beacon:
+						_nav_beacon.visible = false
 					print("[NAV] BLOCKED pos=(%.1f,%.1f) dist=%.1f" % [ref_pos.x, ref_pos.z, cur_dist])
 	else:
 		_nav_status = "NAV · %s · %d M (ON FOOT)" % [_nav_label, roundi(cur_dist)]
