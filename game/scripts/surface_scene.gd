@@ -2528,7 +2528,17 @@ func respawn_at_airlock(reason: String = "manual", announce: bool = true) -> voi
 		_say("respawn_airlock", "Returned to HLS cabin bay. Coolant loop and power cell restored.")
 	_update_head_rig()
 	_update_robot_unit(0.0)
-	_refresh_hud(true)
+	if reason != "spawn":
+		var banner := "SUIT RESET TO AIRLOCK — %s" % reason.to_upper()
+		if reason == "jetpack_crash":
+			banner = "CRASH LANDING — SUIT RESET TO AIRLOCK"
+		elif reason == "out_of_bounds":
+			banner = "OUT OF BOUNDS — SUIT RESET TO AIRLOCK"
+		elif reason == "fall_recovery":
+			banner = "FALL RECOVERY — SUIT RESET TO AIRLOCK"
+		_show_refusal_hint(banner, 4.0)
+	else:
+		_refresh_hud(true)
 
 
 var _elev_step_until_ms: int = 0
@@ -5034,7 +5044,7 @@ func _tick_walking(dt: float) -> void:
 			else:
 				var pushed := _hls_cargo.to_global(Vector3(cl.x, 0.0, 4.15))
 				player_pos.x = pushed.x; player_pos.z = pushed.z
-	if player_pos.y < ground_y - 4.0:
+	if not _airborne and player_pos.y < ground_y - 4.0:
 		respawn_at_airlock("fall_recovery")
 		return
 
@@ -5046,7 +5056,9 @@ func _tick_walking(dt: float) -> void:
 		_was_on_platform = true
 	else:
 		if _airborne:
-			if player_pos.y <= ground_y and _hop_vel_y <= 0.0:
+			if player_pos.y <= ground_y and _hop_vel_y > 0.0:
+				player_pos.y = ground_y
+			elif player_pos.y <= ground_y and _hop_vel_y <= 0.0:
 				var impact_v := absf(_hop_vel_y)
 				player_pos.y = ground_y
 				_hop_vel_y = 0.0
@@ -5783,9 +5795,9 @@ func _hatch_dest_label(hatch_id: String) -> String:
 	return "HATCH"
 
 
-func _show_refusal_hint(msg: String) -> void:
+func _show_refusal_hint(msg: String, duration_s: float = 2.6) -> void:
 	_refusal_hint = msg
-	_refusal_timer = 2.6
+	_refusal_timer = duration_s
 	_refresh_hud(true)
 
 
@@ -6383,6 +6395,8 @@ func _refresh_hud(_force: bool) -> void:
 		var ctx := _interact.resolve_active(player_pos)
 		if _hopper_armed:
 			_visor_state.show_prompt("hop", "HOPPER ARMED — CLICK TERRAIN TO HOP")
+		elif not _refusal_hint.is_empty() and _refusal_timer > 0.0:
+			_visor_state.show_prompt("gear", _refusal_hint)
 		elif not ctx.is_empty():
 			var cid := str(ctx.get("id", ""))
 			var lbl := str(ctx["label"])
@@ -6399,8 +6413,6 @@ func _refresh_hud(_force: bool) -> void:
 			elif cid == "airlock_outer_in" and _is_hatch_locked("airlock_outer"):
 				lbl = "LOCKED — AIRLOCK"
 			_visor_state.show_prompt(_icon_for_interact(cid), lbl)
-		elif not _refusal_hint.is_empty():
-			_visor_state.show_prompt("gear", _refusal_hint)
 		else:
 			var ghost_hit := false
 			if _sensor_ping_timer > 0.0 and _head_rig != null:

@@ -10,7 +10,7 @@ from _mcp_common import (
 )
 
 OUT_DIR = r"C:\Users\senti\shackleton-2028\evidence\0.26.0"
-KEY_8 = 56
+KEY_4 = 52
 
 
 def save_shot(mcp, name):
@@ -62,7 +62,7 @@ def main():
         poll_until(lambda: get_prop(mcp, ".", "active_mode") == "mission_select", 10.0, "mission_select")
 
         # Stage to surface on foot (clear of airlock refill radius: z=18.0)
-        inject_key(mcp, KEY_8)
+        inject_key(mcp, KEY_4)
         poll_until(lambda: get_prop(mcp, ".", "active_mode") == "surface", 10.0, "surface")
         set_prop(mcp, "SurfaceScene", "_on_airlock_deck", False)
         ty = float(call_m(mcp, "SurfaceScene", "sample_terrain_y", [0.0, 18.0]))
@@ -82,14 +82,25 @@ def main():
              dy1 >= 3.0 and prop1 < prop0,
              f"dy=+{dy1:.2f}m, prop {prop0:.1f}->{prop1:.1f}")
 
-        # (2) Descend & pulse JET to brake for soft landing (<= 2.5 m/s), no respawn
-        poll_until(lambda: float(get_prop(mcp, "SurfaceScene", "_hop_vel_y")) < -2.0 and parse_vec(get_prop(mcp, "SurfaceScene", "player_pos"))[1] - ty < 3.5, 10.0, "approach ground for braking")
+        # (2) Displaced flight + pulse JET to brake for soft landing (<= 2.5 m/s), player remains at landing site
+        inject(mcp, {"kind": "key", "keycode": 87, "pressed": True})
+        time.sleep(0.8)
+        inject(mcp, {"kind": "key", "keycode": 87, "pressed": False})
+        poll_until(lambda: float(get_prop(mcp, "SurfaceScene", "_hop_vel_y")) < -2.0 and parse_vec(get_prop(mcp, "SurfaceScene", "player_pos"))[1] - float(call_m(mcp, "SurfaceScene", "sample_terrain_y", [parse_vec(get_prop(mcp, "SurfaceScene", "player_pos"))[0], parse_vec(get_prop(mcp, "SurfaceScene", "player_pos"))[2]])) < 3.5, 10.0, "approach ground for braking")
         hold_jet_chip(mcp, 0.55)
         poll_until(lambda: not bool(get_prop(mcp, "SurfaceScene", "_airborne")), 12.0, "soft landing")
         on_deck2 = bool(get_prop(mcp, "SurfaceScene", "_on_airlock_deck"))
+        p_land = parse_vec(get_prop(mcp, "SurfaceScene", "player_pos"))
+        disp_m = ((p_land[0] - p0[0]) ** 2 + (p_land[2] - p0[2]) ** 2) ** 0.5
+        os.makedirs(r"C:\Users\senti\shackleton-2028\evidence\0.31.4", exist_ok=True)
+        scr_soft = mcp.call("runtime_screenshot", {})
+        for item in scr_soft.get("content", []):
+            if item.get("type") == "image":
+                with open(r"C:\Users\senti\shackleton-2028\evidence\0.31.4\01_soft_landing_site.png", "wb") as f:
+                    f.write(base64.b64decode(item["data"]))
         step("S14.2 soft_landing_no_respawn",
-             not on_deck2,
-             f"_airborne=False, _on_airlock_deck={on_deck2}")
+             (not on_deck2) and disp_m >= 1.0,
+             f"_airborne=False, _on_airlock_deck={on_deck2}, disp={disp_m:.2f}m, pos={p_land}")
 
         # (3) Burn until < 30 -> strip slot 4 reads PROP with amber state
         set_prop(mcp, "SurfaceScene", "jetpack_propellant", 29.8)
@@ -130,9 +141,10 @@ def main():
         poll_until(lambda: bool(get_prop(mcp, "SurfaceScene", "_on_airlock_deck")), 15.0, "crash respawn at airlock")
         prop_resp = float(get_prop(mcp, "SurfaceScene", "jetpack_propellant"))
         deck_resp = int(get_prop(mcp, "SurfaceScene", "_player_deck"))
+        pill_txt = str(call_m(mcp, "SurfaceScene/EvaHeadRig/UnitHudPanel/Viewport/Root/PromptPill", "verb_text", []) or "")
         step("S14.5 high_fall_crash_respawn",
-             agl_peak >= 18.0 and deck_resp == 2 and prop_resp == 100.0,
-             f"agl_peak={agl_peak:.2f}m, deck={deck_resp}, prop={prop_resp:.1f}")
+             agl_peak >= 18.0 and deck_resp == 2 and prop_resp == 100.0 and "CRASH LANDING" in pill_txt,
+             f"agl_peak={agl_peak:.2f}m, deck={deck_resp}, prop={prop_resp:.1f}, pill={pill_txt!r}")
     finally:
         mcp.stop_game(run_id)
         mcp.close()
