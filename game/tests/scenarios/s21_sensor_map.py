@@ -10,7 +10,7 @@ from _mcp_common import (
     inject_lmb_click, inject_rmb_drag, parse_vec, poll_until, set_prop, step, step_frames, v3,
 )
 
-OUT_DIR = r"C:\Users\senti\shackleton-2028\evidence\0.29.0"
+OUT_DIR = r"C:\Users\senti\shackleton-2028\evidence\0.29.1"
 KEY_4 = 52
 KEY_W = 87
 
@@ -39,7 +39,13 @@ def hud_btn_pt(mcp, ctrl_id):
 
 def click_hud_ctrl(mcp, ctrl_id):
     pt = hud_btn_pt(mcp, ctrl_id)
-    assert pt is not None, f"HUD control not visible: {ctrl_id}"
+    if pt is None:
+        chips = get_prop(mcp, "SurfaceScene/EvaHeadRig/UnitHudPanel/Viewport/Root/ChipRail", "_chips")
+        mvis = get_prop(mcp, "SurfaceScene/EvaHeadRig/UnitHudPanel/Viewport/Root/SuitMapPanel", "visible")
+        tvis = get_prop(mcp, "SurfaceScene/EvaHeadRig/UnitHudPanel/Viewport/Root/TilePanel", "visible")
+        belt = get_prop(mcp, "SurfaceScene", "_is_belted")
+        mode = get_prop(mcp, "SurfaceScene", "mode")
+        raise AssertionError(f"HUD control not visible: {ctrl_id} (chips={chips}, mvis={mvis}, tvis={tvis}, belt={belt}, mode={mode})")
     inject_lmb_click(mcp, pt[0], pt[1])
     step_frames(mcp, 4)
 
@@ -90,6 +96,8 @@ def main():
         set_prop(mcp, "SurfaceScene", "player_pos", v3(0.0, ty, 40.0))
         rpos = parse_vec(get_prop(mcp, "SurfaceScene", "rover_pos"))
         look_at_world(mcp, [0.0, ty + 1.62, 40.0], rpos)
+        call_m(mcp, "SurfaceScene", "_refresh_hud", [True])
+        step_frames(mcp, 2)
 
         # (1) Fire SCAN -> sensor outlines active, reticle on rover ghost shows name + distance
         click_hud_ctrl(mcp, "toggle_scanner")
@@ -135,14 +143,54 @@ def main():
              err_rov <= 2.0 and err_hop <= 2.0,
              f"err_rover={err_rov:.2f}m, err_hopper={err_hop:.2f}m")
 
-        # (4) Confirmed scan flips zone marker
+        # (4) Confirmed scan flips zone marker + verify LOCAL default, non-overlapping labels, true zone radius
         call_m(mcp, "SurfaceScene", "_mark_zone_scanned", [v3(268.0, 0.0, 18.0), 88.0])
         mdata2 = call_m(mcp, "SurfaceScene", "_build_suit_map_data", [])
         call_m(mcp, map_path, "update_map", [mdata2])
         step_frames(mcp, 4)
-        save_shot(mcp, "03_suit_map_open.png")
+        save_shot(mcp, "01_suit_map_local.png")
+
+        rmode0 = str(call_m(mcp, map_path, "get_range_mode", []))
+        lrects = call_m(mcp, map_path, "get_label_rects", []) or {}
+        def _rect_tuple(r):
+            return (float(r["x"]), float(r["y"]), float(r["w"]), float(r["h"]))
+        def _intersects(a, b):
+            return not (a[0] + a[2] <= b[0] or b[0] + b[2] <= a[0] or a[1] + a[3] <= b[1] or b[1] + b[3] <= a[1])
+        r_ship = _rect_tuple(lrects["SHIP"])
+        r_rover = _rect_tuple(lrects["ROVER"])
+        ship_rover_clear = not _intersects(r_ship, r_rover)
+        all_keys = list(lrects.keys())
+        any_overlap = False
+        for i in range(len(all_keys)):
+            for j in range(i + 1, len(all_keys)):
+                if _intersects(_rect_tuple(lrects[all_keys[i]]), _rect_tuple(lrects[all_keys[j]])):
+                    any_overlap = True
+
+        zdraws = call_m(mcp, map_path, "get_zone_draw_info", []) or []
+        max_r_err = max(
+            abs(float(z["radius_px"]) / float(z["px_per_m"]) - float(z["data_radius_m"]))
+            for z in zdraws
+        ) if zdraws else 999.0
+
+        step("S21.4b local_default_labels_and_zone_radius",
+             rmode0 == "local" and ship_rover_clear and not any_overlap and max_r_err <= 0.5,
+             f"range={rmode0}, ship_rover_clear={ship_rover_clear}, any_overlap={any_overlap}, max_zone_r_err={max_r_err:.3f}m")
+
         z0_status = str(mdata2["zones"][0]["status"])
         step("S21.5 confirmed_scan_flips_zone", z0_status == "confirmed", f"zone0={z0_status}")
+
+        # Toggle RANGE -> crater, close, reopen -> resets to local
+        click_hud_ctrl(mcp, "__map_range")
+        step_frames(mcp, 4)
+        rmode_crater = str(call_m(mcp, map_path, "get_range_mode", []))
+        click_hud_ctrl(mcp, "__back")
+        step_frames(mcp, 2)
+        click_hud_ctrl(mcp, "open_map")
+        step_frames(mcp, 2)
+        rmode_reopen = str(call_m(mcp, map_path, "get_range_mode", []))
+        step("S21.5b range_toggle_and_reopen_local",
+             rmode_crater == "crater" and rmode_reopen == "local",
+             f"after_toggle={rmode_crater}, after_reopen={rmode_reopen}")
 
         # Close map via BACK
         click_hud_ctrl(mcp, "__back")

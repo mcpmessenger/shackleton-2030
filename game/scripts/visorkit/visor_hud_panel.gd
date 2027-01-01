@@ -207,6 +207,9 @@ func _hit_control_id(px: Vector2) -> String:
 		if map_panel._back_btn != null and map_panel._back_btn.visible:
 			if map_panel._back_btn.get_global_rect().has_point(px):
 				return "__back"
+		if map_panel._range_btn != null and map_panel._range_btn.visible:
+			if map_panel._range_btn.get_global_rect().has_point(px):
+				return "__map_range"
 		return ""
 	if tile_panel != null and tile_panel.visible:
 		if tile_panel._back_btn != null and tile_panel._back_btn.visible:
@@ -243,6 +246,9 @@ func get_chip_uv(ctrl_id: String) -> Vector2:
 		if ctrl_id == "__back" and map_panel._back_btn != null:
 			var mr := map_panel._back_btn.get_global_rect()
 			return Vector2((mr.position.x + mr.size.x * 0.5) / float(VP_W), (mr.position.y + mr.size.y * 0.5) / float(VP_H))
+		if ctrl_id == "__map_range" and map_panel._range_btn != null:
+			var rr := map_panel._range_btn.get_global_rect()
+			return Vector2((rr.position.x + rr.size.x * 0.5) / float(VP_W), (rr.position.y + rr.size.y * 0.5) / float(VP_H))
 		return Vector2(-1.0, -1.0)
 	if tile_panel != null and tile_panel.visible:
 		if ctrl_id == "__back" and tile_panel._back_btn != null:
@@ -285,6 +291,9 @@ func handle_tap(uv: Vector2, _is_button_only: bool = false) -> Dictionary:
 	var cid := _hit_control_id(px)
 	if not cid.is_empty():
 		print("[DISPLAY] TAP id=%s ctrl=%s state=PRESSED" % [display_id, cid])
+		if cid == "__map_range" and map_panel != null:
+			map_panel.toggle_range()
+			return {"ctrl": cid}
 		if state != null:
 			state.action_requested.emit(cid)
 		return {"ctrl": cid}
