@@ -28,7 +28,7 @@ resource_name = "lens"
 albedo_color = Color(0.55, 0.62, 0.68, 1)
 metallic = 0.2
 roughness = 0.15
-emission = Color(1, 0.95, 0.85, 1)
+emission = Color(0.94, 0.97, 1, 1)
 emission_energy_multiplier = 3.0
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_y0hpe"]
@@ -115,7 +115,7 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.56, 1.38)
 [node name="HeadlightL" type="SpotLight3D" parent="." unique_id=600601020]
 transform = Transform3D(1, 0, 0, 0, 0.98768836, 0.15643448, 0, -0.15643448, 0.98768836, -0.66, 0.76, -1.66)
 visible = false
-light_color = Color(1, 0.95, 0.86, 1)
+light_color = Color(0.94, 0.97, 1, 1)
 light_energy = 6.0
 spot_range = 25.0
 spot_angle = 32.0
@@ -123,7 +123,7 @@ spot_angle = 32.0
 [node name="HeadlightR" type="SpotLight3D" parent="." unique_id=2113039570]
 transform = Transform3D(1, 0, 0, 0, 0.98768836, 0.15643448, 0, -0.15643448, 0.98768836, 0.66, 0.76, -1.66)
 visible = false
-light_color = Color(1, 0.95, 0.86, 1)
+light_color = Color(0.94, 0.97, 1, 1)
 light_energy = 6.0
 spot_range = 25.0
 spot_angle = 32.0

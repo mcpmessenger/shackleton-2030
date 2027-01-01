@@ -29,6 +29,7 @@ func set_chips(defs: Array) -> void:
 		chip_w = 112
 		sep = 6
 	add_theme_constant_override("separation", sep)
+	custom_minimum_size = Vector2(use.size() * chip_w + maxi(0, use.size() - 1) * sep, 108) if use.size() > 0 else Vector2.ZERO
 	for def in use:
 		_chips.append(def)
 		add_child(_make_chip(def, chip_w))

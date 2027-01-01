@@ -10,7 +10,7 @@ from _mcp_common import (
     inject_lmb_click, inject_rmb_drag, parse_vec, poll_until, set_prop, step, step_frames, v3,
 )
 
-OUT_DIR = r"C:\Users\senti\shackleton-2028\evidence\0.29.4"
+OUT_DIR = r"C:\Users\senti\shackleton-2028\evidence\0.31.5"
 KEY_4 = 52
 KEY_W = 87
 
@@ -125,9 +125,10 @@ def main():
 
         pos_before = parse_vec(get_prop(mcp, "SurfaceScene", "player_pos"))
         yaw_now = float(get_prop(mcp, "SurfaceScene", "look_yaw"))
-        # Point ~12 M ahead along look_yaw, slightly below horizon so ray hits terrain through map overlay
-        ahead_x = pos_before[0] - math.sin(yaw_now) * 12.0
-        ahead_z = pos_before[2] - math.cos(yaw_now) * 12.0
+        # Point ~12 M ahead slightly off-axis from the rover marker so click passes through map overlay to open terrain
+        move_yaw = yaw_now + 0.55
+        ahead_x = pos_before[0] - math.sin(move_yaw) * 12.0
+        ahead_z = pos_before[2] - math.cos(move_yaw) * 12.0
         ahead_y = float(call_m(mcp, "SurfaceScene", "sample_terrain_y", [ahead_x, ahead_z]))
         spt_move = parse_vec(call_m(mcp, "MenuXROrigin/MenuXRCamera", "unproject_position", [v3(ahead_x, ahead_y, ahead_z)]))
         inject_lmb_click(mcp, spt_move[0], spt_move[1])
@@ -160,13 +161,37 @@ def main():
              err_rov <= 2.0 and err_hop <= 2.0,
              f"err_rover={err_rov:.2f}m, err_hopper={err_hop:.2f}m")
 
-        # (4) Panel size >= 92% x 88%, LOCAL default, non-overlapping labels, true zone radius
+        def _rect_tuple(r):
+            return (float(r["x"]), float(r["y"]), float(r["w"]), float(r["h"]))
+        def _intersects(a, b):
+            return not (a[0] + a[2] <= b[0] or b[0] + b[2] <= a[0] or a[1] + a[3] <= b[1] or b[1] + b[3] <= a[1])
+
+        # (4) Map sits inside HUD frame: 24px margin, no overlap with StatusStrip, ChipRail, or MissionCard
         mrect = call_m(mcp, map_path, "get_global_rect", [])
-        w_pct = float(mrect["w"]) / 1600.0
-        h_pct = float(mrect["h"]) / 900.0
-        step("S21.4a map_panel_size_92x88",
-             w_pct >= 0.92 and h_pct >= 0.88,
-             f"size=({mrect['w']:.0f}x{mrect['h']:.0f}) = ({w_pct*100:.1f}% x {h_pct*100:.1f}%)")
+        strip_path = "SurfaceScene/EvaHeadRig/UnitHudPanel/Viewport/Root/StatusStrip"
+        rail_path = "SurfaceScene/EvaHeadRig/UnitHudPanel/Viewport/Root/ChipRail"
+        srect = call_m(mcp, strip_path, "get_global_rect", [])
+        rrect = call_m(mcp, rail_path, "get_global_rect", [])
+        crect = call_m(mcp, card_path, "get_global_rect", [])
+        strip_vis = bool(get_prop(mcp, strip_path, "visible"))
+        rail_vis = bool(get_prop(mcp, rail_path, "visible"))
+        mr_t = _rect_tuple(mrect)
+        sr_t = _rect_tuple(srect)
+        rr_t = _rect_tuple(rrect)
+        cr_t = _rect_tuple(crect)
+        no_strip_ov = not _intersects(mr_t, sr_t)
+        no_rail_ov = not _intersects(mr_t, rr_t)
+        no_card_ov = not _intersects(mr_t, cr_t)
+        margin_ok = (
+            mr_t[0] >= 24.0
+            and mr_t[1] >= 24.0
+            and (1600.0 - (mr_t[0] + mr_t[2])) >= 24.0
+            and (900.0 - (mr_t[1] + mr_t[3])) >= 24.0
+        )
+        step("S21.4a map_fits_inside_hud",
+             strip_vis and rail_vis and rr_t[2] > 0.0 and rr_t[3] > 0.0 and no_strip_ov and no_rail_ov and no_card_ov and margin_ok,
+             f"mrect={mrect}, srect={srect}, rrect={rrect}, strip_vis={strip_vis}, rail_vis={rail_vis}, no_ov=({no_strip_ov},{no_rail_ov},{no_card_ov}), margin_ok={margin_ok}")
+        save_shot(mcp, "01_map_inside_hud.png")
 
         call_m(mcp, "SurfaceScene", "_mark_zone_scanned", [v3(268.0, 0.0, 18.0), 88.0])
         mdata2 = call_m(mcp, "SurfaceScene", "_build_suit_map_data", [])
@@ -175,10 +200,6 @@ def main():
 
         rmode0 = str(call_m(mcp, map_path, "get_range_mode", []))
         lrects = call_m(mcp, map_path, "get_label_rects", []) or {}
-        def _rect_tuple(r):
-            return (float(r["x"]), float(r["y"]), float(r["w"]), float(r["h"]))
-        def _intersects(a, b):
-            return not (a[0] + a[2] <= b[0] or b[0] + b[2] <= a[0] or a[1] + a[3] <= b[1] or b[1] + b[3] <= a[1])
         r_ship = _rect_tuple(lrects["SHIP"])
         r_rover = _rect_tuple(lrects["ROVER"])
         ship_rover_clear = not _intersects(r_ship, r_rover)
@@ -301,6 +322,17 @@ def main():
         map_vis_after = bool(get_prop(mcp, map_path, "visible"))
         card_vis_closed = bool(get_prop(mcp, card_path, "visible"))
         step("S21.6 map_close_returns_to_room", (not map_vis_after) and card_vis_closed, f"map_vis_after={map_vis_after}, card_vis_closed={card_vis_closed}")
+
+        # (7) Headlamp cool-white pool on shadowed regolith
+        ty_h = float(call_m(mcp, "SurfaceScene", "sample_terrain_y", [220.0, 18.0]))
+        set_prop(mcp, "SurfaceScene", "player_pos", v3(220.0, ty_h, 18.0))
+        set_prop(mcp, "SurfaceScene", "look_pitch", -0.35)
+        if not bool(get_prop(mcp, "SurfaceScene", "headlights_on")):
+            call_m(mcp, "SurfaceScene", "toggle_headlights", [])
+        step_frames(mcp, 8)
+        save_shot(mcp, "02_headlamp_cool_white.png")
+        lamp_on = bool(get_prop(mcp, "SurfaceScene", "headlights_on"))
+        step("S21.7 headlamp_cool_white_pool", lamp_on, f"headlights_on={lamp_on}")
     finally:
         if run_id:
             try:

@@ -2044,7 +2044,7 @@ func _build_player_rig() -> void:
 
 	_headlamp = SpotLight3D.new()
 	_headlamp.name = "UnitHeadlamp"
-	_headlamp.light_color = Color(0.95, 0.97, 1.0)
+	_headlamp.light_color = Color(0.94, 0.97, 1.0)
 	_headlamp.light_energy = 4.5
 	_headlamp.spot_range = 52.0
 	_headlamp.spot_angle = 36.0
