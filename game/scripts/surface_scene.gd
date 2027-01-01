@@ -351,6 +351,7 @@ var _script_events: Array = []
 var _script_fired: Dictionary = {}
 var _script_walk := Vector2.ZERO
 var _script_drive := Vector2.ZERO
+var _xr_stick_test := Vector2.ZERO
 var _script_cam_override := false
 var _script_cam_pos := Vector3.ZERO
 var _script_cam_look := Vector3.ZERO
@@ -1236,16 +1237,16 @@ func _build_elevator() -> void:
 	_bot_call_btn_mat.emission_energy_multiplier = 0.8
 
 	var m_frame := StandardMaterial3D.new()
-	m_frame.albedo_color = Color(0.16, 0.78, 0.98)
+	m_frame.albedo_color = Color(0.76, 0.78, 0.82)
 	m_frame.emission_enabled = true
-	m_frame.emission = Color(0.16, 0.78, 0.98)
-	m_frame.emission_energy_multiplier = 2.0
+	m_frame.emission = Color(0.76, 0.78, 0.82)
+	m_frame.emission_energy_multiplier = 1.4
 
 	var m_guide := StandardMaterial3D.new()
-	m_guide.albedo_color = Color(0.18, 0.82, 0.98)
+	m_guide.albedo_color = Color(0.78, 0.80, 0.84)
 	m_guide.emission_enabled = true
-	m_guide.emission = Color(0.18, 0.82, 0.98)
-	m_guide.emission_energy_multiplier = 1.6
+	m_guide.emission = Color(0.78, 0.80, 0.84)
+	m_guide.emission_energy_multiplier = 1.2
 
 	# Part 5.2 & 5.3: Round Deck 2 disc (r=4.22m at y=35) + Cylindrical Airlock (r=1.30m, h=2.45m, V=13.01 m3) + Exterior Apron
 	_part5_gross_removed += 13 * 12 # removed 13 rectangular floor/wall/brow BoxMeshes
@@ -5119,6 +5120,10 @@ func set_hud_hold(btn_id: String) -> void:
 	_hud_drive_held = btn_id
 
 
+func get_merged_move_input() -> Vector2:
+	return _gather_move_input(true)
+
+
 func _gather_move_input(manual_only: bool = false) -> Vector2:
 	if _wake_active or _is_menu_open():
 		_hud_drive_held = ""
@@ -5133,18 +5138,22 @@ func _gather_move_input(manual_only: bool = false) -> Vector2:
 	if key_v.length() > 1.0:
 		key_v = key_v.normalized()
 
-	var stick_raw := Vector2.ZERO
+	var stick_raw := _xr_stick_test
 	var stick_v := Vector2.ZERO
 	if _xr_left != null:
-		stick_raw = _xr_left.get_vector2(&"primary")
-		if stick_raw.length() > XR_STICK_DEADZONE:
-			stick_v = Vector2(stick_raw.x, -stick_raw.y)
-			if stick_v.length() > 1.0:
-				stick_v = stick_v.normalized()
+		var xr_l := _xr_left.get_vector2(&"primary")
+		if xr_l.length() > stick_raw.length():
+			stick_raw = xr_l
+	if stick_raw.length() > XR_STICK_DEADZONE:
+		stick_v = Vector2(stick_raw.x, -stick_raw.y)
+		if stick_v.length() > 1.0:
+			stick_v = stick_v.normalized()
 
 	_last_stick_raw = stick_raw
 	_last_key_raw = key_v
-	var manual_v := key_v if key_v.length() >= stick_v.length() else stick_v
+	var manual_v := key_v + stick_v
+	if manual_v.length() > 1.0:
+		manual_v = manual_v.normalized()
 	if manual_v.length() > 0.05:
 		_cancel_click_move("manual_input")
 		if _nav_has_dest:

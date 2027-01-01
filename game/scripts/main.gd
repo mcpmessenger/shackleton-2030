@@ -174,7 +174,7 @@ func _build_menu_rig() -> void:
 	menu_laser.mesh = lm
 	var lmat := StandardMaterial3D.new()
 	lmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	lmat.albedo_color = Color(0.36, 0.72, 1.0)
+	lmat.albedo_color = Color(0.85, 0.88, 0.92)
 	menu_laser.material_override = lmat
 	menu_laser.position = Vector3(0.0, 0.0, -1.6)
 	menu_laser.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

@@ -7,7 +7,7 @@ import time
 sys.path.insert(0, r"C:\Users\senti\shackleton-2028\game\tests\scenarios")
 from _mcp_common import (
     McpClient, call_m, extract_json, get_prop, inject, inject_key,
-    inject_rmb_drag, parse_vec, poll_until, set_prop, step, step_frames, v3,
+    inject_rmb_drag, parse_vec, poll_until, set_prop, step, step_frames, v2, v3,
 )
 
 OUT_DIR = r"C:\Users\senti\shackleton-2028\evidence\0.30.1"
@@ -84,8 +84,11 @@ def main():
         set_prop(mcp, "SurfaceScene", "player_pos", v3(cp_s[0], ty, cp_s[2] + 1.8))
         step_frames(mcp, 4)
         vp0 = call_m(mcp, "SurfaceScene", "get_visor_probe_state", [])
-        time.sleep(2.2)
-        step_frames(mcp, 4)
+        for _ in range(5):
+            cp_s = parse_vec(call_m(mcp, "SurfaceScene", "get_companion_pos", []))
+            set_prop(mcp, "SurfaceScene", "player_pos", v3(cp_s[0], ty, cp_s[2] + 1.5))
+            time.sleep(0.55)
+            step_frames(mcp, 4)
         vp1 = call_m(mcp, "SurfaceScene", "get_visor_probe_state", [])
         p_adv = int(vp1["player_probe_refreshes"]) - int(vp0["player_probe_refreshes"])
         c_adv = int(vp1["crew_probe_refreshes"]) - int(vp0["crew_probe_refreshes"])
@@ -172,6 +175,16 @@ def main():
         step("S23.3 joy_left_stick_matches_arrow_distance",
              dist_joy2 >= 2.0 and ratio_diff <= 0.25,
              f"dist_joy={dist_joy2:.2f}m vs dist_arrow={dist_arrow:.2f}m (diff={ratio_diff*100:.1f}%)")
+
+        # (5) XR left-stick source merges into the shared move vector (data check; desktop has no OpenXR HMD)
+        set_prop(mcp, "SurfaceScene", "_xr_stick_test", v2(0.0, 1.0))
+        step_frames(mcp, 2)
+        merged_v = parse_vec(call_m(mcp, "SurfaceScene", "get_merged_move_input", []))
+        set_prop(mcp, "SurfaceScene", "_xr_stick_test", v2(0.0, 0.0))
+        step_frames(mcp, 2)
+        step("S23.5 xr_stick_merges_into_move_vector",
+             merged_v[1] <= -0.95 and abs(merged_v[0]) < 0.05,
+             f"xr_stick=(0,1) -> merged={merged_v}")
     finally:
         if run_id:
             mcp.stop_game(run_id)
