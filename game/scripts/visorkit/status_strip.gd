@@ -42,7 +42,18 @@ func set_value(id: String, pct: float) -> void:
 	(cell["value"] as Label).text = "%d%%" % int(round(pct))
 	(cell["bar"] as VisorSegBar).set_zone_color(zone_color(pct, cell["direction"]))
 
+func set_value_text(id: String, pct: float, display_text: String) -> void:
+	if not _cells.has(id):
+		return
+	var cell: Dictionary = _cells[id]
+	cell["pct"] = pct
+	(cell["bar"] as VisorSegBar).pct = pct
+	(cell["value"] as Label).text = display_text
+	(cell["bar"] as VisorSegBar).set_zone_color(zone_color(pct, cell["direction"]))
+
 func zone_color(pct: float, direction: String) -> Color:
+	if direction == "info":
+		return VisorTheme.INK
 	if direction == "high_bad":
 		if pct > 85.0:
 			return VisorTheme.RED

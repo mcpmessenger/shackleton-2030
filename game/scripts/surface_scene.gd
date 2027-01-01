@@ -3978,6 +3978,9 @@ func _process(delta: float) -> void:
 	_update_robot_unit(dt)
 	_update_head_rig()
 	_update_mirrors(dt)
+	if _visor_state != null and (_airborne or mode == Mode.ELEVATOR):
+		var agl_live := get_player_agl_m()
+		_visor_state.set_stat_text("alt", clampf((agl_live / 50.0) * 100.0, 0.0, 100.0), "%.1f M" % agl_live)
 	if _viper_rover:
 		_viper_rover.call("set_mast_pan", sin(_total_t * 0.65) * 60.0)
 
@@ -5530,6 +5533,14 @@ func sync_camera_origin(menu_origin: XROrigin3D, menu_cam: XRCamera3D) -> void:
 	menu_origin.global_position = _head_rig.global_position - (menu_origin.global_basis * menu_cam.position)
 
 
+func get_player_agl_m() -> float:
+	var ground_y := sample_terrain_y(player_pos.x, player_pos.z)
+	var world_y := player_pos.y
+	if _on_airlock_deck and _ship_root != null:
+		world_y += _ship_root.position.y
+	return maxf(0.0, world_y - ground_y)
+
+
 func _icon_for_interact(cid: String) -> String:
 	if cid.begins_with("airlock_") or cid.begins_with("float_") or cid.begins_with("deck"):
 		return "door"
@@ -5581,8 +5592,9 @@ func _refresh_hud(_force: bool) -> void:
 			st_word = "CAUTION"; st_state = "caution"
 		panel.set_clock(st_word, st_state, "T+ %02d:%02d" % [int(_total_t) / 60, int(_total_t) % 60])
 
-		# 3. StatusStrip (O2 / POWER / DUST + 4th context slot; COOLANT never fed o2_pct)
-		_visor_state.set_stat("o2", o2_pct)
+		# 3. StatusStrip (ALT / POWER / DUST + 4th context slot; COOLANT never fed o2_pct)
+		var agl_m := get_player_agl_m()
+		_visor_state.set_stat_text("alt", clampf((agl_m / 50.0) * 100.0, 0.0, 100.0), "%.1f M" % agl_m)
 		_visor_state.set_stat("power", power_pct)
 		_visor_state.set_stat("dust", dust_pct)
 		if mode == Mode.DRIVING:

@@ -32,6 +32,10 @@ func set_stat(id: String, pct: float) -> void:
 	if strip != null:
 		strip.set_value(id, pct)
 
+func set_stat_text(id: String, pct: float, display_text: String) -> void:
+	if strip != null:
+		strip.set_value_text(id, pct, display_text)
+
 func show_prompt(icon: String, verb: String) -> void:
 	if pill != null:
 		pill.show_prompt(icon, verb)

@@ -54,7 +54,7 @@ func build() -> void:
 	strip = VisorStatusStrip.new()
 	strip.name = "StatusStrip"
 	strip.position = Vector2(40, 756)
-	strip.register_stat("o2", "o2", "O2", "low_bad")
+	strip.register_stat("alt", "hop", "ALT", "info")
 	strip.register_stat("power", "bolt", "POWER", "low_bad")
 	strip.register_stat("dust", "dust", "DUST", "high_bad")
 	strip.register_stat("ctx4", "drop", "COOLANT", "low_bad")

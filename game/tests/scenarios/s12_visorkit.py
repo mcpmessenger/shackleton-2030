@@ -51,28 +51,28 @@ def main():
         call_m(mcp, "SurfaceScene", "close_visor_terminal", [])
         step_frames(mcp, 2)
 
-        # (c) Force O2 low via debug hook -> O2 bar turns red while 4th-slot bar does NOT move
+        # (c) Force power low via debug hook -> POWER bar turns red while 4th-slot bar does NOT move
         set_prop(mcp, "SurfaceScene", "_on_airlock_deck", False)
         ty = float(call_m(mcp, "SurfaceScene", "sample_terrain_y", [0.0, 12.0]))
         set_prop(mcp, "SurfaceScene", "player_pos", v3(0.0, ty, 12.0))
-        set_prop(mcp, "SurfaceScene", "o2_pct", 15.0)
+        set_prop(mcp, "SurfaceScene", "power_pct", 15.0)
         call_m(mcp, "SurfaceScene", "_refresh_hud", [True])
         step_frames(mcp, 3)
         save_shot(mcp, "01_eva_hud.png")
 
-        o2_col = call_m(mcp, "SurfaceScene/EvaHeadRig/UnitHudPanel/Viewport/Root/StatusStrip", "bar_color", ["o2"])
+        pwr_col = call_m(mcp, "SurfaceScene/EvaHeadRig/UnitHudPanel/Viewport/Root/StatusStrip", "bar_color", ["power"])
         ctx4_col = call_m(mcp, "SurfaceScene/EvaHeadRig/UnitHudPanel/Viewport/Root/StatusStrip", "bar_color", ["ctx4"])
         cells = get_prop(mcp, "SurfaceScene/EvaHeadRig/UnitHudPanel/Viewport/Root/StatusStrip", "_cells")
-        o2_val = float(cells["o2"]["pct"])
+        pwr_val = float(cells["power"]["pct"])
         ctx4_val = float(cells["ctx4"]["pct"])
-        o2_is_red = float(o2_col.get("r", 0)) > 0.8 and float(o2_col.get("g", 1)) < 0.4
+        pwr_is_red = float(pwr_col.get("r", 0)) > 0.8 and float(pwr_col.get("g", 1)) < 0.4
         ctx4_unchanged = ctx4_val == 100.0 and float(ctx4_col.get("g", 0)) > 0.85
-        step("S12.3 o2_low_red_coolant_independent",
-             o2_is_red and ctx4_unchanged,
-             f"o2={o2_val}% col={o2_col}, ctx4={ctx4_val}% col={ctx4_col}")
+        step("S12.3 power_low_red_coolant_independent",
+             pwr_is_red and ctx4_unchanged,
+             f"power={pwr_val}% col={pwr_col}, ctx4={ctx4_val}% col={ctx4_col}")
 
         # (a) Enter DRIVING -> EXIT ROVER chip is present and primary
-        set_prop(mcp, "SurfaceScene", "o2_pct", 100.0)
+        set_prop(mcp, "SurfaceScene", "power_pct", 100.0)
         call_m(mcp, "SurfaceScene", "board_rover", [])
         poll_until(lambda: int(get_prop(mcp, "SurfaceScene", "mode")) == 2, 5.0, "Mode.DRIVING == 2")
         step_frames(mcp, 4)
