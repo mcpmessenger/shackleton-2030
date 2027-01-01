@@ -5,7 +5,7 @@ extends HBoxContainer
 ## More than 4 defs: the first 3 stay, the rest fold into a MENU chip.
 signal chip_pressed(id)
 
-const MAX_CHIPS := 6
+const MAX_CHIPS := 7
 var _chips: Array[Dictionary] = []
 
 func _init() -> void:
@@ -22,7 +22,10 @@ func set_chips(defs: Array) -> void:
 		use.append({"id": "__menu", "icon": "grid", "label": "MENU", "state": "idle"})
 	var chip_w := 140
 	var sep := 8
-	if use.size() > 5:
+	if use.size() > 6:
+		chip_w = 80
+		sep = 5
+	elif use.size() > 5:
 		chip_w = 92
 		sep = 6
 	elif use.size() > 4:
@@ -61,7 +64,8 @@ func _make_chip(def: Dictionary, chip_w: int = 140) -> PanelContainer:
 	ic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	vb.add_child(ic)
 	var lab_text: String = def.get("label", "")
-	var lab := VisorTheme.label(lab_text, 23 if lab_text.length() <= 7 else 19, lab_col, true)
+	var lab_size := 17 if chip_w <= 84 else (23 if lab_text.length() <= 7 else 19)
+	var lab := VisorTheme.label(lab_text, lab_size, lab_col, true)
 	lab.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vb.add_child(lab)
 	if state != "disabled":

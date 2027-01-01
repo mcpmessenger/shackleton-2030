@@ -6467,15 +6467,9 @@ func _refresh_hud(_force: bool) -> void:
 			if not ghost_hit:
 				_visor_state.clear_prompt()
 
-		# 5. ChipRail (max 4 chips per PRD, driven from current mode & availability)
+		# 5. ChipRail (driven from current mode & availability; UNBUCKLE is added when belted)
 		var chips: Array = []
-		if _is_belted:
-			chips = [
-				{"id": "unbuckle_seatbelt", "icon": "exit", "label": "UNBUCKLE", "state": "primary"},
-				{"id": "voice_ptt", "icon": "mic", "label": "TALK", "state": "idle"},
-				{"id": "menu", "icon": "grid", "label": "MENU", "state": "idle"},
-			]
-		elif mode == Mode.ELEVATOR:
+		if mode == Mode.ELEVATOR:
 			chips = [
 				{"id": "reset_airlock", "icon": "door", "label": "RESPAWN", "state": "idle"},
 				{"id": "headlamp", "icon": "lamp", "label": "LAMP", "state": "active" if headlights_on else "idle"},
@@ -6516,6 +6510,8 @@ func _refresh_hud(_force: bool) -> void:
 				{"id": "open_map", "icon": "radar", "label": "MAP", "state": "active" if _active_terminal_id == "map" else "idle"},
 				{"id": "menu", "icon": "grid", "label": "MENU", "state": "idle"},
 			]
+		if _is_belted:
+			chips.push_front({"id": "unbuckle_seatbelt", "icon": "exit", "label": "UNBUCKLE", "state": "primary"})
 		_visor_state.set_chips(chips)
 
 		if not _active_terminal_id.is_empty() and _active_terminal_id != "map":
