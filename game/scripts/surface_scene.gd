@@ -1351,6 +1351,22 @@ func _build_elevator() -> void:
 		# Cabin-bay deck guide lights from spawn (z=1.75) toward inner door (z=2.55)
 		{"sz": Vector3(0.04, 0.012, 0.80), "pos": Vector3(-0.52, 0.006, 2.15), "mat": m_guide},
 		{"sz": Vector3(0.04, 0.012, 0.80), "pos": Vector3(0.52, 0.006, 2.15), "mat": m_guide},
+		# Airlock hatch frame treatment: threshold plate & flanking grab rails
+		{"sz": Vector3(1.48, 0.018, 0.36), "pos": Vector3(AIRLOCK_X, 0.009, 2.12), "mat": m_deck},
+		{"sz": Vector3(0.036, 1.45, 0.036), "pos": Vector3(-0.72, 1.10, 2.16), "mat": m_rail},
+		{"sz": Vector3(0.036, 1.45, 0.036), "pos": Vector3(0.72, 1.10, 2.16), "mat": m_rail},
+		# Suit hooks & EVA umbilical ports flanking airlock approach
+		{"sz": Vector3(0.045, 1.55, 0.045), "pos": Vector3(-1.12, 0.95, 1.82), "mat": m_rail},
+		{"sz": Vector3(0.045, 1.55, 0.045), "pos": Vector3(1.12, 0.95, 1.82), "mat": m_rail},
+		{"sz": Vector3(0.18, 0.04, 0.04), "pos": Vector3(-1.02, 1.58, 1.82), "mat": m_rail},
+		{"sz": Vector3(0.18, 0.04, 0.04), "pos": Vector3(1.02, 1.58, 1.82), "mat": m_rail},
+		{"sz": Vector3(0.16, 0.28, 0.06), "pos": Vector3(-1.12, 1.18, 1.98), "mat": m_hatch},
+		{"sz": Vector3(0.16, 0.28, 0.06), "pos": Vector3(1.12, 1.18, 1.98), "mat": m_hatch},
+		{"sz": Vector3(0.08, 0.08, 0.08), "pos": Vector3(-1.10, 1.18, 1.98), "mat": m_deck},
+		{"sz": Vector3(0.08, 0.08, 0.08), "pos": Vector3(1.10, 1.18, 1.98), "mat": m_deck},
+		# Status panel by the inner hatch
+		{"sz": Vector3(0.30, 0.42, 0.05), "pos": Vector3(0.92, 1.42, 2.18), "mat": m_hatch},
+		{"sz": Vector3(0.22, 0.035, 0.06), "pos": Vector3(0.92, 1.54, 2.18), "mat": m_guide},
 	]:
 		var mi := MeshInstance3D.new()
 		var bm := BoxMesh.new(); bm.size = spec["sz"]
@@ -1472,13 +1488,32 @@ func _build_elevator() -> void:
 	for cspec in [
 		# Overhead warm-white light strip directly over the floor hatch
 		{"sz": Vector3(1.10, 0.04, 0.16), "pos": Vector3(0.0, 2.31, 1.50), "mat": m_guide},
-		# Port crew bunks (2 tiers, along port hull curve)
+		# Port crew bunks (2 tiers, along port hull curve) with restraints, grab rails & berth lights
 		{"sz": Vector3(0.74, 0.08, 1.75), "pos": Vector3(-2.65, 0.48, 0.35), "mat": m_deck},
 		{"sz": Vector3(0.74, 0.08, 1.75), "pos": Vector3(-2.65, 1.38, 0.35), "mat": m_deck},
 		{"sz": Vector3(0.68, 0.10, 1.68), "pos": Vector3(-2.65, 0.57, 0.35), "mat": m_wall},
 		{"sz": Vector3(0.68, 0.10, 1.68), "pos": Vector3(-2.65, 1.47, 0.35), "mat": m_wall},
 		{"sz": Vector3(0.05, 1.85, 0.05), "pos": Vector3(-2.29, 0.925, -0.48), "mat": m_rail},
 		{"sz": Vector3(0.05, 1.85, 0.05), "pos": Vector3(-2.29, 0.925, 1.18), "mat": m_rail},
+		# Bunk headboard/footboard bulkheads + restraint straps + edge grab rails
+		{"sz": Vector3(0.72, 1.72, 0.05), "pos": Vector3(-2.65, 0.96, -0.52), "mat": m_hatch},
+		{"sz": Vector3(0.72, 1.72, 0.05), "pos": Vector3(-2.65, 0.96, 1.22), "mat": m_hatch},
+		{"sz": Vector3(0.66, 0.03, 0.10), "pos": Vector3(-2.65, 0.635, -0.05), "mat": m_hatch},
+		{"sz": Vector3(0.66, 0.03, 0.10), "pos": Vector3(-2.65, 0.635, 0.72), "mat": m_hatch},
+		{"sz": Vector3(0.66, 0.03, 0.10), "pos": Vector3(-2.65, 1.535, -0.05), "mat": m_hatch},
+		{"sz": Vector3(0.66, 0.03, 0.10), "pos": Vector3(-2.65, 1.535, 0.72), "mat": m_hatch},
+		{"sz": Vector3(0.032, 0.032, 1.58), "pos": Vector3(-2.27, 0.66, 0.35), "mat": m_rail},
+		{"sz": Vector3(0.032, 0.032, 1.58), "pos": Vector3(-2.27, 1.56, 0.35), "mat": m_rail},
+		# Recessed warm-white reading light strips per berth
+		{"sz": Vector3(0.06, 0.04, 0.34), "pos": Vector3(-2.96, 0.92, -0.20), "mat": m_guide},
+		{"sz": Vector3(0.06, 0.04, 0.34), "pos": Vector3(-2.96, 1.82, -0.20), "mat": m_guide},
+		# Personal crew lockers adjacent to port berths (2 tiers, matching float-deck finish)
+		{"sz": Vector3(0.42, 0.76, 0.72), "pos": Vector3(-2.72, 0.42, -1.08), "mat": m_wall},
+		{"sz": Vector3(0.42, 0.76, 0.72), "pos": Vector3(-2.72, 1.24, -1.08), "mat": m_wall},
+		{"sz": Vector3(0.03, 0.025, 0.68), "pos": Vector3(-2.50, 0.78, -1.08), "mat": m_hatch},
+		{"sz": Vector3(0.03, 0.025, 0.68), "pos": Vector3(-2.50, 1.60, -1.08), "mat": m_hatch},
+		{"sz": Vector3(0.04, 0.03, 0.18), "pos": Vector3(-2.49, 0.46, -1.08), "mat": m_rail},
+		{"sz": Vector3(0.04, 0.03, 0.18), "pos": Vector3(-2.49, 1.28, -1.08), "mat": m_rail},
 		# Starboard desk / workstation console (along starboard hull curve)
 		{"sz": Vector3(0.56, 0.06, 1.35), "pos": Vector3(2.74, 0.78, 0.25), "mat": m_deck},
 		{"sz": Vector3(0.42, 0.26, 0.52), "pos": Vector3(2.76, 0.94, 0.25), "mat": m_hatch},
@@ -1496,7 +1531,7 @@ func _build_elevator() -> void:
 		cmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		cabin_deck.add_child(cmi)
 
-	# Hatch light over Deck 1 shaft opening
+	# Hatch light + individual warm-white berth lights on Deck 1
 	var hatch_light := OmniLight3D.new()
 	hatch_light.position = Vector3(0.0, 2.10, 1.50)
 	hatch_light.light_color = Color(0.96, 0.92, 0.86)
@@ -1504,6 +1539,14 @@ func _build_elevator() -> void:
 	hatch_light.omni_range = 5.5
 	hatch_light.shadow_enabled = false
 	cabin_deck.add_child(hatch_light)
+	for by in [0.90, 1.80]:
+		var bl := OmniLight3D.new()
+		bl.position = Vector3(-2.62, by, -0.18)
+		bl.light_color = Color(0.96, 0.92, 0.86)
+		bl.light_energy = 0.45
+		bl.omni_range = 1.8
+		bl.shadow_enabled = false
+		cabin_deck.add_child(bl)
 
 	# Hatch Transit floor assembly on Deck 1 -> Deck 2
 	_floor_hatch_asm = HATCH_FLOOR_SCENE.instantiate()

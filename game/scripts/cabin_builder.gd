@@ -384,13 +384,9 @@ func _build_hull_and_window() -> void:
 				Vector3(0.0, -rad_to_deg(rib_ang), 0.0)
 			)
 
-		# Subtle Starship 1.83 m stacked-ring seam cues (skipped across open glass)
-		for ring_y in [0.06, 1.83, 3.66, CABIN_HEIGHT - 0.06]:
-			if is_window and ring_y > WINDOW_Y_LOW and ring_y < WINDOW_Y_HIGH:
-				continue
-			if is_pkg_viewport and ring_y > 0.16 and ring_y < 2.60:
-				continue
-			var band_h := 0.10 if (ring_y < 0.2 or ring_y > 4.0) else 0.045
+		# Structural floor baseboard and ceiling cornice only (skip redundant mid-wall rings)
+		for ring_y in [0.06, CABIN_HEIGHT - 0.06]:
+			var band_h := 0.10 if (ring_y < 0.2) else 0.05
 			var band_mat := _mat_dark_trim if (ring_y < 0.2) else _mat_seam
 			var br := CABIN_RADIUS - 0.012
 			_add_box(
@@ -564,16 +560,16 @@ func _create_handrail(parent: Node3D, id: String, label: String, a: Vector3, b: 
 	mi.transform = Transform3D(Basis(x_axis, dir, z_axis), mid)
 	parent.add_child(mi)
 
-	# Muted-blue anodized end collar rings (visual grab cue, no text)
+	# Monochrome end collar caps (consistent rail profile, no blue accent clutter)
 	for end_pt in [a, b]:
 		var cap := MeshInstance3D.new()
 		var cap_mesh := SphereMesh.new()
-		cap_mesh.radius = radius * 1.48
-		cap_mesh.height = radius * 2.96
+		cap_mesh.radius = radius * 1.32
+		cap_mesh.height = radius * 2.64
 		cap_mesh.radial_segments = 10
 		cap_mesh.rings = 6
 		cap.mesh = cap_mesh
-		cap.material_override = _mat_accent
+		cap.material_override = _mat_dark_trim
 		cap.position = end_pt
 		parent.add_child(cap)
 
@@ -632,7 +628,7 @@ func _build_handrails() -> void:
 			"max_y": CABIN_HEIGHT,
 		})
 
-	# 3. Forward panoramic window sill & brow handrails (3 segmented spans across ±42°)
+	# 3. Forward window sill handrail only (brow & upper duplicate rails removed)
 	var rail_r := CABIN_RADIUS - 0.18
 	var spans := [[-42.0, -16.0, "port"], [-14.0, 14.0, "center"], [16.0, 42.0, "stbd"]]
 	for sp in spans:
@@ -645,41 +641,25 @@ func _build_handrails() -> void:
 		_add_rail_standoff(rails, s_a, Vector3(sin(a_rad) * CABIN_RADIUS, 1.05, -cos(a_rad) * CABIN_RADIUS))
 		_add_rail_standoff(rails, s_b, Vector3(sin(b_rad) * CABIN_RADIUS, 1.05, -cos(b_rad) * CABIN_RADIUS))
 
-		var b_a := Vector3(sin(a_rad) * rail_r, 2.98, -cos(a_rad) * rail_r)
-		var b_b := Vector3(sin(b_rad) * rail_r, 2.98, -cos(b_rad) * rail_r)
-		_create_handrail(rails, "rail_window_brow_" + suffix, "Window Brow Rail (%s)" % suffix, b_a, b_b)
-		_add_rail_standoff(rails, b_a, Vector3(sin(a_rad) * CABIN_RADIUS, 2.98, -cos(a_rad) * CABIN_RADIUS))
-		_add_rail_standoff(rails, b_b, Vector3(sin(b_rad) * CABIN_RADIUS, 2.98, -cos(b_rad) * CABIN_RADIUS))
-
-	# 4. Port & starboard curved wall rails (mid 1.55 m and upper 2.75 m)
+	# 4. Port & starboard mid-level transit wall rails (1.55 m only; upper 2.75 m & ceiling spine rails cut)
 	for side in [-1.0, 1.0]:
 		var side_name := "port" if side < 0.0 else "stbd"
 		var side_label := "Port" if side < 0.0 else "Starboard"
 		var degs := [62.0, 90.0, 118.0]
-		for y_level in [1.55, 2.75]:
-			var lvl_name := "mid" if y_level < 2.0 else "upper"
-			for k in range(degs.size() - 1):
-				var a1 := deg_to_rad(side * degs[k])
-				var a2 := deg_to_rad(side * degs[k + 1])
-				var p1 := Vector3(sin(a1) * (CABIN_RADIUS - 0.22), y_level, -cos(a1) * (CABIN_RADIUS - 0.22))
-				var p2 := Vector3(sin(a2) * (CABIN_RADIUS - 0.22), y_level, -cos(a2) * (CABIN_RADIUS - 0.22))
-				_create_handrail(
-					rails,
-					"rail_%s_%s_%d" % [side_name, lvl_name, k],
-					"%s %s Wall Rail" % [side_label, lvl_name.capitalize()],
-					p1, p2
-				)
-				_add_rail_standoff(rails, p1, Vector3(sin(a1) * CABIN_RADIUS, y_level, -cos(a1) * CABIN_RADIUS))
-				_add_rail_standoff(rails, p2, Vector3(sin(a2) * CABIN_RADIUS, y_level, -cos(a2) * CABIN_RADIUS))
-
-	# 5. Overhead spine handrails running aft-to-forward
-	for side: float in [-1.0, 1.0]:
-		var ox: float = side * 1.10
-		var id := "rail_ceiling_port" if side < 0.0 else "rail_ceiling_stbd"
-		var label := "Port Overhead Rail" if side < 0.0 else "Starboard Overhead Rail"
-		_create_handrail(rails, id, label, Vector3(ox, 3.68, 2.35), Vector3(ox, 3.68, -2.35))
-		for zs in [-2.1, 0.0, 2.1]:
-			_add_rail_standoff(rails, Vector3(ox, 3.68, zs), Vector3(ox, CABIN_HEIGHT, zs))
+		var y_level := 1.55
+		for k in range(degs.size() - 1):
+			var a1 := deg_to_rad(side * degs[k])
+			var a2 := deg_to_rad(side * degs[k + 1])
+			var p1 := Vector3(sin(a1) * (CABIN_RADIUS - 0.22), y_level, -cos(a1) * (CABIN_RADIUS - 0.22))
+			var p2 := Vector3(sin(a2) * (CABIN_RADIUS - 0.22), y_level, -cos(a2) * (CABIN_RADIUS - 0.22))
+			_create_handrail(
+				rails,
+				"rail_%s_mid_%d" % [side_name, k],
+				"%s Mid Wall Rail" % side_label,
+				p1, p2
+			)
+			_add_rail_standoff(rails, p1, Vector3(sin(a1) * CABIN_RADIUS, y_level, -cos(a1) * CABIN_RADIUS))
+			_add_rail_standoff(rails, p2, Vector3(sin(a2) * CABIN_RADIUS, y_level, -cos(a2) * CABIN_RADIUS))
 
 
 func _build_stowage_lockers() -> void:
@@ -712,10 +692,8 @@ func _build_stowage_lockers() -> void:
 				# Dark seam gasket frame
 				_add_box(lockers, Vector3(1.00, 0.025, 0.04), center + inward * 0.218 + Vector3(0.0, 0.44, 0.0), _mat_dark_trim, rot)
 				_add_box(lockers, Vector3(1.00, 0.025, 0.04), center + inward * 0.218 + Vector3(0.0, -0.44, 0.0), _mat_dark_trim, rot)
-				# Slim horizontal latch handle (unmarked)
+				# Slim horizontal latch handle (unmarked, monochrome)
 				_add_box(lockers, Vector3(0.24, 0.032, 0.05), center + inward * 0.245 + Vector3(0.0, 0.08, 0.0), _mat_metal, rot)
-				# Zero-g elastic retention cord line
-				_add_box(lockers, Vector3(0.90, 0.014, 0.02), center + inward * 0.238 + Vector3(0.0, -0.22, 0.0), _mat_accent, rot)
 				var tier_tag := "low" if tier_y < 1.5 else "high"
 				fixture_colliders.append({
 					"id": "locker_%s_%d_%s" % [side_tag, col_idx, tier_tag],

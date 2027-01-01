@@ -18,7 +18,7 @@ def main():
         step("S1.1 launch_game", bool(run_res.get("bridge_ready")), f"bridge_ready={run_res.get('bridge_ready')}")
         poll_until(lambda: get_prop(mcp, ".", "active_mode") == "mission_select", 10.0, "mission_select")
 
-        inject_key(mcp, 48)  # KEY_0 -> NEW GAME
+        inject_key(mcp, 49)  # KEY_1 -> NEW GAME
         poll_until(lambda: get_prop(mcp, ".", "active_mode") == "surface", 10.0, "active_mode == surface")
         step("S1.2 new_game_enter", True, "active_mode=surface")
 
@@ -42,7 +42,8 @@ def main():
 
         hud_path = "SurfaceScene/EvaHeadRig/UnitHudPanel"
         psize = parse_vec(get_prop(mcp, hud_path, "panel_size"))
-        wpt = call_m(mcp, hud_path, "to_global", [v3(((22.0 + 125.0) / 740.0 - 0.5) * psize[0], (0.5 - (232.0 + 27.0) / 400.0) * psize[1], 0.0)])
+        uv = parse_vec(call_m(mcp, hud_path, "get_chip_uv", ["unbuckle_seatbelt"]))
+        wpt = call_m(mcp, hud_path, "to_global", [v3((uv[0] - 0.5) * psize[0], (0.5 - uv[1]) * psize[1], 0.0)])
         spt = parse_vec(call_m(mcp, "MenuXROrigin/MenuXRCamera", "unproject_position", [wpt]))
         inject_lmb_click(mcp, spt[0], spt[1])
         poll_until(lambda: get_prop(mcp, "SurfaceScene", "_is_belted") is False, 5.0, "_is_belted == false")
