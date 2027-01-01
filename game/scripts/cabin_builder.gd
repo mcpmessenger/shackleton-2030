@@ -299,14 +299,26 @@ func _build_hull_and_window() -> void:
 		var rot := Vector3(0.0, -ang_deg, 0.0)
 
 		if is_pkg_viewport:
-			# Package v4 ViewportInner owns y=0.50..2.70 relative to FLOAT_CABIN_Y (41.30..43.50) on -Z
+			# Package v4 ViewportInner owns y=0.50..2.70 relative to FLOAT_CABIN_Y (41.30..43.50) at r~4.31 m on -Z
 			_add_box(hull, Vector3(panel_w, 0.50, wall_t), Vector3(nx * mid_r, 0.25, nz * mid_r), _mat_white, rot)
 			var hdr_h := CABIN_HEIGHT - 2.65
 			_add_box(hull, Vector3(panel_w, hdr_h, wall_t), Vector3(nx * mid_r, 2.65 + hdr_h * 0.5, nz * mid_r), _mat_white, rot)
+			# Radial sill & header returns bridging CABIN_RADIUS (3.90 m) out to ViewportInner (4.31 m)
+			var ret_r := 4.12
+			var ret_w := 2.0 * ret_r * tan(half_span) + 0.05
+			_add_box(hull, Vector3(ret_w, 0.08, 0.48), Vector3(nx * ret_r, 0.49, nz * ret_r), _mat_white, rot)
+			_add_box(hull, Vector3(ret_w, 0.10, 0.48), Vector3(nx * ret_r, 2.68, nz * ret_r), _mat_white, rot)
+			# Middle horizontal mullion strip sealing the seam between upper and lower ViewportInner window rows
+			var mid_strip_r := 4.32
+			var mid_strip_w := 2.0 * mid_strip_r * tan(half_span) + 0.05
+			_add_box(hull, Vector3(mid_strip_w, 0.11, 0.06), Vector3(nx * mid_strip_r, 1.65, nz * mid_strip_r), _mat_white_soft, rot)
 			if absf(ang_deg) > 30.0:
-				# Seal 4.1-deg outer gap between +/-40.9 deg ViewportInner edge and +/-45 deg segment boundary
-				var edge_ang := deg_to_rad(signf(ang_deg) * 42.8)
-				_add_box(hull, Vector3(0.42, 2.22, wall_t), Vector3(sin(edge_ang) * mid_r, 1.60, -cos(edge_ang) * mid_r), _mat_white, Vector3(0.0, -rad_to_deg(edge_ang), 0.0))
+				# Seal outer vertical jamb return from CABIN_RADIUS (3.90 m) out to ViewportInner (4.31 m) at +/-40.5 deg
+				var edge_ang := deg_to_rad(signf(ang_deg) * 40.5)
+				var jamb_rot := Vector3(0.0, -rad_to_deg(edge_ang), 0.0)
+				_add_box(hull, Vector3(0.10, 2.26, 0.48), Vector3(sin(edge_ang) * ret_r, 1.60, -cos(edge_ang) * ret_r), _mat_white, jamb_rot)
+				var outer_ang := deg_to_rad(signf(ang_deg) * 42.8)
+				_add_box(hull, Vector3(0.42, 2.22, wall_t), Vector3(sin(outer_ang) * mid_r, 1.60, -cos(outer_ang) * mid_r), _mat_white, Vector3(0.0, -rad_to_deg(outer_ang), 0.0))
 		elif is_window:
 			# Lower wall skirt (below panoramic sill)
 			var low_h := WINDOW_Y_LOW
