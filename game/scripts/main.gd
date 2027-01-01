@@ -82,6 +82,13 @@ var _lmb_dragged := false
 var _lmb_press_pos := Vector2.ZERO
 var _lmb_travel_px: float = 0.0
 var _prev_lmb_down := false
+var _lmb_hold_sec: float = 0.0
+var _lmb_long_press_fired := false
+var _rmb_down := false
+var _rmb_dragged := false
+var _rmb_press_pos := Vector2.ZERO
+var _rmb_travel_px: float = 0.0
+var _prev_rmb_down := false
 var _ptr_pos := Vector2.ZERO
 var _has_ptr := false
 var _menu_yaw_override: float = 0.0
@@ -512,9 +519,7 @@ func _enter_cabin(from_beat5: bool) -> void:
 		)
 		_cabin_consoles.append(_cabin_console)
 
-	_float_guide_light = ObjectiveSystem.build_guide_light()
-	_float_guide_light.position = Vector3(0.0, 0.02, 1.10)
-	cabin_root.add_child(_float_guide_light)
+	_float_guide_light = null
 
 	var all_monitors: Array = []
 	for d in displays:
@@ -711,6 +716,8 @@ func _input(event: InputEvent) -> void:
 					_lmb_dragged = false
 					_lmb_travel_px = 0.0
 					_lmb_press_pos = mb.position
+					_lmb_hold_sec = 0.0
+					_lmb_long_press_fired = false
 			else:
 				_lmb_down = false
 				if _has_ptr:
@@ -719,8 +726,33 @@ func _input(event: InputEvent) -> void:
 					_lmb_dragged = true
 			_ptr_pos = mb.position
 			_has_ptr = true
+		elif mb.button_index == MOUSE_BUTTON_RIGHT:
+			if mb.pressed:
+				if not _rmb_down:
+					_rmb_down = true
+					_rmb_dragged = false
+					_rmb_travel_px = 0.0
+					_rmb_press_pos = mb.position
+			else:
+				_rmb_down = false
+				if _has_ptr:
+					_rmb_travel_px += mb.position.distance_to(_ptr_pos)
+				if not _rmb_dragged and maxf(_rmb_travel_px, mb.position.distance_to(_rmb_press_pos)) > SharedLook.DRAG_THRESHOLD_PX:
+					_rmb_dragged = true
+			_ptr_pos = mb.position
+			_has_ptr = true
 	elif event is InputEventMouseMotion:
 		var mm := event as InputEventMouseMotion
+		if _rmb_down or (mm.button_mask & MOUSE_BUTTON_MASK_RIGHT) != 0:
+			if not _rmb_down:
+				_rmb_down = true
+				_rmb_dragged = false
+				_rmb_travel_px = 0.0
+				_rmb_press_pos = mm.position - mm.relative
+			var step_r := maxf(mm.relative.length(), (mm.position - _ptr_pos).length() if _has_ptr else 0.0)
+			_rmb_travel_px += step_r
+			if not _rmb_dragged and maxf(_rmb_travel_px, mm.position.distance_to(_rmb_press_pos)) > SharedLook.DRAG_THRESHOLD_PX:
+				_rmb_dragged = true
 		if _lmb_down or (mm.button_mask & MOUSE_BUTTON_MASK_LEFT) != 0:
 			if not _lmb_down:
 				_lmb_down = true
@@ -819,6 +851,26 @@ func _process_menu_interaction() -> void:
 	var mouse_click_released := (not _lmb_down and _prev_lmb_down and not _lmb_dragged and not look_dragged and drag_px <= SharedLook.DRAG_THRESHOLD_PX)
 	var lmb_just_pressed := (_lmb_down and not _prev_lmb_down)
 	var lmb_just_released := (not _lmb_down and _prev_lmb_down)
+	var rmb_click_released := (not _rmb_down and _prev_rmb_down and not _rmb_dragged)
+	if _lmb_down and not _lmb_dragged and not look_dragged and not _lmb_long_press_fired:
+		_lmb_hold_sec += get_process_delta_time()
+	else:
+		_lmb_hold_sec = 0.0
+	var map_panel_open := false
+	var hud_p_ref: Node3D = active_scene.get("panel") if active_scene else null
+	if hud_p_ref != null and hud_p_ref.get("map_panel") != null and bool(hud_p_ref.get("map_panel").visible):
+		map_panel_open = true
+	var map_long_press := map_panel_open and _lmb_down and not _lmb_long_press_fired and _lmb_hold_sec >= 0.55
+	if map_long_press or rmb_click_released:
+		if map_panel_open and hud_p_ref.has_method("raycast_map_uv"):
+			var mhit: Dictionary = hud_p_ref.call("raycast_map_uv", ray_orig, ray_dir, 14.0)
+			if bool(mhit.get("hit", false)) and active_scene.has_method("set_nav_from_map"):
+				active_scene.call("set_nav_from_map", str(mhit.get("marker", "")), mhit.get("px", Vector2.ZERO))
+				if map_long_press:
+					_lmb_long_press_fired = true
+	_prev_rmb_down = _rmb_down
+	if _lmb_long_press_fired and lmb_just_released:
+		mouse_click_released = false
 	var click_just_fired := (non_mouse_pressed and not _prev_menu_click) or mouse_click_released
 	if lmb_just_released:
 		print("[TAP] dist=%.0f verdict=%s" % [drag_px, "accept" if mouse_click_released else "rejected_drag"])

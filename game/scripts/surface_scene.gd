@@ -307,6 +307,10 @@ const MAP_SWEEP_TTL_S := 300.0
 var _lunarlink_sky: LunarlinkSky = null
 var _radio: LunarlinkRadio = null
 var _radio_started_once := false
+var _player_visor_probe: ReflectionProbe = null
+var _visor_probe_timer := 0.0
+var _visor_probe_nudge := 1.0
+var _visor_probe_refreshes := 0
 var _surface_crew_idx := 0
 const SURFACE_CREW_LINES := [
 	"Haul the canisters from the prospect field up the elevator to the Deck 2 hopper — ISRU splits H2O, O2, and H2.",
@@ -354,6 +358,18 @@ var _click_move_active := false
 var _click_move_target := Vector3.ZERO
 var _click_move_beacon: Node3D = null
 var _elev_arrived_end := ""
+var _nav_has_dest := false
+var _nav_active := false
+var _nav_marker_key := ""
+var _nav_target := Vector3.ZERO
+var _nav_label := "DEST"
+var _nav_status := ""
+var _nav_status_timer: float = 0.0
+var _nav_best_dist: float = INF
+var _nav_stuck_timer: float = 0.0
+var _rover_tv_vp: SubViewport = null
+var _rover_tv_map: VisorMapPanel = null
+var _rover_tv_timer: float = 0.0
 
 
 func set_xr_controllers(left_ctrl: XRController3D, right_ctrl: XRController3D) -> void:
@@ -401,6 +417,15 @@ func build(verify_cfg: Dictionary = {}) -> void:
 	_radio.name = "LunarlinkRadio"
 	add_child(_radio)
 	_radio.state_changed.connect(_sync_radio_panel)
+	_player_visor_probe = ReflectionProbe.new()
+	_player_visor_probe.name = "PlayerVisorProbe"
+	_player_visor_probe.size = Vector3(60.0, 40.0, 60.0)
+	_player_visor_probe.max_distance = 120.0
+	_player_visor_probe.blend_distance = 0.0
+	_player_visor_probe.cull_mask = 0xFFFFF & ~((1 << 19) | (1 << 3))
+	_player_visor_probe.ambient_mode = ReflectionProbe.AMBIENT_ENVIRONMENT
+	_player_visor_probe.update_mode = ReflectionProbe.UPDATE_ONCE
+	add_child(_player_visor_probe)
 	_load_and_build_terrain()
 	_build_earth_viirs()
 	_build_landed_ships()
@@ -478,15 +503,10 @@ func build(verify_cfg: Dictionary = {}) -> void:
 		_objectives.register_step("freight_deposit", "Freight a load up and deposit it in the hopper", "hopper_bin", "haul_deposited")
 		_objectives.register_step("process_load", "Process a load at the HLS processor", "deck2_processor", "process_done")
 		_objectives.register_step("depot_shipment", "Bank your first shipment at the depot", "depot_target", "depot_shipment")
-	_guide_light = ObjectiveSystem.build_guide_light()
-	_ship_root.add_child(_guide_light)
+	_guide_light = null
 	_update_guide_light()
 
-	_click_move_beacon = ObjectiveSystem.build_guide_light()
-	_click_move_beacon.name = "ClickMoveBeacon"
-	_click_move_beacon.scale = Vector3(0.55, 0.70, 0.55)
-	_click_move_beacon.visible = false
-	add_child(_click_move_beacon)
+	_click_move_beacon = null
 	if _start_in_float_cabin:
 		print("[UX] MAP_OPEN loc=float_cabin")
 		print("[UNIT] WAKE unit=OPT-SHK-01 station=SHACKLETON_RIM posting=permanent")
@@ -1726,6 +1746,25 @@ func _build_rover_and_crew() -> void:
 		ROVER_TRIS, ROVER_CREW_FIT_OFFSET.x, ROVER_CREW_FIT_OFFSET.y, ROVER_CREW_FIT_OFFSET.z
 	])
 	_build_rover_deck_canisters()
+	_build_rover_tv()
+
+
+func _build_rover_tv() -> void:
+	if _rover == null or _rover_tv_vp != null:
+		return
+	_rover_tv_vp = SubViewport.new()
+	_rover_tv_vp.name = "RoverTvViewport"
+	_rover_tv_vp.size = Vector2i(640, 400)
+	_rover_tv_vp.transparent_bg = false
+	_rover_tv_vp.disable_3d = true
+	_rover_tv_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	add_child(_rover_tv_vp)
+	_rover_tv_map = VisorMapPanel.new()
+	_rover_tv_map.name = "RoverTvMap"
+	_rover_tv_map.set_compact_mode(true, Vector2(640, 400))
+	_rover_tv_vp.add_child(_rover_tv_map)
+	_rover_tv_timer = 1.0
+	_rover.set_display_texture(_rover_tv_vp.get_texture())
 
 
 func _make_canister_mesh(can_name: String, band_color: Color) -> Node3D:
@@ -3569,7 +3608,7 @@ func set_lunarlink_sky_clock(t_s: float) -> void:
 		_lunarlink_sky.set_sky_clock(t_s)
 
 
-func _build_suit_map_data() -> Dictionary:
+func _build_suit_map_data(origin_pos: Vector3 = player_pos, origin_yaw: float = look_yaw) -> Dictionary:
 	_ensure_topo_cache()
 	_update_map_asset_memory()
 	var sweep_fresh := (_total_t - _map_sweep_time_s) <= MAP_SWEEP_TTL_S
@@ -3597,8 +3636,8 @@ func _build_suit_map_data() -> Dictionary:
 			"age_s": 0.0 if in_sweep else maxf(0.0, _total_t - float(mem.get("seen_s", 0.0))),
 		}
 	var d := {
-		"player_pos": player_pos,
-		"player_yaw": look_yaw,
+		"player_pos": origin_pos,
+		"player_yaw": origin_yaw,
 		"rim_radius": SOFT_BOUND_RADIUS,
 		"shadow_x": SHADOW_ENTER_X,
 		"zones": zones,
@@ -3606,6 +3645,7 @@ func _build_suit_map_data() -> Dictionary:
 		"sweep": {"pos": _map_sweep_pos, "radius": _map_sweep_radius, "fresh": sweep_fresh},
 		"topo": _topo_cache,
 		"lunarlink_text": get_lunarlink_text(),
+		"nav": _get_nav_map_payload(origin_pos),
 		"ship_pos": assets["ship_pos"]["pos"],
 		"depot_pos": assets["depot_pos"]["pos"],
 		"reactor_pos": assets["reactor_pos"]["pos"],
@@ -4289,11 +4329,23 @@ func _process(delta: float) -> void:
 			ObjectiveSystem.update_guide_fade(_guide_light, _head_rig.global_position, 1.5)
 	if _click_move_beacon and _click_move_beacon.visible and _head_rig:
 		ObjectiveSystem.update_guide_fade(_click_move_beacon, _head_rig.global_position, 1.5)
+	_tick_gamepad_look_and_buttons(dt)
 	_update_robot_unit(dt)
 	_update_head_rig()
+	_tick_visor_probe(dt)
 	_update_mirrors(dt)
 	_tick_hopper(dt)
 	_tick_sensor_outlines(dt)
+	_tick_nav(dt)
+	if _rover_tv_map != null:
+		_rover_tv_map.tick_rotation(dt)
+		_rover_tv_timer += dt
+		if _rover_tv_timer >= 0.12:
+			_rover_tv_timer = 0.0
+			if not _rover_tv_map.visible:
+				_rover_tv_map.open_map(_build_suit_map_data(rover_pos, rover_yaw))
+			else:
+				_rover_tv_map.update_map(_build_suit_map_data(rover_pos, rover_yaw))
 	if _active_terminal_id == "map" and panel and panel.map_panel and panel.map_panel.visible:
 		_map_refresh_timer += dt
 		if _map_refresh_timer >= 0.25:
@@ -4383,7 +4435,67 @@ func set_first_person_camera(cam: Camera3D) -> void:
 		_robot.set_first_person(true)
 
 
-func _update_robot_unit(_dt: float) -> void:
+func get_companion_pos() -> Vector3:
+	return _companion.global_position if _companion != null else Vector3.ZERO
+
+
+func get_robot_yaw() -> float:
+	return _robot.global_rotation.y if _robot != null else 0.0
+
+
+func get_visor_probe_state() -> Dictionary:
+	var crew_ref := 0
+	var crew_scn := ""
+	if _companion != null:
+		crew_ref = int(_companion.get("probe_refresh_count"))
+		var cp := _companion.get_node_or_null("VisorProbe") as Node
+		if cp and cp.get_parent():
+			crew_scn = str(get_name()) if cp.is_inside_tree() else ""
+	return {
+		"player_probe_refreshes": _visor_probe_refreshes,
+		"player_probe_scene": str(get_name()) if (_player_visor_probe != null and _player_visor_probe.is_inside_tree()) else "",
+		"crew_probe_refreshes": crew_ref,
+		"crew_probe_scene": crew_scn,
+	}
+
+
+func _tick_visor_probe(dt: float) -> void:
+	if _player_visor_probe == null or not _player_visor_probe.is_inside_tree():
+		return
+	_visor_probe_timer -= dt
+	if _visor_probe_timer <= 0.0:
+		_visor_probe_timer = 0.5 # 2 Hz
+		_visor_probe_nudge = -_visor_probe_nudge
+		var base_p := _head_rig.global_position if _head_rig != null else (player_pos + Vector3(0.0, 1.62, 0.0))
+		_player_visor_probe.global_position = base_p + Vector3(0.0, 0.02 * _visor_probe_nudge, 0.0)
+		_visor_probe_refreshes += 1
+
+
+func _tick_gamepad_look_and_buttons(dt: float) -> void:
+	if _wake_active or _is_menu_open():
+		return
+	var look_v := Input.get_vector("look_left", "look_right", "look_up", "look_down", 0.16)
+	if look_v.length() > 0.01 and _look != null:
+		_look.apply_delta(-look_v.x * dt * 2.2, -look_v.y * dt * 1.6)
+		look_yaw = _look.yaw
+		look_pitch = _look.pitch
+	if Input.is_action_just_pressed("interact"):
+		if _interact != null:
+			_interact.trigger_active(player_pos, "gamepad")
+	if Input.is_action_just_pressed("back"):
+		if panel and panel.radio_panel and panel.radio_panel.visible:
+			panel.radio_panel.visible = false
+			_refresh_hud(true)
+		elif not _active_terminal_id.is_empty():
+			close_visor_terminal()
+	if Input.is_action_just_pressed("menu"):
+		if _registry:
+			_registry.execute("menu")
+	if mode == Mode.DRIVING and Input.is_action_just_pressed("exit_rover"):
+		exit_rover()
+
+
+func _update_robot_unit(dt: float) -> void:
 	if _robot == null:
 		return
 	var ship_y := _ship_root.position.y if _ship_root else 0.0
@@ -4407,11 +4519,13 @@ func _update_robot_unit(_dt: float) -> void:
 		_robot.set_move_speed(0.0)
 		_robot.set_look_pitch(look_pitch)
 	else:
-		var fwd_xz := Vector3(-sin(look_yaw), 0.0, -cos(look_yaw))
-		var signed_fwd := 0.0 if (_player_deck == 0 and _flight_stage == FlightStage.ORBIT_HOLD) else Vector3(player_vel.x, 0.0, player_vel.z).dot(fwd_xz)
+		var vel_xz := Vector2(player_vel.x, player_vel.z)
+		var spd := 0.0 if (_player_deck == 0 and _flight_stage == FlightStage.ORBIT_HOLD) else vel_xz.length()
+		var target_yaw := atan2(-vel_xz.x, -vel_xz.y) if spd > 0.12 else look_yaw
+		var new_yaw := lerp_angle(_robot.global_rotation.y, target_yaw, clampf(dt * 14.0, 0.0, 1.0))
 		_robot.global_position = player_pos + (Vector3(0.0, ship_y, 0.0) if _on_airlock_deck else Vector3.ZERO)
-		_robot.global_rotation = Vector3(0.0, look_yaw, 0.0)
-		_robot.set_move_speed(signed_fwd)
+		_robot.global_rotation = Vector3(0.0, new_yaw, 0.0)
+		_robot.set_move_speed(spd)
 		_robot.set_look_pitch(look_pitch)
 
 
@@ -4750,7 +4864,8 @@ func _tick_walking(dt: float) -> void:
 	elif wish.length() > 0.05:
 		if wish.length() > 1.0:
 			wish = wish.normalized()
-		wish = wish * WALK_SPEED
+		var walk_sc := maxf(_loop.get_rover_speed_scale(), 0.70) if _nav_active else 1.0
+		wish = wish * (WALK_SPEED * walk_sc)
 		player_vel.x = wish.x
 		player_vel.z = wish.z
 		player_pos.x += wish.x * dt
@@ -4774,7 +4889,7 @@ func _tick_walking(dt: float) -> void:
 	# Upper-deck / elevator continuity at y = 35.0 m (airlock deck <-> elevator platform)
 	var on_plat := _is_on_platform_footprint(player_pos)
 	var on_airlock := _is_on_airlock_deck_footprint(player_pos)
-	if _on_airlock_deck or (elev_y >= ELEVATOR_TOP_Y - 0.8 and on_plat):
+	if _on_airlock_deck or (elev_y >= ELEVATOR_TOP_Y - 0.8 and on_plat and player_pos.y >= ELEVATOR_TOP_Y - 4.0):
 		if _shaft_cooldown > 0.0:
 			_shaft_cooldown = maxf(0.0, _shaft_cooldown - dt)
 		if player_pos.y < ELEVATOR_TOP_Y - 0.8:
@@ -4892,6 +5007,14 @@ func _tick_walking(dt: float) -> void:
 	elif dist_lz < SOFT_BOUND_RADIUS - 20.0:
 		_bound_warned = false
 
+	# Main HLS hull cylinder collision on the surface (blocks clipping through hull)
+	if not _on_airlock_deck and not _airborne and not _is_on_platform_footprint(player_pos):
+		var ship_d := Vector2(player_pos.x, player_pos.z).length()
+		if ship_d < 4.65:
+			var push_n := Vector2(0.0, 1.0) if ship_d < 0.01 else Vector2(player_pos.x, player_pos.z) / ship_d
+			player_pos.x = push_n.x * 4.65
+			player_pos.z = push_n.y * 4.65
+
 	var ground_y := sample_terrain_y(player_pos.x, player_pos.z)
 	if _hls_cargo:
 		var cl := _hls_cargo.to_local(player_pos)
@@ -5002,16 +5125,11 @@ func _gather_move_input(manual_only: bool = false) -> Vector2:
 		_last_stick_raw = Vector2.ZERO
 		_last_key_raw = Vector2.ZERO
 		return Vector2.ZERO
-	var key_v := Vector2.ZERO
-	if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT) or _hud_drive_held == "rover_left": key_v.x -= 1.0
-	if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT) or _hud_drive_held == "rover_right": key_v.x += 1.0
-	if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP) or _hud_drive_held == "rover_fwd": key_v.y -= 1.0
-	if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN) or _hud_drive_held == "rover_rev": key_v.y += 1.0
-	for joy in Input.get_connected_joypads():
-		var lx := Input.get_joy_axis(joy, JOY_AXIS_LEFT_X)
-		var ly := Input.get_joy_axis(joy, JOY_AXIS_LEFT_Y)
-		if Vector2(lx, ly).length() > 0.16:
-			key_v += Vector2(lx, ly)
+	var key_v := Input.get_vector("move_left", "move_right", "move_forward", "move_back", 0.16)
+	if _hud_drive_held == "rover_left": key_v.x -= 1.0
+	if _hud_drive_held == "rover_right": key_v.x += 1.0
+	if _hud_drive_held == "rover_fwd": key_v.y -= 1.0
+	if _hud_drive_held == "rover_rev": key_v.y += 1.0
 	if key_v.length() > 1.0:
 		key_v = key_v.normalized()
 
@@ -5029,6 +5147,8 @@ func _gather_move_input(manual_only: bool = false) -> Vector2:
 	var manual_v := key_v if key_v.length() >= stick_v.length() else stick_v
 	if manual_v.length() > 0.05:
 		_cancel_click_move("manual_input")
+		if _nav_has_dest:
+			_cancel_nav("manual_input")
 		return manual_v
 	if manual_only:
 		return manual_v
@@ -5053,6 +5173,23 @@ func _gather_move_input(manual_only: bool = false) -> Vector2:
 			synth = synth.normalized()
 		_last_stick_raw = Vector2(synth.x, -synth.y)
 		return synth
+	if _nav_active and mode == Mode.WALKING and not _on_airlock_deck and not _hatch_carrying and not _extracting:
+		var n_delta := Vector2(_nav_target.x - player_pos.x, _nav_target.z - player_pos.z)
+		if n_delta.length() <= 3.0:
+			return Vector2.ZERO
+		var ndir := n_delta.normalized()
+		var n_yaw := atan2(-ndir.x, -ndir.y)
+		if _look and not _look.is_dragging():
+			var ny_diff := wrapf(n_yaw - look_yaw, -PI, PI)
+			_look.set_angles(look_yaw + clampf(ny_diff, -0.12, 0.12), _look.pitch)
+			look_yaw = _look.yaw
+		var nfwd := Vector2(-sin(look_yaw), -cos(look_yaw))
+		var nright := Vector2(cos(look_yaw), -sin(look_yaw))
+		var nsynth := Vector2(ndir.dot(nright), -ndir.dot(nfwd))
+		if nsynth.length() > 1.0:
+			nsynth = nsynth.normalized()
+		_last_stick_raw = Vector2(nsynth.x, -nsynth.y)
+		return nsynth
 	return Vector2.ZERO
 
 
@@ -5162,6 +5299,166 @@ func _update_head_rig() -> void:
 
 
 func _update_guide_light() -> void:
+	if _guide_light:
+		_guide_light.visible = false
+
+
+func get_interact_highlight_count() -> int:
+	var count := 0
+	var stack: Array[Node] = [self]
+	while not stack.is_empty():
+		var n: Node = stack.pop_back()
+		if n.name == "DiegeticGuideLight" and n is Node3D and (n as Node3D).visible:
+			count += 1
+		for ch in n.get_children():
+			stack.append(ch)
+	return count
+
+
+func get_rover_tv_map_state() -> Dictionary:
+	var has_tex := (_rover != null and _rover.display_material != null and _rover.display_material.albedo_texture != null)
+	var mc := _rover_tv_map.get_marker_count() if _rover_tv_map != null else 0
+	var rm := _rover_tv_map.get_range_mode() if _rover_tv_map != null else ""
+	return {
+		"has_texture": has_tex,
+		"marker_count": mc,
+		"range_mode": rm,
+		"nav": _get_nav_map_payload(rover_pos),
+	}
+
+
+func _get_nav_map_payload(origin_pos: Vector3 = player_pos) -> Dictionary:
+	if not _nav_has_dest:
+		return {"has_dest": false, "status": _nav_status}
+	var d := Vector2(_nav_target.x - origin_pos.x, _nav_target.z - origin_pos.z).length()
+	var st := _nav_status
+	if _nav_active:
+		if mode == Mode.WALKING and not _on_airlock_deck:
+			st = "NAV · %s · %d M" % [_nav_label, roundi(d)]
+		else:
+			st = "NAV · %s · %d M (ON FOOT)" % [_nav_label, roundi(d)]
+	return {
+		"has_dest": true,
+		"active": _nav_active,
+		"pos": _nav_target,
+		"label": _nav_label,
+		"marker_key": _nav_marker_key,
+		"dist_m": d,
+		"status": st,
+	}
+
+
+func set_nav_from_map(marker_key: String, px: Vector2) -> void:
+	if not marker_key.is_empty():
+		var live := _live_asset_positions()
+		if live.has(marker_key):
+			var lbl_map := {
+				"ship_pos": "SHIP",
+				"depot_pos": "DEPOT",
+				"reactor_pos": "REACTOR",
+				"rover_pos": "ROVER",
+				"hopper_pos": "HOPPER",
+			}
+			set_nav_world(live[marker_key], str(lbl_map.get(marker_key, "ASSET")), marker_key)
+			return
+	if panel and panel.map_panel:
+		var wp2: Vector2 = panel.map_panel.map_px_to_world(px)
+		var wy := sample_terrain_y(wp2.x, wp2.y)
+		set_nav_world(Vector3(wp2.x, wy, wp2.y), "WAYPOINT", "")
+
+
+func set_nav_world(pos: Vector3, label: String = "DEST", marker_key: String = "") -> void:
+	_cancel_click_move("nav_set")
+	_nav_has_dest = true
+	_nav_active = true
+	_nav_marker_key = marker_key
+	_nav_target = Vector3(pos.x, sample_terrain_y(pos.x, pos.z), pos.z)
+	_nav_label = label
+	var dist_m := Vector2(_nav_target.x - player_pos.x, _nav_target.z - player_pos.z).length()
+	_nav_best_dist = dist_m
+	_nav_stuck_timer = 0.0
+	_nav_status_timer = 0.0
+	_nav_status = "NAV · %s · %d M" % [_nav_label, roundi(dist_m)] if (mode == Mode.WALKING and not _on_airlock_deck) else "NAV · %s · %d M (ON FOOT)" % [_nav_label, roundi(dist_m)]
+	if panel and panel.map_panel and panel.map_panel.visible:
+		panel.map_panel.update_map(_build_suit_map_data())
+	if panel and panel.has_method("set_nav_readout"):
+		panel.set_nav_readout(_nav_status)
+	print("[NAV] SET label=%s target=(%.1f,%.1f) dist=%.1f" % [_nav_label, _nav_target.x, _nav_target.z, dist_m])
+
+
+func _cancel_nav(reason: String) -> void:
+	if not _nav_has_dest and not _nav_active:
+		return
+	_nav_has_dest = false
+	_nav_active = false
+	_nav_marker_key = ""
+	_nav_stuck_timer = 0.0
+	_nav_status = ""
+	_nav_status_timer = 0.0
+	if panel and panel.has_method("set_nav_readout"):
+		panel.set_nav_readout("")
+	if panel and panel.map_panel and panel.map_panel.visible:
+		panel.map_panel.update_map(_build_suit_map_data())
+	print("[NAV] CANCELLED reason=%s" % reason)
+
+
+func _tick_nav(dt: float) -> void:
+	if _nav_status_timer > 0.0:
+		_nav_status_timer -= dt
+		if _nav_status_timer <= 0.0:
+			_nav_status = ""
+			if panel and panel.has_method("set_nav_readout"):
+				panel.set_nav_readout("")
+	if not _nav_has_dest:
+		return
+	if not _nav_marker_key.is_empty():
+		var live := _live_asset_positions()
+		if live.has(_nav_marker_key):
+			_nav_target = live[_nav_marker_key]
+	var cur_dist := Vector2(_nav_target.x - player_pos.x, _nav_target.z - player_pos.z).length()
+	if _nav_active and mode == Mode.WALKING and not _on_airlock_deck and not _hatch_carrying and not _extracting:
+		if cur_dist <= 3.0:
+			_nav_active = false
+			_nav_has_dest = false
+			_nav_status = "NAV · ARRIVED"
+			_nav_status_timer = 4.0
+			print("[NAV] ARRIVED pos=(%.1f,%.1f)" % [player_pos.x, player_pos.z])
+		else:
+			_nav_status = "NAV · %s · %d M" % [_nav_label, roundi(cur_dist)]
+			if cur_dist < _nav_best_dist - 0.35:
+				_nav_best_dist = cur_dist
+				_nav_stuck_timer = 0.0
+			else:
+				_nav_stuck_timer += dt
+				if _nav_stuck_timer >= 5.0:
+					_nav_active = false
+					_nav_has_dest = false
+					_nav_status = "NAV · BLOCKED"
+					_nav_status_timer = 5.0
+					print("[NAV] BLOCKED pos=(%.1f,%.1f) dist=%.1f" % [player_pos.x, player_pos.z, cur_dist])
+	else:
+		_nav_status = "NAV · %s · %d M (ON FOOT)" % [_nav_label, roundi(cur_dist)]
+	if panel and panel.has_method("set_nav_readout"):
+		panel.set_nav_readout(_nav_status)
+
+
+func get_nav_state() -> Dictionary:
+	return _get_nav_map_payload(player_pos)
+
+
+func get_hud_ctrl_screen_pos(ctrl_id: String) -> Vector2:
+	if panel == null:
+		return Vector2(-1.0, -1.0)
+	var uv: Vector2 = panel.get_chip_uv(ctrl_id)
+	if uv.x < 0.0:
+		return Vector2(-1.0, -1.0)
+	var psize: Vector2 = panel.panel_size
+	var wpt: Vector3 = panel.to_global(Vector3((uv.x - 0.5) * psize.x, (0.5 - uv.y) * psize.y, 0.0))
+	var cam := get_viewport().get_camera_3d()
+	return cam.unproject_position(wpt) if cam != null else Vector2(-1.0, -1.0)
+
+
+func _removed_guide_light_tail() -> void:
 	if not _guide_light or not _objectives:
 		return
 	var anc := _objectives.get_current_anchor()
@@ -5828,6 +6125,7 @@ func _try_ground_click_move(ray_orig: Vector3, ray_dir: Vector3) -> bool:
 		return true
 	if dist_self <= 1.0:
 		return false
+	_cancel_nav("click_move")
 	_click_move_target = hit
 	_click_move_active = true
 	if _click_move_beacon:

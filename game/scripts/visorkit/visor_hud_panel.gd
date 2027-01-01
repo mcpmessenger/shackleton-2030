@@ -19,6 +19,8 @@ var rail: VisorChipRail
 var tile_panel: VisorTilePanel
 var map_panel: VisorMapPanel
 var radio_panel: VisorRadioPanel
+var nav_lbl: Label
+var _nav_text: String = ""
 
 var _viewport: SubViewport
 var _quad: MeshInstance3D
@@ -62,6 +64,12 @@ func build() -> void:
 	strip.register_stat("ctx4", "drop", "COOLANT", "low_bad")
 	root.add_child(strip)
 
+	nav_lbl = VisorTheme.label("", 22, VisorTheme.INK, true)
+	nav_lbl.name = "NavReadout"
+	nav_lbl.position = Vector2(44, 862)
+	nav_lbl.visible = false
+	root.add_child(nav_lbl)
+
 	pill = VisorPromptPill.new()
 	pill.name = "PromptPill"
 	pill.position = Vector2(585, 664)
@@ -98,7 +106,9 @@ func build() -> void:
 			state.action_requested.emit("__back"))
 	map_panel.visibility_changed.connect(func() -> void:
 		if card != null:
-			card.visible = not map_panel.visible)
+			card.visible = not map_panel.visible
+		if nav_lbl != null:
+			nav_lbl.visible = (not map_panel.visible) and (not _nav_text.is_empty()))
 
 	var qm := QuadMesh.new()
 	qm.size = panel_size
@@ -181,6 +191,39 @@ func set_stat_label(stat_id: String, stat_label: String) -> void:
 func _process(delta: float) -> void:
 	if map_panel != null and map_panel.visible:
 		map_panel.tick_rotation(delta)
+
+
+func set_nav_readout(txt: String) -> void:
+	_nav_text = txt
+	if nav_lbl != null:
+		nav_lbl.text = txt
+		var map_vis := map_panel != null and map_panel.visible
+		nav_lbl.visible = (not map_vis) and (not txt.is_empty())
+
+
+func raycast_map_uv(ray_orig: Vector3, ray_dir: Vector3, max_dist: float = 14.0) -> Dictionary:
+	if not visible or map_panel == null or not map_panel.visible:
+		return {"hit": false}
+	var inv := global_transform.affine_inverse()
+	var o := inv * ray_orig
+	var d := (inv.basis * ray_dir).normalized()
+	if absf(d.z) < 0.0001:
+		return {"hit": false}
+	var t := -o.z / d.z
+	if t <= 0.01 or t > max_dist:
+		return {"hit": false}
+	var p := o + d * t
+	var u := (p.x / panel_size.x) + 0.5
+	var v := 0.5 - (p.y / panel_size.y)
+	if u < 0.0 or u > 1.0 or v < 0.0 or v > 1.0:
+		return {"hit": false}
+	var uv := Vector2(u, v)
+	var px := _px_from_uv(uv)
+	var mk := map_panel.get_marker_at_px(px)
+	var in_canvas := map_panel.get_canvas_global_rect().has_point(px)
+	if mk.is_empty() and not in_canvas:
+		return {"hit": false}
+	return {"hit": true, "dist": t, "uv": uv, "px": px, "marker": mk, "in_canvas": in_canvas}
 
 
 func raycast_uv(ray_orig: Vector3, ray_dir: Vector3, max_dist: float = 4.0) -> Dictionary:

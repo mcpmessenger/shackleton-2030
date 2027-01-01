@@ -78,6 +78,7 @@ var _phase := 0.0
 var _probe: ReflectionProbe
 var _probe_wait := 0.0
 var _probe_nudge := 1.0
+var probe_refresh_count := 0
 
 var _speed := 0.0            # commanded ground speed
 var _suspended := false      # set_pose wins until locomotion resumes
@@ -214,12 +215,12 @@ func _build_probe() -> void:
 	_probe = ReflectionProbe.new()
 	_probe.name = "VisorProbe"
 	_probe.position = Vector3(0, 1.67, 0)
-	_probe.size = Vector3(1.6, 2.6, 1.6)
+	_probe.size = Vector3(16.0, 16.0, 16.0)
 	_probe.blend_distance = 0.0
 	_probe.max_distance = visor_range
-	_probe.cull_mask = 0xFFFFF & ~(layer | (1 << 7))
+	_probe.cull_mask = 0xFFFFF & ~(layer | (1 << 7) | (1 << 3))
 	_probe.reflection_mask = layer
-	_probe.ambient_mode = ReflectionProbe.AMBIENT_DISABLED
+	_probe.ambient_mode = ReflectionProbe.AMBIENT_ENVIRONMENT
 	_probe.update_mode = ReflectionProbe.UPDATE_ALWAYS if visor_update_hz <= 0.0 else ReflectionProbe.UPDATE_ONCE
 	_probe.visible = visor_reflections
 	add_child(_probe)
@@ -398,7 +399,8 @@ func _update_probe(delta: float) -> void:
 	if _probe_wait <= 0.0:
 		_probe_wait = 1.0 / visor_update_hz
 		_probe_nudge = -_probe_nudge
-		_probe.position = head + Vector3(0, 0.0005 * _probe_nudge, 0)
+		_probe.position = head + Vector3(0, 0.02 * _probe_nudge, 0)
+		probe_refresh_count += 1
 
 
 # ------------------------------------------------------------ gait

@@ -15,13 +15,17 @@ const GLASS_FILL_ALPHA := 0.55
 
 var _title: Label
 var _link_lbl: Label
+var _nav_lbl: Label
 var _coord_lbl: Label
+var _header_box: HBoxContainer
+var _footer_box: HBoxContainer
 var _canvas: _MapCanvas
 var _back_btn: PanelContainer
 var _range_btn: PanelContainer
 var _range_lbl: Label
 var _legend_lbl: Label
 var _panel_style: StyleBoxFlat
+var _compact_mode: bool = false
 
 
 class _MapCanvas extends Control:
@@ -56,6 +60,18 @@ class _MapCanvas extends Control:
 			center_px.x + delta.dot(right_xz) * px_per_m,
 			center_px.y - delta.dot(fwd_xz) * px_per_m
 		)
+
+	func map_px_to_world(local_px: Vector2) -> Vector2:
+		var center_px := size * 0.5
+		var is_local := (range_mode == "local")
+		var px_per_m := (minf(size.x, size.y) / LOCAL_FIT_M) if is_local else (minf(size.x, size.y) / CRATER_FIT_M)
+		var p_pos: Vector3 = map_data.get("player_pos", Vector3.ZERO)
+		var yaw := display_yaw
+		var fwd_xz := Vector2(-sin(yaw), -cos(yaw))
+		var right_xz := Vector2(cos(yaw), -sin(yaw))
+		var dx_px := (local_px.x - center_px.x) / maxf(px_per_m, 0.0001)
+		var dy_px := (center_px.y - local_px.y) / maxf(px_per_m, 0.0001)
+		return Vector2(p_pos.x, p_pos.z) + right_xz * dx_px + fwd_xz * dy_px
 
 	const UNDERLAY_COL := Color(0.0, 0.0, 0.0, 0.38)
 	const UNDERLAY_PAD_W := 2.0
@@ -351,6 +367,24 @@ class _MapCanvas extends Control:
 				"bearing_deg": brg,
 			}
 
+		# 8c. Active NAV destination (pulsing marker + glowing range line)
+		var nav: Dictionary = map_data.get("nav", {})
+		if bool(nav.get("has_dest", false)):
+			var nav_wp: Vector3 = nav.get("pos", Vector3.ZERO)
+			var nav_mp := _world_to_map(nav_wp.x, nav_wp.z, p_pos, yaw, center_px, px_per_m)
+			var nav_dist := Vector2(nav_wp.x - p_pos.x, nav_wp.z - p_pos.z).length()
+			var nav_lbl := str(nav.get("label", "DEST"))
+			var pulse := 0.5 + 0.5 * sin(float(Time.get_ticks_msec()) * 0.007)
+			var nav_r := 11.0 + pulse * 6.0
+			_trace_line(center_px, nav_mp, 7.0, hi_halo, 2.2, hi_core)
+			_trace_arc(nav_mp, nav_r, 5.5, hi_halo, 2.0, Color(1.0, 1.0, 1.0, 0.70 + 0.30 * pulse), 28)
+			_trace_line(nav_mp + Vector2(-9.0, 0.0), nav_mp + Vector2(9.0, 0.0), 4.0, hi_halo, 1.6, hi_core)
+			_trace_line(nav_mp + Vector2(0.0, -9.0), nav_mp + Vector2(0.0, 9.0), 4.0, hi_halo, 1.6, hi_core)
+			var n_mid := (center_px + nav_mp) * 0.5 + Vector2(10.0, 18.0)
+			n_mid.x = clampf(n_mid.x, 12.0, maxf(24.0, size.x - 160.0))
+			n_mid.y = clampf(n_mid.y, 32.0, maxf(44.0, size.y - 12.0))
+			_draw_outlined_string(font, n_mid, "NAV %s · %d M" % [nav_lbl, roundi(nav_dist)], 24, hi_core)
+
 		# 9. Player arrow fixed at centre, pointing UP (glowing trace)
 		var arrow := PackedVector2Array([
 			center_px + Vector2(0.0, -16.5),
@@ -420,12 +454,17 @@ func _init() -> void:
 	add_child(vb)
 
 	var header := HBoxContainer.new()
+	_header_box = header
 	header.add_theme_constant_override("separation", 18)
-	_title = VisorTheme.label("SUIT TACTICAL MAP · HEADING UP", 32, VisorTheme.INK, true)
+	_title = VisorTheme.label("SUIT MAP · HEADING UP", 28, VisorTheme.INK, true)
 	header.add_child(_title)
 	_link_lbl = VisorTheme.label("LUNARLINK · NO PASS", 26, VisorTheme.MUTED, true)
 	_link_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	header.add_child(_link_lbl)
+	_nav_lbl = VisorTheme.label("", 26, VisorTheme.INK, true)
+	_nav_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_nav_lbl.visible = false
+	header.add_child(_nav_lbl)
 	var hsp := Control.new()
 	hsp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(hsp)
@@ -438,6 +477,7 @@ func _init() -> void:
 	vb.add_child(_canvas)
 
 	var footer := HBoxContainer.new()
+	_footer_box = footer
 	footer.add_theme_constant_override("separation", 12)
 	_back_btn = PanelContainer.new()
 	_back_btn.add_theme_stylebox_override("panel", VisorTheme.back_chip())
@@ -538,6 +578,35 @@ func get_marker_at_px(px: Vector2) -> String:
 	return ""
 
 
+func map_px_to_world(px: Vector2) -> Vector2:
+	return _canvas.map_px_to_world(px - _canvas.global_position)
+
+
+func get_canvas_global_rect() -> Rect2:
+	return _canvas.get_global_rect()
+
+
+func get_marker_count() -> int:
+	return _canvas.last_marker_screen_pos.size()
+
+
+func set_compact_mode(compact: bool, target_size: Vector2 = Vector2(640, 400)) -> void:
+	_compact_mode = compact
+	if _header_box:
+		_header_box.visible = not compact
+	if _footer_box:
+		_footer_box.visible = not compact
+	if _panel_style:
+		_panel_style.bg_color = Color(0.02, 0.025, 0.032, 0.96 if compact else GLASS_FILL_ALPHA)
+		_panel_style.content_margin_left = 4 if compact else 20
+		_panel_style.content_margin_right = 4 if compact else 20
+		_panel_style.content_margin_top = 4 if compact else 16
+		_panel_style.content_margin_bottom = 4 if compact else 16
+	custom_minimum_size = target_size
+	size = target_size
+	_canvas.custom_minimum_size = target_size - Vector2(8, 8) if compact else Vector2(1460, 650)
+
+
 func get_marker_viewport_px(key: String) -> Vector2:
 	if _canvas.last_marker_screen_pos.has(key):
 		return _canvas.global_position + (_canvas.last_marker_screen_pos[key] as Vector2)
@@ -604,7 +673,9 @@ func tick_rotation(dt: float) -> void:
 	if not visible:
 		return
 	var diff := absf(angle_difference(_canvas.display_yaw, _canvas.target_yaw))
-	if diff > 0.0005:
+	var nav: Dictionary = _canvas.map_data.get("nav", {})
+	var has_nav := bool(nav.get("has_dest", false))
+	if diff > 0.0005 or has_nav:
 		_canvas.display_yaw = lerp_angle(_canvas.display_yaw, _canvas.target_yaw, minf(1.0, dt * 10.0))
 		_canvas.queue_redraw()
 
@@ -612,6 +683,11 @@ func tick_rotation(dt: float) -> void:
 func _refresh_header_readout() -> void:
 	var p: Vector3 = _canvas.map_data.get("player_pos", Vector3.ZERO)
 	var yaw := float(_canvas.map_data.get("player_yaw", 0.0))
+	var nav: Dictionary = _canvas.map_data.get("nav", {})
+	var nav_txt := str(nav.get("status", ""))
+	if _nav_lbl != null:
+		_nav_lbl.text = nav_txt
+		_nav_lbl.visible = not nav_txt.is_empty()
 	if not _canvas.selected_key.is_empty() and _canvas.last_marker_world_pos.has(_canvas.selected_key):
 		var wp: Vector3 = _canvas.last_marker_world_pos[_canvas.selected_key]
 		var lbl: String = _canvas.last_marker_labels.get(_canvas.selected_key, _canvas.selected_key)

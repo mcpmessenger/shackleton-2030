@@ -19,6 +19,7 @@ KEY_C = 67
 KEY_B = 66
 KEY_L = 76
 KEY_0 = 48
+KEY_1 = 49
 
 
 def save_shot(mcp, name):
@@ -176,8 +177,8 @@ def main():
         run_id = res.get("id")
         poll_until(lambda: get_prop(mcp, ".", "active_mode") == "mission_select", 10.0, "mission_select")
 
-        # S6.1 Enter: NEW GAME -> wake -> descent -> unbuckle -> Deck 1 -> Deck 2 -> Airlock -> Elevator -> Surface
-        inject_key(mcp, KEY_0)
+        # S6.1 Enter: NEW GAME (1) -> wake -> descent -> unbuckle -> Deck 1 -> Deck 2 -> Airlock -> Elevator -> Surface
+        inject_key(mcp, KEY_1)
         poll_until(lambda: get_prop(mcp, ".", "active_mode") == "surface", 10.0, "surface")
         reserves = get_prop(mcp, "SurfaceScene", "_loop:site_reserves")
         assert isinstance(reserves, dict) and len(reserves) == 4, f"Expected 4 site reserves, got {reserves}"
