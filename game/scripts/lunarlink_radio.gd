@@ -305,14 +305,14 @@ func _tick_playback() -> void:
 
 
 func _build_synth_loop() -> AudioStreamWAV:
-	var rate := int(AudioServer.get_mix_rate())
-	if rate <= 0:
-		rate = 44100
+	var rate := maxi(16000, int(ProjectSettings.get_setting("audio/driver/mix_rate", 44100)))
 	var dur_s := 4.0
-	var frames := int(roundi(float(rate) * dur_s))
+	var loop_frames := int(roundi(float(rate) * dur_s))
+	var tail_frames := 64
+	var total_frames := loop_frames + tail_frames
 	var data := PackedByteArray()
-	data.resize(frames * 2)
-	for i in range(frames):
+	data.resize(total_frames * 2)
+	for i in range(loop_frames):
 		var t := float(i) / float(rate)
 		var env := 0.72 + 0.28 * sin(TAU * t / dur_s)
 		# Warm ambient pad: A2 (110 Hz) + E3 (165 Hz) + A3 (220 Hz)
@@ -324,6 +324,9 @@ func _build_synth_loop() -> AudioStreamWAV:
 		var sample := clampi(int(roundf(sig * 32767.0)), -32767, 32767)
 		data[i * 2] = sample & 0xFF
 		data[i * 2 + 1] = (sample >> 8) & 0xFF
+	for j in range(tail_frames):
+		data[(loop_frames + j) * 2] = data[j * 2]
+		data[(loop_frames + j) * 2 + 1] = data[j * 2 + 1]
 	var wav := AudioStreamWAV.new()
 	wav.format = AudioStreamWAV.FORMAT_16_BITS
 	wav.mix_rate = rate
@@ -331,7 +334,7 @@ func _build_synth_loop() -> AudioStreamWAV:
 	wav.data = data
 	wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
 	wav.loop_begin = 0
-	wav.loop_end = frames
+	wav.loop_end = loop_frames
 	return wav
 
 

@@ -147,6 +147,30 @@ def main():
              st_synth.get("channel") == "SYNTH" and bool(st_synth.get("is_playing")),
              f"ch={st_synth.get('channel')}, status={st_synth.get('status_text')!r}")
 
+        # (4b) SYNTH 60 s continuous soak (15 loop wraps) + 10 rapid channel switches ending on SYNTH
+        soak_ok = True
+        for i in range(12):
+            time.sleep(5.0)
+            step_frames(mcp, 2)
+            st_soak = call_m(mcp, "SurfaceScene/LunarlinkRadio", "get_state", [])
+            if not (st_soak and st_soak.get("channel") == "SYNTH" and bool(st_soak.get("is_playing"))):
+                soak_ok = False
+                break
+        step("S22.4b synth_60s_continuous_soak",
+             soak_ok,
+             f"after_60s={call_m(mcp, 'SurfaceScene/LunarlinkRadio', 'get_state', [])}")
+
+        rapid_seq = ["COUNTRY", "SYNTH", "REGGAE", "SYNTH", "RAP", "SYNTH", "COUNTRY", "SYNTH", "REGGAE", "SYNTH"]
+        for ch_id in rapid_seq:
+            call_m(mcp, "SurfaceScene/LunarlinkRadio", "select_and_play", [ch_id])
+            step_frames(mcp, 2)
+        time.sleep(0.5)
+        step_frames(mcp, 4)
+        st_rapid = call_m(mcp, "SurfaceScene/LunarlinkRadio", "get_state", [])
+        step("S22.4c synth_10_rapid_switches",
+             st_rapid.get("channel") == "SYNTH" and bool(st_rapid.get("is_playing")),
+             f"ch={st_rapid.get('channel')}, status={st_rapid.get('status_text')!r}")
+
         # (6) Invalid-URL hook -> SIGNAL LOST — SYNTH
         call_m(mcp, "SurfaceScene/LunarlinkRadio", "force_stream_url", ["http://127.0.0.1:1/bad.mp3"])
         poll_until(lambda: bool((call_m(mcp, "SurfaceScene/LunarlinkRadio", "get_state", []) or {}).get("signal_lost", False)), 8.0, "signal lost fallback")
@@ -155,7 +179,7 @@ def main():
              st_lost.get("channel") == "SYNTH" and bool(st_lost.get("signal_lost")) and "SIGNAL LOST" in str(st_lost.get("status_text", "")),
              f"status={st_lost.get('status_text')!r}, err={st_lost.get('last_error')!r}")
 
-        # (5) AUDIO PROOF: with radio PLAYING (live stream COUNTRY), fly one powered descent to touchdown
+        # (5) AUDIO PROOF: with SYNTH playing, fly one powered descent to touchdown
         inject_key(mcp, KEY_M)
         poll_until(lambda: get_prop(mcp, ".", "active_mode") == "mission_select", 10.0, "mission_select for descent")
         call_m(mcp, ".", "_enter_mode", ["cabin", True])
@@ -163,14 +187,14 @@ def main():
         time.sleep(0.5)
         step_frames(mcp, 8)
         call_m(mcp, "SurfaceScene", "_complete_wakeup", [])
-        call_m(mcp, "SurfaceScene/LunarlinkRadio", "select_and_play", ["COUNTRY"])
-        poll_until(lambda: bool((call_m(mcp, "SurfaceScene/LunarlinkRadio", "get_state", []) or {}).get("is_playing", False)), 15.0, "COUNTRY playing before descent")
+        call_m(mcp, "SurfaceScene/LunarlinkRadio", "select_and_play", ["SYNTH"])
+        poll_until(lambda: bool((call_m(mcp, "SurfaceScene/LunarlinkRadio", "get_state", []) or {}).get("is_playing", False)), 10.0, "SYNTH playing before descent")
         call_m(mcp, "SurfaceScene", "begin_cabin_descent", [])
         print("[S22_DESCENT_START] stage=", get_prop(mcp, "SurfaceScene", "_flight_stage"))
         poll_until(lambda: int(get_prop(mcp, "SurfaceScene", "_flight_stage")) == 0, 60.0, "touchdown LANDED")
         st_desc = call_m(mcp, "SurfaceScene/LunarlinkRadio", "get_state", [])
-        step("S22.5 descent_with_radio_playing_no_crash",
-             int(get_prop(mcp, "SurfaceScene", "_flight_stage")) == 0 and bool(st_desc.get("is_playing")),
+        step("S22.5 descent_with_synth_playing_no_crash",
+             int(get_prop(mcp, "SurfaceScene", "_flight_stage")) == 0 and st_desc.get("channel") == "SYNTH" and bool(st_desc.get("is_playing")),
              f"stage={get_prop(mcp, 'SurfaceScene', '_flight_stage')}, ch={st_desc.get('channel')}, radio_playing={st_desc.get('is_playing')}")
     finally:
         if run_id:

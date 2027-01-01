@@ -9,9 +9,11 @@ func test_all_generated_audio_streams_match_project_invariants() -> void:
 	var da := DescentAudio.new()
 	var sa := SurfaceAudio.new()
 	var ma := MissionAudio.new()
+	var lr := LunarlinkRadio.new()
 	add_child(da)
 	add_child(sa)
 	add_child(ma)
+	add_child(lr)
 
 	var streams: Array[Array] = [
 		["DescentAudio._raptor_player", da._raptor_player.stream],
@@ -26,6 +28,7 @@ func test_all_generated_audio_streams_match_project_invariants() -> void:
 		["SurfaceAudio._chime_player", sa._chime_player.stream],
 		["MissionAudio._rumble_stream", ma._rumble_stream],
 		["MissionAudio._puff_stream", ma._puff_stream],
+		["LunarlinkRadio._synth_player", lr._synth_player.stream],
 	]
 
 	for item in streams:
@@ -44,3 +47,4 @@ func test_all_generated_audio_streams_match_project_invariants() -> void:
 	da.queue_free()
 	sa.queue_free()
 	ma.queue_free()
+	lr.queue_free()
