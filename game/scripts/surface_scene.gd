@@ -2243,7 +2243,10 @@ func _on_hud_button(btn_id: String) -> void:
 	elif btn_id == "toggle_scanner":
 		toggle_scanner()
 	elif btn_id == "open_map":
-		_registry.execute("open_map")
+		if _active_terminal_id == "map":
+			close_visor_terminal()
+		else:
+			_registry.execute("open_map")
 	elif btn_id == "drop_marker":
 		drop_survey_marker()
 	elif btn_id == "exit_rover":
@@ -2296,7 +2299,7 @@ func _on_hud_button(btn_id: String) -> void:
 		_voice.begin_ptt()
 	elif btn_id == "term_respawn_airlock":
 		_registry.execute("respawn_airlock")
-	if not _active_terminal_id.is_empty() and btn_id != "__back" and btn_id != "unlock_open":
+	if not _active_terminal_id.is_empty() and _active_terminal_id != "map" and btn_id != "__back" and btn_id != "unlock_open":
 		open_visor_terminal(_active_terminal_id)
 		var v_res := _voice.end_ptt(_registry)
 		if not bool(v_res.get("ok", false)):
@@ -3323,7 +3326,7 @@ func _refresh_consoles_now() -> void:
 		var tid := str(wm_entry.get("id", ""))
 		if wm and is_instance_valid(wm):
 			wm.refresh(_build_terminal_cfg(tid))
-	if not _active_terminal_id.is_empty() and _visor_state:
+	if not _active_terminal_id.is_empty() and _active_terminal_id != "map" and _visor_state:
 		_visor_state.open_panel(_build_terminal_cfg(_active_terminal_id))
 
 
@@ -4494,7 +4497,7 @@ func _tick_walking(dt: float) -> void:
 			_refusal_hint = ""
 			_refresh_hud(true)
 
-	if _hatch_carrying or not _active_terminal_id.is_empty():
+	if _hatch_carrying or (not _active_terminal_id.is_empty() and _active_terminal_id != "map"):
 		return
 
 	if _extracting:
@@ -4887,7 +4890,7 @@ func _tick_walking(dt: float) -> void:
 
 
 func _tick_driving(dt: float) -> void:
-	if not _active_terminal_id.is_empty():
+	if not _active_terminal_id.is_empty() and _active_terminal_id != "map":
 		return
 	var drv := _gather_move_input() + _script_drive
 	var throt := clampf(-drv.y, -1.0, 1.0)
@@ -5470,8 +5473,12 @@ func handle_world_tap(ray_orig: Vector3, ray_dir: Vector3) -> bool:
 			_complete_wakeup()
 		return true
 	if not _active_terminal_id.is_empty():
-		close_visor_terminal()
-		return true
+		if _active_terminal_id == "map":
+			if panel and panel.map_panel:
+				panel.map_panel.clear_selection()
+		else:
+			close_visor_terminal()
+			return true
 	if mode != Mode.WALKING:
 		return false
 	if _hopper_armed and not _on_airlock_deck and _hopper_drone != null:
@@ -5676,7 +5683,7 @@ func handle_world_tap(ray_orig: Vector3, ray_dir: Vector3) -> bool:
 
 
 func _try_ground_click_move(ray_orig: Vector3, ray_dir: Vector3) -> bool:
-	if mode != Mode.WALKING or _hatch_carrying or _extracting or not _active_terminal_id.is_empty():
+	if mode != Mode.WALKING or _hatch_carrying or _extracting or (not _active_terminal_id.is_empty() and _active_terminal_id != "map"):
 		return false
 	var d_len := ray_dir.length()
 	if d_len < 0.0001:
@@ -5984,7 +5991,7 @@ func _refresh_hud(_force: bool) -> void:
 			]
 		_visor_state.set_chips(chips)
 
-		if not _active_terminal_id.is_empty():
+		if not _active_terminal_id.is_empty() and _active_terminal_id != "map":
 			_visor_state.open_panel(_build_terminal_cfg(_active_terminal_id))
 
 	_refresh_door_plates()

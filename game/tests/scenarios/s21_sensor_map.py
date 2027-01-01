@@ -10,7 +10,7 @@ from _mcp_common import (
     inject_lmb_click, inject_rmb_drag, parse_vec, poll_until, set_prop, step, step_frames, v3,
 )
 
-OUT_DIR = r"C:\Users\senti\shackleton-2028\evidence\0.29.2"
+OUT_DIR = r"C:\Users\senti\shackleton-2028\evidence\0.29.3"
 KEY_4 = 52
 KEY_W = 87
 
@@ -116,21 +116,32 @@ def main():
         ptimer_end = float(get_prop(mcp, "SurfaceScene", "_sensor_ping_timer"))
         step("S21.2 sensor_outlines_expire", ptimer_end <= 0.01, f"timer_after_6s={ptimer_end:.3f}s")
 
-        # (3) Open MAP via chip -> movement captured, live markers match node positions within 2 m
+        # (3) Open MAP via chip -> fill alpha < 0.8, click-to-move ~10M ahead THROUGH overlay moves >= 5M with map still open
         click_hud_ctrl(mcp, "open_map")
         map_path = "SurfaceScene/EvaHeadRig/UnitHudPanel/Viewport/Root/SuitMapPanel"
         map_vis = bool(get_prop(mcp, map_path, "visible"))
         act_id = str(get_prop(mcp, "SurfaceScene", "_active_terminal_id"))
+        fill_alpha = float(call_m(mcp, map_path, "get_fill_alpha", []))
 
         pos_before = parse_vec(get_prop(mcp, "SurfaceScene", "player_pos"))
-        inject(mcp, {"kind": "key", "keycode": KEY_W, "pressed": True})
-        step_frames(mcp, 10)
-        inject(mcp, {"kind": "key", "keycode": KEY_W, "pressed": False})
+        yaw_now = float(get_prop(mcp, "SurfaceScene", "look_yaw"))
+        # Point ~12 M ahead along look_yaw, slightly below horizon so ray hits terrain through map overlay
+        ahead_x = pos_before[0] - math.sin(yaw_now) * 12.0
+        ahead_z = pos_before[2] - math.cos(yaw_now) * 12.0
+        ahead_y = float(call_m(mcp, "SurfaceScene", "sample_terrain_y", [ahead_x, ahead_z]))
+        spt_move = parse_vec(call_m(mcp, "MenuXROrigin/MenuXRCamera", "unproject_position", [v3(ahead_x, ahead_y, ahead_z)]))
+        inject_lmb_click(mcp, spt_move[0], spt_move[1])
+        poll_until(lambda: math.hypot(
+            parse_vec(get_prop(mcp, "SurfaceScene", "player_pos"))[0] - pos_before[0],
+            parse_vec(get_prop(mcp, "SurfaceScene", "player_pos"))[2] - pos_before[2]
+        ) >= 5.2, 8.0, "click-move >= 5.2m through map")
+        step_frames(mcp, 4)
         pos_after = parse_vec(get_prop(mcp, "SurfaceScene", "player_pos"))
-        moved_w = math.hypot(pos_after[0] - pos_before[0], pos_after[2] - pos_before[2])
-        step("S21.3 map_opens_captures_movement",
-             map_vis and act_id == "map" and moved_w < 0.02,
-             f"vis={map_vis}, id={act_id}, moved_w={moved_w:.4f}")
+        moved_thru = math.hypot(pos_after[0] - pos_before[0], pos_after[2] - pos_before[2])
+        map_vis_still = bool(get_prop(mcp, map_path, "visible"))
+        step("S21.3 map_translucent_and_click_move_through",
+             map_vis and act_id == "map" and fill_alpha < 0.8 and moved_thru >= 5.0 and map_vis_still,
+             f"vis={map_vis}, alpha={fill_alpha:.2f}, moved={moved_thru:.2f}m, still_open={map_vis_still}")
 
         # Verify plotted markers match live nodes within 2.0 m
         mdata = call_m(mcp, "SurfaceScene", "_build_suit_map_data", [])
@@ -183,7 +194,7 @@ def main():
              f"range={rmode0}, ship_rover_clear={ship_rover_clear}, any_overlap={any_overlap}, max_zone_r_err={max_r_err:.3f}m")
 
         # (4c) Heading-up rotation: face due North, then turn +90 deg West -> SHIP bearing & N tick rotate 90 deg (+/- 3 deg)
-        look_at_world(mcp, [0.0, ty + 1.62, 40.0], [0.0, ty + 1.62, -60.0])
+        look_at_world(mcp, [pos_after[0], pos_after[1] + 1.62, pos_after[2]], [pos_after[0], pos_after[1] + 1.62, pos_after[2] - 100.0])
         mdata_n = call_m(mcp, "SurfaceScene", "_build_suit_map_data", [])
         call_m(mcp, map_path, "update_map", [mdata_n])
         time.sleep(0.9)
@@ -194,12 +205,32 @@ def main():
         ang_ship0 = math.degrees(math.atan2(sp0[1] - ctr[1], sp0[0] - ctr[0]))
         ang_n0 = math.degrees(math.atan2(nt0[1] - ctr[1], nt0[0] - ctr[0]))
 
-        look_at_world(mcp, [0.0, ty + 1.62, 40.0], [-100.0, ty + 1.62, 40.0])
+        look_at_world(mcp, [pos_after[0], pos_after[1] + 1.62, pos_after[2]], [pos_after[0] - 100.0, pos_after[1] + 1.62, pos_after[2]])
         mdata_rot = call_m(mcp, "SurfaceScene", "_build_suit_map_data", [])
         call_m(mcp, map_path, "update_map", [mdata_rot])
         time.sleep(0.9)
         step_frames(mcp, 4)
-        save_shot(mcp, "01_suit_map_heading_up.png")
+
+        # (4c-2) Verify marker distances + tap DEPOT marker to select it -> range line + header readout
+        mdists = call_m(mcp, map_path, "get_marker_distances", []) or {}
+        p_now = parse_vec(get_prop(mcp, "SurfaceScene", "player_pos"))
+        ship_w = parse_vec(mdata_rot["ship_pos"])
+        depot_w = parse_vec(mdata_rot["depot_pos"])
+        true_ship_d = math.hypot(p_now[0] - ship_w[0], p_now[2] - ship_w[2])
+        true_rover_d = math.hypot(p_now[0] - rpos[0], p_now[2] - rpos[2])
+        true_depot_d = math.hypot(p_now[0] - depot_w[0], p_now[2] - depot_w[2])
+        err_d_ship = abs(float(mdists.get("SHIP", -999.0)) - true_ship_d)
+        err_d_rover = abs(float(mdists.get("ROVER", -999.0)) - true_rover_d)
+
+        click_hud_ctrl(mcp, "__map_sel:depot_pos")
+        step_frames(mcp, 4)
+        sel = call_m(mcp, map_path, "get_selected_info", []) or {}
+        sel_err = abs(float(sel.get("dist_m", -999.0)) - true_depot_d)
+        sel_hdr = str(sel.get("header_text", ""))
+        save_shot(mcp, "01_robot_sensor_map.png")
+        step("S21.4e distances_and_depot_selection",
+             err_d_ship <= 2.0 and err_d_rover <= 2.0 and sel.get("key") == "depot_pos" and sel_err <= 2.0 and "DEPOT" in sel_hdr,
+             f"ship_err={err_d_ship:.2f}m, rover_err={err_d_rover:.2f}m, sel_key={sel.get('key')}, depot_err={sel_err:.2f}m, hdr={sel_hdr!r}")
 
         sp1 = parse_vec(call_m(mcp, map_path, "get_marker_screen_pos", ["ship_pos"]))
         nt1 = parse_vec(call_m(mcp, map_path, "get_north_tick_pos", []))

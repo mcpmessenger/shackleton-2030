@@ -192,7 +192,7 @@ func raycast_uv(ray_orig: Vector3, ray_dir: Vector3, max_dist: float = 4.0) -> D
 	var uv := Vector2(u, v)
 	var px := _px_from_uv(uv)
 	if map_panel != null and map_panel.visible:
-		if not map_panel.get_global_rect().has_point(px) and _hit_control_id(px).is_empty():
+		if _hit_control_id(px).is_empty():
 			return {"hit": false}
 	elif tile_panel != null and tile_panel.visible:
 		if not tile_panel.get_global_rect().has_point(px) and _hit_control_id(px).is_empty():
@@ -215,6 +215,19 @@ func _hit_control_id(px: Vector2) -> String:
 		if map_panel._range_btn != null and map_panel._range_btn.visible:
 			if map_panel._range_btn.get_global_rect().has_point(px):
 				return "__map_range"
+		if map_panel._coord_lbl != null and map_panel._coord_lbl.get_global_rect().has_point(px):
+			return "__map_clear_sel"
+		if rail != null:
+			for i in range(rail.get_child_count()):
+				var ch := rail.get_child(i) as Control
+				if ch != null and ch.get_global_rect().has_point(px):
+					if i < rail._chips.size():
+						var c_def: Dictionary = rail._chips[i]
+						if str(c_def.get("state", "idle")) != "disabled":
+							return str(c_def.get("id", ""))
+		var mk := map_panel.get_marker_at_px(px)
+		if not mk.is_empty():
+			return "__map_sel:" + mk
 		return ""
 	if tile_panel != null and tile_panel.visible:
 		if tile_panel._back_btn != null and tile_panel._back_btn.visible:
@@ -254,7 +267,15 @@ func get_chip_uv(ctrl_id: String) -> Vector2:
 		if ctrl_id == "__map_range" and map_panel._range_btn != null:
 			var rr := map_panel._range_btn.get_global_rect()
 			return Vector2((rr.position.x + rr.size.x * 0.5) / float(VP_W), (rr.position.y + rr.size.y * 0.5) / float(VP_H))
-		return Vector2(-1.0, -1.0)
+		if ctrl_id == "__map_clear_sel" and map_panel._coord_lbl != null:
+			var cr := map_panel._coord_lbl.get_global_rect()
+			return Vector2((cr.position.x + cr.size.x * 0.5) / float(VP_W), (cr.position.y + cr.size.y * 0.5) / float(VP_H))
+		if ctrl_id.begins_with("__map_sel:"):
+			var mk := ctrl_id.substr(10)
+			var mpx := map_panel.get_marker_viewport_px(mk)
+			if mpx.x >= 0.0:
+				return Vector2(mpx.x / float(VP_W), mpx.y / float(VP_H))
+			return Vector2(-1.0, -1.0)
 	if tile_panel != null and tile_panel.visible:
 		if ctrl_id == "__back" and tile_panel._back_btn != null:
 			var r := tile_panel._back_btn.get_global_rect()
@@ -298,6 +319,12 @@ func handle_tap(uv: Vector2, _is_button_only: bool = false) -> Dictionary:
 		print("[DISPLAY] TAP id=%s ctrl=%s state=PRESSED" % [display_id, cid])
 		if cid == "__map_range" and map_panel != null:
 			map_panel.toggle_range()
+			return {"ctrl": cid}
+		if cid == "__map_clear_sel" and map_panel != null:
+			map_panel.clear_selection()
+			return {"ctrl": cid}
+		if cid.begins_with("__map_sel:") and map_panel != null:
+			map_panel.select_marker(cid.substr(10))
 			return {"ctrl": cid}
 		if state != null:
 			state.action_requested.emit(cid)
