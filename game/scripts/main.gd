@@ -593,7 +593,6 @@ func _enter_cabin(from_beat5: bool) -> void:
 				_seated_wakeup_active = true
 				objectives.set_briefing_active(true)
 				rig.occupy_seat_belted(s)
-				rig.set_buckle_target(cabin.get_buckle_world_pos("seat_port"), 0.34)
 				cabin.set_seatbelt_visible(true, "seat_port")
 				if rig._robot and rig._robot.has_method("start_wakeup"):
 					rig._robot.call("start_wakeup")
@@ -1425,8 +1424,6 @@ func _on_seat_belted(seat: Dictionary) -> void:
 	if cabin:
 		cabin.animate_unbuckle(0.0)
 		cabin.set_seatbelt_visible(true, sid)
-	if rig:
-		rig.set_buckle_target(cabin.get_buckle_world_pos(sid), 0.34)
 	for mc in _cabin_consoles:
 		if is_instance_valid(mc):
 			mc.redraw(true)

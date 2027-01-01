@@ -1233,8 +1233,6 @@ func _evaluate_contact() -> void:
 		pitch_deg = 0.0
 		roll_deg = 0.0
 		_audio.start_post_landing_silence()
-		if _real_cabin and _real_cabin._buckle_node:
-			_real_cabin._buckle_node.visible = true
 		_say("contact", "Shackleton, the ship is down. Click UNBUCKLE to exit to Deck 1.")
 		print("[DESCENT] SEATED_HELD phase=LANDED seated=%s eye_h=%.3f unbuckle_available=true" % [
 			str(_robot.is_seated() if _robot else true), _robot.get_eye_height() if _robot else 1.248
@@ -1351,16 +1349,7 @@ func _show_visor_hint(msg: String, dur: float = 2.2) -> void:
 	_visor_hint_timer = dur
 
 
-func handle_world_tap(ray_orig: Vector3, ray_dir: Vector3) -> bool:
-	var d_dir := ray_dir.normalized()
-	if _real_cabin:
-		var bpos := _real_cabin.get_buckle_world_pos("seat_port")
-		var oc := ray_orig - bpos
-		var b := oc.dot(d_dir)
-		var c := oc.dot(oc) - 0.38 * 0.38
-		if b * b - c >= 0.0 and -b >= 0.05 and -b <= 3.0:
-			_on_hud_button("airlock")
-			return true
+func handle_world_tap(_ray_orig: Vector3, _ray_dir: Vector3) -> bool:
 	_show_visor_hint("SEATBELT FASTENED — UNBUCKLE FIRST", 2.2)
 	return true
 

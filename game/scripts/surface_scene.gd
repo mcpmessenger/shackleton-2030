@@ -4354,7 +4354,6 @@ func _process(delta: float) -> void:
 	_update_robot_unit(dt)
 	_update_head_rig()
 	_tick_visor_probe(dt)
-	_tick_debug_xr() # DEBUG-XR: temporary channel instrumentation
 	_update_mirrors(dt)
 	_tick_hopper(dt)
 	_tick_sensor_outlines(dt)
@@ -5580,28 +5579,6 @@ func get_hud_ctrl_screen_pos(ctrl_id: String) -> Vector2:
 	return cam.unproject_position(wpt) if cam != null else Vector2(-1.0, -1.0)
 
 
-# DEBUG-XR: temporary channel instrumentation
-func get_debug_xr_text() -> String:
-	var l_raw := _xr_left.get_vector2(&"primary") if _xr_left != null else Vector2.ZERO
-	var r_raw := _xr_right.get_vector2(&"primary") if _xr_right != null else Vector2.ZERO
-	var xr_iface := XRServer.find_interface("OpenXR")
-	var xr_init := (xr_iface != null and xr_iface.is_initialized())
-	var amap_path := str(ProjectSettings.get_setting("xr/openxr/default_action_map", ""))
-	var primary_ok := xr_init and not amap_path.is_empty() and _xr_left != null and (_xr_left.get_input(&"primary") != null)
-	var tr_l := XRServer.get_tracker(&"left_hand")
-	var tr_r := XRServer.get_tracker(&"right_hand")
-	var prof_l := str(tr_l.get("profile")).get_file() if (tr_l != null and not str(tr_l.get("profile")).is_empty()) else "none"
-	var prof_r := str(tr_r.get("profile")).get_file() if (tr_r != null and not str(tr_r.get("profile")).is_empty()) else "none"
-	return "XR L (%.2f, %.2f) [%s] · R (%.2f, %.2f) [%s] · PRIMARY: %s" % [
-		l_raw.x, l_raw.y, prof_l, r_raw.x, r_raw.y, prof_r, "OK" if primary_ok else "MISSING"
-	]
-
-
-func _tick_debug_xr() -> void: # DEBUG-XR: temporary channel instrumentation
-	if panel != null and panel.has_method("set_debug_xr"):
-		panel.set_debug_xr(get_debug_xr_text())
-
-
 func _removed_guide_light_tail() -> void:
 	if not _guide_light or not _objectives:
 		return
@@ -6020,14 +5997,10 @@ func handle_world_tap(ray_orig: Vector3, ray_dir: Vector3) -> bool:
 
 	if _on_airlock_deck:
 		if _player_deck == 0:
-			if _is_belted and _float_cabin:
-				var dbuck := _ray_sphere_dist(ray_orig, ray_dir, _float_cabin.get_buckle_world_pos("seat_port"), 0.42, 3.0)
-				if dbuck < best_d:
-					best_d = dbuck; best_kind = "unbuckle_seatbelt"
-				elif _float_hatch_asm:
-					var dff_b := _ray_aabb_dist(ray_orig, ray_dir, _float_hatch_asm.global_transform, AABB(Vector3(-0.85, -0.45, -0.85), Vector3(1.70, 0.90, 1.70)), max_dist)
-					if dff_b < best_d:
-						best_d = dff_b; best_kind = "belt_blocked_hint"
+			if _is_belted and _float_hatch_asm:
+				var dff_b := _ray_aabb_dist(ray_orig, ray_dir, _float_hatch_asm.global_transform, AABB(Vector3(-0.85, -0.45, -0.85), Vector3(1.70, 0.90, 1.70)), max_dist)
+				if dff_b < best_d:
+					best_d = dff_b; best_kind = "belt_blocked_hint"
 			elif not _is_belted and _flight_stage in [FlightStage.ORBIT_HOLD, FlightStage.LANDED]:
 				var ship_y0 := _ship_root.position.y if _ship_root else 0.0
 				var dseat := _ray_sphere_dist(ray_orig, ray_dir, FLOAT_SEAT_PORT_POS + Vector3(0.0, ship_y0 + 0.65, 0.0), 0.65, 4.5)
@@ -6136,8 +6109,6 @@ func handle_world_tap(ray_orig: Vector3, ray_dir: Vector3) -> bool:
 		print("[CREW] TALK speaker=SPEC_KOWALSKI idx=%d line=\"%s\"" % [_surface_crew_idx, cline])
 		_say("crew_talk", comm_s)
 		_say("crew_kowalski_%d" % _surface_crew_idx, comm_s)
-	elif best_kind == "unbuckle_seatbelt":
-		_registry.execute("unbuckle_seatbelt")
 	elif best_kind == "belt_blocked_hint":
 		_show_refusal_hint("SEATBELT FASTENED — UNBUCKLE FIRST")
 	elif best_kind == "sit_seat_port":
@@ -6809,3 +6780,14 @@ func _style_hls_interior_viewport() -> void:
 		m_frame.emission = Color(0.16, 0.17, 0.18)
 		m_frame.emission_energy_multiplier = 0.40
 		win_frames.material_override = m_frame
+	var win_panes := _hls_main.find_child("WindowPanes", true, false) as MeshInstance3D
+	if win_panes:
+		var m_pane := StandardMaterial3D.new()
+		m_pane.cull_mode = BaseMaterial3D.CULL_DISABLED
+		m_pane.albedo_color = Color(0.24, 0.26, 0.29)
+		m_pane.metallic = 0.28
+		m_pane.roughness = 0.16
+		m_pane.emission_enabled = true
+		m_pane.emission = Color(0.18, 0.20, 0.23)
+		m_pane.emission_energy_multiplier = 0.45
+		win_panes.material_override = m_pane

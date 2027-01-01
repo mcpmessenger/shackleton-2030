@@ -21,7 +21,6 @@ var map_panel: VisorMapPanel
 var radio_panel: VisorRadioPanel
 var nav_lbl: Label
 var _nav_text: String = ""
-var debug_xr_lbl: Label # DEBUG-XR: temporary channel instrumentation
 
 var _viewport: SubViewport
 var _quad: MeshInstance3D
@@ -70,13 +69,6 @@ func build() -> void:
 	nav_lbl.position = Vector2(44, 862)
 	nav_lbl.visible = false
 	root.add_child(nav_lbl)
-
-	# DEBUG-XR: temporary channel instrumentation
-	debug_xr_lbl = VisorTheme.label("", 18, VisorTheme.MUTED, true)
-	debug_xr_lbl.name = "DebugXrReadout"
-	debug_xr_lbl.position = Vector2(460, 864)
-	debug_xr_lbl.visible = false
-	root.add_child(debug_xr_lbl)
 
 	pill = VisorPromptPill.new()
 	pill.name = "PromptPill"
@@ -207,14 +199,6 @@ func set_nav_readout(txt: String) -> void:
 		nav_lbl.text = txt
 		var map_vis := map_panel != null and map_panel.visible
 		nav_lbl.visible = (not map_vis) and (not txt.is_empty())
-
-
-# DEBUG-XR: temporary channel instrumentation
-func set_debug_xr(txt: String) -> void:
-	if debug_xr_lbl != null:
-		debug_xr_lbl.text = txt
-		var map_vis := map_panel != null and map_panel.visible
-		debug_xr_lbl.visible = (not map_vis) and (not txt.is_empty())
 
 
 func raycast_map_uv(ray_orig: Vector3, ray_dir: Vector3, max_dist: float = 14.0) -> Dictionary:

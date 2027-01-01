@@ -24,10 +24,7 @@ var _belt_root: Node3D = null
 var _belt_left: MeshInstance3D = null
 var _belt_right: MeshInstance3D = null
 var _belt_lap: MeshInstance3D = null
-var _buckle_node: Node3D = null
-var _buckle_latch_mat: StandardMaterial3D = null
 var _belt_roots: Dictionary = {}
-var _buckle_nodes: Dictionary = {}
 var _belt_parts: Dictionary = {}
 var _floor_hatch_pivot: Node3D = null
 var _floor_hatch_open := false
@@ -773,18 +770,7 @@ func _build_seatbelt_rig(chair: Node3D, seat_id: String = "seat_port") -> void:
 	m_strap.roughness = 0.78
 	m_strap.metallic = 0.15
 
-	var m_buckle := StandardMaterial3D.new()
-	m_buckle.albedo_color = Color(0.24, 0.28, 0.34)
-	m_buckle.roughness = 0.35
-	m_buckle.metallic = 0.72
-
-	var latch_mat := StandardMaterial3D.new()
-	latch_mat.albedo_color = Color(0.95, 0.56, 0.14)
-	latch_mat.emission_enabled = true
-	latch_mat.emission = Color(0.95, 0.56, 0.14)
-	latch_mat.emission_energy_multiplier = 1.6
-
-	# Diagonal shoulder harness straps + lap strap + clickable center buckle (60 tris total)
+	# Diagonal shoulder harness straps + lap strap (36 tris total; unbuckle is HUD-only)
 	var b_left := MeshInstance3D.new()
 	var blm := BoxMesh.new(); blm.size = Vector3(0.055, 0.54, 0.022)
 	b_left.mesh = blm; b_left.material_override = m_strap
@@ -811,39 +797,14 @@ func _build_seatbelt_rig(chair: Node3D, seat_id: String = "seat_port") -> void:
 	belt_root.add_child(b_lap)
 	belt_tri_count += 12
 
-	var buckle_node := Node3D.new()
-	buckle_node.name = "SeatbeltBuckle"
-	# Armrest-forward release pod pulled inward/forward so full "UNBUCKLE" reads in default view
-	buckle_node.position = Vector3(0.06, 1.00, -0.48)
-	belt_root.add_child(buckle_node)
-
-	var b_body := MeshInstance3D.new()
-	var bbm := BoxMesh.new(); bbm.size = Vector3(0.18, 0.09, 0.06)
-	b_body.mesh = bbm; b_body.material_override = m_buckle
-	b_body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	buckle_node.add_child(b_body)
-	belt_tri_count += 12
-
-	var b_latch := MeshInstance3D.new()
-	var bltm := BoxMesh.new(); bltm.size = Vector3(0.14, 0.055, 0.068)
-	b_latch.mesh = bltm; b_latch.material_override = latch_mat
-	b_latch.position = Vector3(0.0, 0.0, -0.004)
-	b_latch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	buckle_node.add_child(b_latch)
-	belt_tri_count += 12
-
-	# Unbuckle prompt is carried by VisorKit HUD/PromptPill (no floating Label3D).
-
+	# Unbuckle is carried solely by VisorKit HUD (no world-space buckle button).
 	_belt_roots[seat_id] = belt_root
-	_buckle_nodes[seat_id] = buckle_node
-	_belt_parts[seat_id] = {"left": b_left, "right": b_right, "lap": b_lap, "buckle": buckle_node, "latch_mat": latch_mat}
+	_belt_parts[seat_id] = {"left": b_left, "right": b_right, "lap": b_lap}
 	if seat_id == "seat_port":
 		_belt_root = belt_root
 		_belt_left = b_left
 		_belt_right = b_right
 		_belt_lap = b_lap
-		_buckle_node = buckle_node
-		_buckle_latch_mat = latch_mat
 
 
 func set_seatbelt_visible(vis: bool, seat_id: String = "") -> void:
@@ -857,13 +818,6 @@ func set_seatbelt_visible(vis: bool, seat_id: String = "") -> void:
 			var br := _belt_roots[sid] as Node3D
 			if br:
 				br.visible = vis and (str(sid) == seat_id)
-
-
-func get_buckle_world_pos(seat_id: String = "seat_port") -> Vector3:
-	var bn := _buckle_nodes.get(seat_id, _buckle_node) as Node3D
-	if bn and is_instance_valid(bn):
-		return bn.global_position
-	return Vector3(-1.82, 0.54, 0.85)
 
 
 func open_floor_hatch() -> void:
@@ -907,11 +861,6 @@ func animate_unbuckle(t: float) -> void:
 		_belt_lap.position = Vector3(0.0, lerpf(0.53, 0.44, ease_u), lerpf(-0.17, 0.02, ease_u))
 		_belt_lap.scale = Vector3(lerpf(1.0, 0.35, ease_u), 1.0, 1.0)
 		_belt_lap.visible = u < 0.85
-	if _buckle_node:
-		_buckle_node.position = Vector3(lerpf(0.0, 0.26, ease_u), lerpf(0.54, 0.46, ease_u), lerpf(-0.20, -0.02, ease_u))
-		_buckle_node.scale = Vector3.ONE * lerpf(1.0, 0.65, ease_u)
-	if _buckle_latch_mat:
-		_buckle_latch_mat.emission_energy_multiplier = lerpf(1.6, 0.15, ease_u)
 
 
 func _build_orion_hatch() -> void:
