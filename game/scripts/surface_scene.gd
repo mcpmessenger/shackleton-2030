@@ -4334,6 +4334,7 @@ func _process(delta: float) -> void:
 	_update_robot_unit(dt)
 	_update_head_rig()
 	_tick_visor_probe(dt)
+	_tick_debug_xr() # DEBUG-XR: temporary channel instrumentation
 	_update_mirrors(dt)
 	_tick_hopper(dt)
 	_tick_sensor_outlines(dt)
@@ -5465,6 +5466,24 @@ func get_hud_ctrl_screen_pos(ctrl_id: String) -> Vector2:
 	var wpt: Vector3 = panel.to_global(Vector3((uv.x - 0.5) * psize.x, (0.5 - uv.y) * psize.y, 0.0))
 	var cam := get_viewport().get_camera_3d()
 	return cam.unproject_position(wpt) if cam != null else Vector2(-1.0, -1.0)
+
+
+# DEBUG-XR: temporary channel instrumentation
+func get_debug_xr_text() -> String:
+	var l_raw := _xr_left.get_vector2(&"primary") if _xr_left != null else Vector2.ZERO
+	var r_raw := _xr_right.get_vector2(&"primary") if _xr_right != null else Vector2.ZERO
+	var xr_iface := XRServer.find_interface("OpenXR")
+	var xr_init := (xr_iface != null and xr_iface.is_initialized())
+	var amap_path := str(ProjectSettings.get_setting("xr/openxr/default_action_map", ""))
+	var primary_ok := xr_init and not amap_path.is_empty() and _xr_left != null and (_xr_left.get_input(&"primary") != null)
+	return "XR L (%.2f, %.2f) · R (%.2f, %.2f) · PRIMARY: %s" % [
+		l_raw.x, l_raw.y, r_raw.x, r_raw.y, "OK" if primary_ok else "MISSING"
+	]
+
+
+func _tick_debug_xr() -> void: # DEBUG-XR: temporary channel instrumentation
+	if panel != null and panel.has_method("set_debug_xr"):
+		panel.set_debug_xr(get_debug_xr_text())
 
 
 func _removed_guide_light_tail() -> void:

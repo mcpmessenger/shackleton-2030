@@ -313,6 +313,7 @@ lights_and_shadows/directional_shadow/soft_shadow_filter_quality.mobile=2
 [xr]
 
 openxr/enabled=true
+openxr/default_action_map="res://openxr_action_map.tres"
 openxr/form_factor=0
 openxr/view_configuration=1
 openxr/reference_space=1
