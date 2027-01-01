@@ -56,21 +56,36 @@ class _MapCanvas extends Control:
 			center_px.y - delta.dot(fwd_xz) * px_per_m
 		)
 
+	const UNDERLAY_COL := Color(0.0, 0.0, 0.0, 0.38)
+	const UNDERLAY_PAD_W := 2.0
+
 	func _trace_line(a: Vector2, b: Vector2, halo_w: float, halo_col: Color, core_w: float, core_col: Color) -> void:
+		draw_line(a, b, UNDERLAY_COL, halo_w + UNDERLAY_PAD_W, true)
 		draw_line(a, b, halo_col, halo_w, true)
 		draw_line(a, b, core_col, core_w, true)
 
 	func _trace_polyline(pts: PackedVector2Array, halo_w: float, halo_col: Color, core_w: float, core_col: Color) -> void:
+		draw_polyline(pts, UNDERLAY_COL, halo_w + UNDERLAY_PAD_W, true)
 		draw_polyline(pts, halo_col, halo_w, true)
 		draw_polyline(pts, core_col, core_w, true)
 
 	func _trace_multiline(segs: PackedVector2Array, halo_w: float, halo_col: Color, core_w: float, core_col: Color) -> void:
+		draw_multiline(segs, UNDERLAY_COL, halo_w + UNDERLAY_PAD_W, false)
 		draw_multiline(segs, halo_col, halo_w, false)
 		draw_multiline(segs, core_col, core_w, false)
 
 	func _trace_arc(c: Vector2, r: float, halo_w: float, halo_col: Color, core_w: float, core_col: Color, pts_n: int = 64) -> void:
+		draw_arc(c, r, 0.0, TAU, pts_n, UNDERLAY_COL, halo_w + UNDERLAY_PAD_W, true)
 		draw_arc(c, r, 0.0, TAU, pts_n, halo_col, halo_w, true)
 		draw_arc(c, r, 0.0, TAU, pts_n, core_col, core_w, true)
+
+	func _draw_outlined_string(font: Font, pos: Vector2, txt: String, fsize: int, col: Color) -> void:
+		var out_col := Color(0.0, 0.0, 0.0, 0.85)
+		draw_string(font, pos + Vector2(-1.0, 0.0), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize, out_col)
+		draw_string(font, pos + Vector2(1.0, 0.0), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize, out_col)
+		draw_string(font, pos + Vector2(0.0, -1.0), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize, out_col)
+		draw_string(font, pos + Vector2(0.0, 1.0), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize, out_col)
+		draw_string(font, pos, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize, col)
 
 	func _draw() -> void:
 		var border := Color(0.55, 0.58, 0.64, 0.70)
@@ -159,7 +174,7 @@ class _MapCanvas extends Control:
 			var sp := _world_to_map(wp.x, wp.y, p_pos, yaw, center_px, px_per_m)
 			if c_bounds.has_point(sp):
 				var el_txt := "%dM" % roundi(float(lbl_item["elev"]))
-				draw_string(font, sp + Vector2(3.0, -3.0), el_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 26, Color(0.82, 0.85, 0.90, 0.85))
+				_draw_outlined_string(font, sp + Vector2(3.0, -3.0), el_txt, 26, Color(0.86, 0.89, 0.94, 0.92))
 
 		# 4. Crater rim ring (glowing trace)
 		var rim_pts: Array = map_data.get("rim_points", [])
@@ -226,14 +241,14 @@ class _MapCanvas extends Control:
 				var z_tsz := font.get_string_size(z_lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 26)
 				var z_rect := _place_label_rect(zc, zr + 4.0, maxf(z_tsz.x, float(z_lbl.length()) * 14.5), 28.0, placed_rects, bounds)
 				placed_rects.append(z_rect)
-				draw_string(font, Vector2(z_rect.position.x, z_rect.position.y + 22.0), z_lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 26, muted)
+				_draw_outlined_string(font, Vector2(z_rect.position.x, z_rect.position.y + 22.0), z_lbl, 26, muted)
 
 		# 7. Range rings centred on PLAYER (glowing traces)
 		var rings: Array = [50.0, 100.0, 250.0] if is_local else [100.0, 250.0, 500.0]
 		for ring_m in rings:
 			var r_px := float(ring_m) * px_per_m
 			_trace_arc(center_px, r_px, 4.5, ring_halo, 1.2, ring_core, 64)
-			draw_string(font, center_px + Vector2(6.0, -r_px + 26.0), "%dM" % int(ring_m), HORIZONTAL_ALIGNMENT_LEFT, -1, 26, muted)
+			_draw_outlined_string(font, center_px + Vector2(6.0, -r_px + 26.0), "%dM" % int(ring_m), 26, muted)
 
 		# 8. Asset markers (+50% glowing glyphs, distance labels, selection support)
 		var assets: Dictionary = map_data.get("assets", {})
@@ -313,7 +328,7 @@ class _MapCanvas extends Control:
 					clampf(mp.y, chosen_rect.position.y, chosen_rect.end.y)
 				)
 				_trace_line(mp, anchor, 4.0, minor_halo, 1.2, muted)
-			draw_string(font, baseline, lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 26, ink if is_live else muted)
+			_draw_outlined_string(font, baseline, lbl, 26, ink if is_live else muted)
 
 		# 8b. Selected marker glowing range line + midpoint distance
 		if not selected_key.is_empty() and last_marker_screen_pos.has(selected_key):
@@ -327,7 +342,7 @@ class _MapCanvas extends Control:
 			var mid_pt := (center_px + sel_mp) * 0.5 + Vector2(8.0, -6.0)
 			mid_pt.x = clampf(mid_pt.x, 12.0, size.x - 110.0)
 			mid_pt.y = clampf(mid_pt.y, 32.0, size.y - 12.0)
-			draw_string(font, mid_pt, "%d M" % roundi(sel_dist), HORIZONTAL_ALIGNMENT_LEFT, -1, 26, hi_core)
+			_draw_outlined_string(font, mid_pt, "%d M" % roundi(sel_dist), 26, hi_core)
 			last_selected_info = {
 				"key": selected_key,
 				"label": sel_lbl,
@@ -357,7 +372,7 @@ class _MapCanvas extends Control:
 		var n_pos := rim_pt - ndir * 30.0 + Vector2(-9.0, 9.0)
 		n_pos.x = clampf(n_pos.x, 8.0, size.x - 28.0)
 		n_pos.y = clampf(n_pos.y, 28.0, size.y - 8.0)
-		draw_string(font, n_pos, "N", HORIZONTAL_ALIGNMENT_LEFT, -1, 26, ink)
+		_draw_outlined_string(font, n_pos, "N", 26, ink)
 
 	func _place_label_rect(mp: Vector2, sz: float, lw: float, lh: float, occupied: Array[Rect2], bounds: Rect2) -> Rect2:
 		var def_rect := Rect2(mp.x + sz + 8.0, mp.y - lh * 0.5, lw, lh)
@@ -526,6 +541,18 @@ func get_marker_viewport_px(key: String) -> Vector2:
 
 func get_fill_alpha() -> float:
 	return _panel_style.bg_color.a if _panel_style != null else 1.0
+
+
+func get_trace_style() -> Dictionary:
+	return {
+		"underlay_active": true,
+		"underlay_alpha": _MapCanvas.UNDERLAY_COL.a,
+		"underlay_pad_px": _MapCanvas.UNDERLAY_PAD_W,
+		"label_outline_px": 1,
+		"major_halo_w": 5.5,
+		"minor_halo_w": 4.0,
+		"fill_alpha": get_fill_alpha(),
+	}
 
 
 func get_range_mode() -> String:

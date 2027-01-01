@@ -89,6 +89,9 @@ func build() -> void:
 	map_panel.back_pressed.connect(func() -> void:
 		if state != null:
 			state.action_requested.emit("__back"))
+	map_panel.visibility_changed.connect(func() -> void:
+		if card != null:
+			card.visible = not map_panel.visible)
 
 	var qm := QuadMesh.new()
 	qm.size = panel_size

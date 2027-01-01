@@ -10,7 +10,7 @@ from _mcp_common import (
     inject_lmb_click, inject_rmb_drag, parse_vec, poll_until, set_prop, step, step_frames, v3,
 )
 
-OUT_DIR = r"C:\Users\senti\shackleton-2028\evidence\0.29.3"
+OUT_DIR = r"C:\Users\senti\shackleton-2028\evidence\0.29.4"
 KEY_4 = 52
 KEY_W = 87
 
@@ -142,6 +142,12 @@ def main():
         step("S21.3 map_translucent_and_click_move_through",
              map_vis and act_id == "map" and fill_alpha < 0.8 and moved_thru >= 5.0 and map_vis_still,
              f"vis={map_vis}, alpha={fill_alpha:.2f}, moved={moved_thru:.2f}m, still_open={map_vis_still}")
+        card_path = "SurfaceScene/EvaHeadRig/UnitHudPanel/Viewport/Root/MissionCard"
+        card_vis_open = bool(get_prop(mcp, card_path, "visible"))
+        tstyle = call_m(mcp, map_path, "get_trace_style", []) or {}
+        step("S21.3b underlay_style_and_card_hidden",
+             (not card_vis_open) and bool(tstyle.get("underlay_active")) and float(tstyle.get("underlay_alpha", 0.0)) >= 0.3 and float(tstyle.get("underlay_pad_px", 0.0)) >= 2.0,
+             f"card_vis_open={card_vis_open}, tstyle={tstyle}")
 
         # Verify plotted markers match live nodes within 2.0 m
         mdata = call_m(mcp, "SurfaceScene", "_build_suit_map_data", [])
@@ -227,7 +233,10 @@ def main():
         sel = call_m(mcp, map_path, "get_selected_info", []) or {}
         sel_err = abs(float(sel.get("dist_m", -999.0)) - true_depot_d)
         sel_hdr = str(sel.get("header_text", ""))
-        save_shot(mcp, "01_robot_sensor_map.png")
+        # Aim slightly downward onto bright lit terrain for the contrast screenshot
+        look_at_world(mcp, [pos_after[0], pos_after[1] + 1.62, pos_after[2]], [pos_after[0] - 30.0, pos_after[1] - 6.0, pos_after[2]])
+        step_frames(mcp, 4)
+        save_shot(mcp, "01_map_bright_contrast.png")
         step("S21.4e distances_and_depot_selection",
              err_d_ship <= 2.0 and err_d_rover <= 2.0 and sel.get("key") == "depot_pos" and sel_err <= 2.0 and "DEPOT" in sel_hdr,
              f"ship_err={err_d_ship:.2f}m, rover_err={err_d_rover:.2f}m, sel_key={sel.get('key')}, depot_err={sel_err:.2f}m, hdr={sel_hdr!r}")
@@ -287,10 +296,11 @@ def main():
              lz_ship_live and (not lz_depot_live) and z0_known and (not z1_known) and z0_status == "confirmed",
              f"lz_ship_live={lz_ship_live}, lz_depot_live={lz_depot_live}, z0_known={z0_known}, z1_known={z1_known}, z0={z0_status}")
 
-        # Close map via BACK
+        # Close map via BACK -> objective card visible again
         click_hud_ctrl(mcp, "__back")
         map_vis_after = bool(get_prop(mcp, map_path, "visible"))
-        step("S21.6 map_close_returns_to_room", not map_vis_after, f"map_vis_after={map_vis_after}")
+        card_vis_closed = bool(get_prop(mcp, card_path, "visible"))
+        step("S21.6 map_close_returns_to_room", (not map_vis_after) and card_vis_closed, f"map_vis_after={map_vis_after}, card_vis_closed={card_vis_closed}")
     finally:
         if run_id:
             try:
