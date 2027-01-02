@@ -144,6 +144,15 @@ func get_link_text() -> String:
 	return "LUNARLINK · %d SATS" % _visible_count
 
 
+func get_visible_satellites() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for i in range(_sat_positions.size()):
+		var p: Vector3 = _sat_positions[i]
+		if p.y > 0.0:
+			out.append({"name": "LUNARLINK-%02d" % (i + 1), "pos": p})
+	return out
+
+
 func get_sky_state() -> Dictionary:
 	var t_pos: Array = []
 	for j in range(TRAIN_COUNT):

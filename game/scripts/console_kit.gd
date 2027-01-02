@@ -138,15 +138,13 @@ class ConsoleCanvas extends Control:
 		var h := area.size.y
 		match page:
 			"SYS":
-				var o2 := float(state.get("o2_pct", 100.0))
 				var pwr := float(state.get("power_pct", 100.0))
 				var dust := float(state.get("dust_pct", 0.0))
 				var mode_s := str(state.get("mode_label", "CABIN"))
 				_t(Vector2(x, y + 2), "UNIT MODE: %s" % mode_s, 15, Color(0.86, 0.94, 1.0))
-				_draw_bar(Rect2(x, y + 28, w * 0.48, 28), "O2 / COOLANT", o2, o2 < 40.0, o2 < 25.0)
-				_draw_bar(Rect2(x + w * 0.52, y + 28, w * 0.48, 28), "POWER CELL", pwr, pwr < 40.0, pwr < 25.0)
-				_draw_bar(Rect2(x, y + 68, w * 0.48, 28), "REGOLITH DUST", dust, dust > 60.0, dust > 85.0)
-				_t(Vector2(x + w * 0.52, y + 66), "HEADLAMP: %s" % ("ON" if bool(state.get("headlights", false)) else "OFF"), 13, Color(0.75, 0.90, 1.0))
+				_draw_bar(Rect2(x, y + 28, w * 0.48, 28), "POWER CELL", pwr, pwr < 40.0, pwr < 25.0)
+				_draw_bar(Rect2(x + w * 0.52, y + 28, w * 0.48, 28), "REGOLITH DUST", dust, dust > 60.0, dust > 85.0)
+				_t(Vector2(x, y + 68), "HEADLAMP: %s" % ("ON" if bool(state.get("headlights", false)) else "OFF"), 13, Color(0.75, 0.90, 1.0))
 				_t(Vector2(x, y + 98), "TANKS — WATER %.1f L · O2 %.1f KG · H2 %.1f KG" % [float(state.get("tank_water_L", 0.0)), float(state.get("tank_o2_kg", 0.0)), float(state.get("tank_h2_kg", 0.0))], 12, Color(0.45, 0.92, 1.0))
 				_t(Vector2(x, y + 116), "DEPOT — SHIPMENT %d · WATER %.1f L · PROPELLANT %.1f KG" % [int(state.get("depot_shipments", 0)), float(state.get("depot_water_L", 0.0)), float(state.get("depot_h2_kg", 0.0))], 12, Color(0.95, 0.78, 0.30))
 				var rx_on := bool(state.get("reactor_online", false))

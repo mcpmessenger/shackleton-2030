@@ -21,6 +21,8 @@ var map_panel: VisorMapPanel
 var radio_panel: VisorRadioPanel
 var nav_lbl: Label
 var _nav_text: String = ""
+var _scan_layer: Control
+var _scan_pool: Array[PanelContainer] = []
 
 var _viewport: SubViewport
 var _quad: MeshInstance3D
@@ -98,6 +100,14 @@ func build() -> void:
 	radio_panel.position = Vector2(530, 170)
 	radio_panel.visible = false
 	root.add_child(radio_panel)
+
+	_scan_layer = Control.new()
+	_scan_layer.name = "ScanLabels"
+	_scan_layer.size = Vector2(VP_W, VP_H)
+	_scan_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_scan_layer.visible = false
+	root.add_child(_scan_layer)
+	root.move_child(_scan_layer, 0)
 
 	state = VisorState.new()
 	state.bind(card, strip, pill, rail, tile_panel)
@@ -199,6 +209,45 @@ func set_nav_readout(txt: String) -> void:
 		nav_lbl.text = txt
 		var map_vis := map_panel != null and map_panel.visible
 		nav_lbl.visible = (not map_vis) and (not txt.is_empty())
+
+
+func set_scan_labels(items: Array, alpha: float) -> void:
+	if _scan_layer == null:
+		return
+	var map_vis := map_panel != null and map_panel.visible
+	if alpha <= 0.01 or items.is_empty() or map_vis:
+		_scan_layer.visible = false
+		return
+	_scan_layer.visible = true
+	_scan_layer.modulate = Color(1.0, 1.0, 1.0, clampf(alpha, 0.0, 1.0))
+	while _scan_pool.size() < items.size():
+		var pc := PanelContainer.new()
+		pc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color(0.06, 0.07, 0.08, 0.82)
+		sb.border_color = Color(0.86, 0.88, 0.92, 0.75)
+		sb.set_border_width_all(1)
+		sb.set_corner_radius_all(6)
+		sb.set_content_margin_all(5)
+		sb.content_margin_left = 10
+		sb.content_margin_right = 10
+		pc.add_theme_stylebox_override("panel", sb)
+		var lbl := VisorTheme.label("", 18, VisorTheme.INK, true)
+		lbl.name = "Lbl"
+		pc.add_child(lbl)
+		_scan_layer.add_child(pc)
+		_scan_pool.append(pc)
+	for i in range(_scan_pool.size()):
+		var pc := _scan_pool[i]
+		if i < items.size():
+			var it: Dictionary = items[i]
+			var lbl := pc.get_node("Lbl") as Label
+			lbl.text = str(it.get("text", ""))
+			var pos: Vector2 = it.get("pos", Vector2.ZERO)
+			pc.position = Vector2(clampf(pos.x - 90.0, 20.0, VP_W - 240.0), clampf(pos.y - 18.0, 20.0, VP_H - 60.0))
+			pc.visible = true
+		else:
+			pc.visible = false
 
 
 func raycast_map_uv(ray_orig: Vector3, ray_dir: Vector3, max_dist: float = 14.0) -> Dictionary:
