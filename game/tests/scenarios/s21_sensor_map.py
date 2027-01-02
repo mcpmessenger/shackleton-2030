@@ -110,8 +110,8 @@ def main():
              ptimer > 3.0 and "VIPER ROVER" in pill_txt and "M" in pill_txt,
              f"timer={ptimer:.2f}s, pill={pill_txt!r}")
 
-        # (2) Ghosts expire after ~6 s
-        time.sleep(6.2)
+        # (2) Ghosts expire after ~12 s
+        time.sleep(12.2)
         step_frames(mcp, 3)
         ptimer_end = float(get_prop(mcp, "SurfaceScene", "_sensor_ping_timer"))
         step("S21.2 sensor_outlines_expire", ptimer_end <= 0.01, f"timer_after_6s={ptimer_end:.3f}s")

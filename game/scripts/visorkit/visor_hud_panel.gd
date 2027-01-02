@@ -243,6 +243,7 @@ func set_scan_labels(items: Array, alpha: float) -> void:
 			var it: Dictionary = items[i]
 			var lbl := pc.get_node("Lbl") as Label
 			lbl.text = str(it.get("text", ""))
+			pc.set_meta("scan_nav_id", str(it.get("nav_id", "")))
 			var pos: Vector2 = it.get("pos", Vector2.ZERO)
 			pc.position = Vector2(clampf(pos.x - 90.0, 20.0, VP_W - 240.0), clampf(pos.y - 18.0, 20.0, VP_H - 60.0))
 			pc.visible = true
@@ -358,6 +359,12 @@ func _hit_control_id(px: Vector2) -> String:
 						return str(c_def.get("id", ""))
 	if pill != null and pill.visible and pill.get_global_rect().has_point(px):
 		return "ctx_interact"
+	if _scan_layer != null and _scan_layer.visible:
+		for pc in _scan_pool:
+			if pc != null and pc.visible:
+				var nid := str(pc.get_meta("scan_nav_id", ""))
+				if not nid.is_empty() and pc.get_global_rect().has_point(px):
+					return "__scan_nav:" + nid
 	return ""
 
 

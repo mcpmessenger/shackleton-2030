@@ -310,6 +310,7 @@ var _hopper_ping_count := 0
 var _hopper_last_ice := 0.0
 var _sensor_ghosts: Array[Dictionary] = []
 var _sensor_ping_timer := 0.0
+var _scan_nav_targets: Dictionary = {}
 var _zone_scan_status: Dictionary = {}
 var _map_refresh_timer := 0.0
 var _topo_cache: Dictionary = {}
@@ -2462,6 +2463,8 @@ func _on_hud_button(btn_id: String) -> void:
 		toggle_headlights()
 	elif btn_id == "toggle_scanner":
 		toggle_scanner()
+	elif btn_id.begins_with("__scan_nav:"):
+		_navigate_to_scan_target(btn_id.trim_prefix("__scan_nav:"))
 	elif btn_id == "open_map":
 		if _active_terminal_id == "map":
 			close_visor_terminal()
@@ -3690,14 +3693,27 @@ func _build_hopper_and_sensors() -> void:
 
 
 func _trigger_sensor_ping() -> void:
-	_sensor_ping_timer = 6.0
+	_sensor_ping_timer = 12.0
 	for g in _sensor_ghosts:
 		SensorOutline.set_ghost_alpha(g, 1.0)
 	_map_sweep_pos = player_pos
 	_map_sweep_time_s = _total_t
 	_update_map_asset_memory()
 	_tick_sensor_outlines(0.0)
-	print("[SENSOR] PING assets=%d duration=6.0s sweep=(%.1f,%.1f)" % [_sensor_ghosts.size(), _map_sweep_pos.x, _map_sweep_pos.z])
+	print("[SENSOR] PING assets=%d duration=12.0s sweep=(%.1f,%.1f)" % [_sensor_ghosts.size(), _map_sweep_pos.x, _map_sweep_pos.z])
+
+
+func _navigate_to_scan_target(nid: String) -> void:
+	if nid.is_empty() or not _scan_nav_targets.has(nid):
+		return
+	var td: Dictionary = _scan_nav_targets[nid]
+	var tgt_node := td.get("node") as Node3D
+	if tgt_node == _rover and mode == Mode.DRIVING:
+		return  # Driving own rover: no-op
+	var tgt_pos := tgt_node.global_position if (tgt_node != null and is_instance_valid(tgt_node)) else (td.get("pos", Vector3.ZERO) as Vector3)
+	var lbl := str(td.get("label", "ASSET"))
+	set_nav_world(tgt_pos, lbl, nid)
+	print("[SENSOR] SCAN_NAV target=%s pos=(%.1f,%.1f) mode=%d" % [lbl, tgt_pos.x, tgt_pos.z, mode])
 
 
 func _tick_sensor_outlines(dt: float) -> void:
@@ -3706,17 +3722,19 @@ func _tick_sensor_outlines(dt: float) -> void:
 			panel.set_scan_labels([], 0.0)
 		return
 	_sensor_ping_timer = maxf(0.0, _sensor_ping_timer - dt)
-	var a := clampf(_sensor_ping_timer / 2.0, 0.0, 1.0) if _sensor_ping_timer < 2.0 else 1.0
+	var a := clampf(_sensor_ping_timer / 2.5, 0.0, 1.0) if _sensor_ping_timer < 2.5 else 1.0
 	for g in _sensor_ghosts:
 		SensorOutline.set_ghost_alpha(g, a)
 	if panel != null and panel.has_method("set_scan_labels"):
 		var cam := get_viewport().get_camera_3d()
 		var vp := get_viewport()
 		var items: Array = []
+		_scan_nav_targets.clear()
 		if cam != null and vp != null:
 			var vp_sz := vp.get_visible_rect().size
 			var ref_pos := player_pos
-			for g in _sensor_ghosts:
+			for g_i in range(_sensor_ghosts.size()):
+				var g: Dictionary = _sensor_ghosts[g_i]
 				var gn := g.get("node") as Node3D
 				if gn == null or not is_instance_valid(gn):
 					continue
@@ -3728,9 +3746,13 @@ func _tick_sensor_outlines(dt: float) -> void:
 					continue
 				var sp := cam.unproject_position(wp)
 				if sp.x >= 0.0 and sp.x <= vp_sz.x and sp.y >= 0.0 and sp.y <= vp_sz.y:
+					var lbl_str := str(g.get("label", ""))
+					var nid := "scan_%d" % g_i
+					_scan_nav_targets[nid] = {"node": gn, "pos": gn.global_position, "label": lbl_str}
 					items.append({
-						"text": "%s · %d M" % [str(g.get("label", "")), roundi(d_m)],
+						"text": "%s · %d M" % [lbl_str, roundi(d_m)],
 						"pos": Vector2((sp.x / maxf(vp_sz.x, 1.0)) * 1600.0, (sp.y / maxf(vp_sz.y, 1.0)) * 900.0),
+						"nav_id": nid,
 					})
 			if _lunarlink_sky != null:
 				for sat in _lunarlink_sky.get_visible_satellites():
