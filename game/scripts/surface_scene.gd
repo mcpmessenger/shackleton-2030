@@ -260,6 +260,7 @@ var rover_steer := 0.0
 var rover_headlights := false
 
 var power_pct := 100.0
+const FLEET_RECHARGE_PER_MIN := 12.0    # %/min (0.20 %/s) for parked spare rovers & Optimus units
 var _plugged_in := false
 var _power_depleted := false
 var _reactor_charge_pad_pos := Vector3.ZERO
@@ -267,6 +268,12 @@ var _depot_battery_rack_pos := Vector3.ZERO
 var _charge_cable: MeshInstance3D = null
 var _battery_swap_timer := 0.0
 var _swap_unit_mesh: MeshInstance3D = null
+var _rover_charge_pct := 100.0
+var _active_rover_id := "LTV-01"
+var _active_unit_id := "OPT-01"
+var _fleet_rovers: Array[Dictionary] = []
+var _fleet_units: Array[Dictionary] = []
+var _body_swap_timer := 0.0
 var dust_pct := 8.0
 var in_shadow := false
 var headlights_on := false
@@ -1072,6 +1079,9 @@ func _build_reactor_and_viper() -> void:
 	_charge_cable.mesh = ccm; _charge_cable.material_override = m_cab; _charge_cable.visible = false
 	add_child(_charge_cable)
 
+	# Item 1: 4 Spare LTV Rovers + 5 Spare Optimus Units at the Reactor Yard
+	_build_reactor_swap_fleet(m_rpad, m_cab)
+
 	_viper_rover = VIPER_ROVER_SCENE.instantiate() as Node3D
 	_viper_rover.name = "ViperRover"
 	var vp := Vector3(198.0, sample_terrain_y(198.0, 18.0), 18.0)
@@ -1080,6 +1090,205 @@ func _build_reactor_and_viper() -> void:
 	_viper_rover.look_at(Vector3(268.0, sample_terrain_y(268.0, 18.0), 18.0), Vector3.UP)
 	_viper_rover.call("set_headlights", true)
 	_set_layer_recursive(_viper_rover, 4)
+
+
+func _build_reactor_swap_fleet(m_pad: StandardMaterial3D, m_cab: StandardMaterial3D) -> void:
+	_fleet_rovers.clear()
+	_fleet_units.clear()
+	var m_ring := StandardMaterial3D.new()
+	m_ring.albedo_color = Color(0.84, 0.87, 0.91)
+	m_ring.emission_enabled = true
+	m_ring.emission = Color(0.75, 0.78, 0.82)
+	m_ring.emission_energy_multiplier = 0.65
+	var rover_scene := preload(ROVER_SCENE_PATH)
+
+	# 4 spare LTV rovers parked in a row on charging pads
+	for i in range(4):
+		var px := -76.0 + float(i) * 4.2
+		var pz := -204.5
+		var py := sample_terrain_y(px, pz)
+		var pad_p := Vector3(px, py, pz)
+		var pad_m := MeshInstance3D.new()
+		var pm := CylinderMesh.new(); pm.top_radius = 1.45; pm.bottom_radius = 1.55; pm.height = 0.10
+		pad_m.mesh = pm; pad_m.material_override = m_pad; pad_m.position = pad_p + Vector3(0.0, 0.05, 0.0)
+		add_child(pad_m)
+		var ring_m := MeshInstance3D.new()
+		var tm := TorusMesh.new(); tm.inner_radius = 1.32; tm.outer_radius = 1.44; tm.rings = 20; tm.ring_segments = 6
+		ring_m.mesh = tm; ring_m.material_override = m_ring; ring_m.position = pad_p + Vector3(0.0, 0.11, 0.0); ring_m.scale = Vector3(1.0, 0.18, 1.0)
+		add_child(ring_m)
+		var lbl3 := Label3D.new()
+		var rid := "LTV-%02d" % (i + 2)
+		lbl3.text = "%s  100%%" % rid
+		lbl3.font_size = 36
+		lbl3.modulate = Color(0.92, 0.94, 0.98)
+		lbl3.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		lbl3.position = pad_p + Vector3(0.0, 1.85, 0.0)
+		add_child(lbl3)
+		var cab := MeshInstance3D.new()
+		var ccm := CylinderMesh.new(); ccm.top_radius = 0.02; ccm.bottom_radius = 0.02; ccm.height = 1.4
+		cab.mesh = ccm; cab.material_override = m_cab; cab.position = pad_p + Vector3(0.0, 0.45, 0.9); cab.rotation_degrees = Vector3(65.0, 0.0, 0.0)
+		add_child(cab)
+		var rv := rover_scene.instantiate() as LTVRover
+		rv.name = "FleetRover_%d" % (i + 2)
+		rv.position = pad_p
+		rv.rotation = Vector3(0.0, 0.0, 0.0)
+		add_child(rv)
+		rv.set_headlights(false)
+		_fleet_rovers.append({"id": rid, "node": rv, "pad_pos": pad_p, "charge_pct": 100.0, "charging": true, "label3d": lbl3, "cable": cab})
+
+	# 5 spare Optimus units standing in a row on wireless charging pads
+	for j in range(5):
+		var ux := -76.0 + float(j) * 2.1
+		var uz := -188.5
+		var uy := sample_terrain_y(ux, uz)
+		var upad := Vector3(ux, uy, uz)
+		var upm := MeshInstance3D.new()
+		var um := CylinderMesh.new(); um.top_radius = 0.58; um.bottom_radius = 0.65; um.height = 0.08
+		upm.mesh = um; upm.material_override = m_pad; upm.position = upad + Vector3(0.0, 0.04, 0.0)
+		add_child(upm)
+		var uring := MeshInstance3D.new()
+		var utm := TorusMesh.new(); utm.inner_radius = 0.50; utm.outer_radius = 0.58; utm.rings = 18; utm.ring_segments = 6
+		uring.mesh = utm; uring.material_override = m_ring; uring.position = upad + Vector3(0.0, 0.09, 0.0); uring.scale = Vector3(1.0, 0.18, 1.0)
+		add_child(uring)
+		var ulbl := Label3D.new()
+		var uid := "OPT-%02d" % (j + 2)
+		ulbl.text = "%s  100%%" % uid
+		ulbl.font_size = 32
+		ulbl.modulate = Color(0.92, 0.94, 0.98)
+		ulbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		ulbl.position = upad + Vector3(0.0, 2.15, 0.0)
+		add_child(ulbl)
+		var opt := OPTIMUS_PLAYER_SCRIPT.new()
+		opt.name = "FleetOptimus_%d" % (j + 2)
+		opt.position = upad
+		opt.rotation = Vector3(0.0, 0.0, 0.0)
+		add_child(opt)
+		opt.set_first_person(false)
+		opt.set_seated(false)
+		opt.set_move_speed(0.0)
+		_fleet_units.append({"id": uid, "node": opt, "pad_pos": upad, "charge_pct": 100.0, "charging": true, "label3d": ulbl})
+
+
+func _swap_to_rover(idx: int) -> void:
+	if idx < 0 or idx >= _fleet_rovers.size() or not _rover:
+		return
+	var entry: Dictionary = _fleet_rovers[idx]
+	var spare_rv := entry.get("node") as LTVRover
+	if spare_rv == null or not is_instance_valid(spare_rv):
+		return
+	if player_pos.distance_to(spare_rv.global_position) > 5.0:
+		_show_refusal_hint("STEP CLOSER TO %s" % str(entry["id"]))
+		return
+	if mode == Mode.DRIVING:
+		exit_rover()
+	# Swap active _rover with spare_rv: old rover stays at its position and begins recharging
+	var old_rv := _rover
+	var old_id := _active_rover_id
+	var old_charge := _rover_charge_pct
+	var old_pos := rover_pos
+	var old_yaw := rover_yaw
+	var new_id := str(entry["id"])
+	var new_charge := float(entry["charge_pct"])
+	var new_pos := spare_rv.position
+	var new_yaw := spare_rv.rotation.y
+
+	_rover = spare_rv
+	_active_rover_id = new_id
+	_rover_charge_pct = new_charge
+	rover_pos = new_pos
+	rover_yaw = new_yaw
+	if _rover_tv_vp:
+		_rover.set_display_texture(_rover_tv_vp.get_texture())
+
+	entry["id"] = old_id
+	entry["node"] = old_rv
+	entry["charge_pct"] = old_charge
+	entry["charging"] = true
+	old_rv.position = old_pos
+	old_rv.rotation = Vector3(0.0, old_yaw, 0.0)
+	old_rv.set_headlights(false)
+	var lbl3 := entry.get("label3d") as Label3D
+	if lbl3:
+		lbl3.position = old_pos + Vector3(0.0, 1.85, 0.0)
+		lbl3.text = "%s  %d%%" % [old_id, roundi(old_charge)]
+	var cab := entry.get("cable") as MeshInstance3D
+	if cab:
+		cab.visible = true
+	_fleet_rovers[idx] = entry
+	for gi in range(_sensor_ghosts.size()):
+		if _sensor_ghosts[gi].get("node") == old_rv:
+			_sensor_ghosts[gi]["label"] = new_id
+			_sensor_ghosts[gi]["node"] = spare_rv
+		elif _sensor_ghosts[gi].get("node") == spare_rv:
+			_sensor_ghosts[gi]["label"] = old_id
+			_sensor_ghosts[gi]["node"] = old_rv
+	board_rover()
+	print("[FLEET] ROVER_SWAP in=%s (%.1f%%) out=%s (%.1f%% charging)" % [new_id, new_charge, old_id, old_charge])
+
+
+func _swap_to_optimus(idx: int) -> void:
+	if idx < 0 or idx >= _fleet_units.size():
+		return
+	var entry: Dictionary = _fleet_units[idx]
+	var spare_opt := entry.get("node") as Node3D
+	if spare_opt == null or not is_instance_valid(spare_opt):
+		return
+	var upad: Vector3 = entry["pad_pos"]
+	if player_pos.distance_to(upad) > 4.5:
+		_show_refusal_hint("STEP CLOSER TO %s" % str(entry["id"]))
+		return
+	if mode == Mode.DRIVING:
+		exit_rover()
+	# Transfer into spare Optimus body; old body stays on the free pad and begins recharging
+	var old_id := _active_unit_id
+	var old_charge := power_pct
+	var new_id := str(entry["id"])
+	var new_charge := float(entry["charge_pct"])
+
+	_active_unit_id = new_id
+	power_pct = new_charge
+	_power_depleted = (power_pct <= 0.0)
+	_plugged_in = false
+	if _charge_cable:
+		_charge_cable.visible = false
+	player_pos = upad + Vector3(0.0, 0.0, 1.1)
+	player_pos.y = sample_terrain_y(player_pos.x, player_pos.z)
+	_body_swap_timer = 0.55
+
+	entry["id"] = old_id
+	entry["charge_pct"] = old_charge
+	entry["charging"] = true
+	var ulbl := entry.get("label3d") as Label3D
+	if ulbl:
+		ulbl.text = "%s  %d%%" % [old_id, roundi(old_charge)]
+	_fleet_units[idx] = entry
+	if _audio:
+		_audio.play_chime()
+	_say("unit_swap", "Transferred to %s (%.0f%%). %s recharging on pad." % [new_id, new_charge, old_id])
+	print("[FLEET] UNIT_SWAP in=%s (%.1f%%) out=%s (%.1f%% charging)" % [new_id, new_charge, old_id, old_charge])
+	_refresh_hud(true)
+
+
+func _tick_swap_fleet(dt: float) -> void:
+	if _body_swap_timer > 0.0:
+		_body_swap_timer = maxf(0.0, _body_swap_timer - dt)
+	var rate_per_s := FLEET_RECHARGE_PER_MIN / 60.0
+	for i in range(_fleet_rovers.size()):
+		var e: Dictionary = _fleet_rovers[i]
+		if bool(e.get("charging", true)) and float(e["charge_pct"]) < 100.0:
+			e["charge_pct"] = minf(100.0, float(e["charge_pct"]) + rate_per_s * dt)
+			_fleet_rovers[i] = e
+		var lbl3 := e.get("label3d") as Label3D
+		if lbl3:
+			lbl3.text = "%s  %d%%" % [str(e["id"]), roundi(float(e["charge_pct"]))]
+	for j in range(_fleet_units.size()):
+		var u: Dictionary = _fleet_units[j]
+		if bool(u.get("charging", true)) and float(u["charge_pct"]) < 100.0:
+			u["charge_pct"] = minf(100.0, float(u["charge_pct"]) + rate_per_s * dt)
+			_fleet_units[j] = u
+		var ulbl := u.get("label3d") as Label3D
+		if ulbl:
+			ulbl.text = "%s  %d%%" % [str(u["id"]), roundi(float(u["charge_pct"]))]
 
 
 func _spawn_glb_prop(parent: Node3D, res_path: String, pos: Vector3, yaw_deg: float = 0.0, scl: Vector3 = Vector3.ONE, layer_mask: int = 4, cast_shadows: bool = false) -> Node3D:
@@ -3740,6 +3949,18 @@ func _build_hopper_and_sensors() -> void:
 	for cg in _canister_group_nodes:
 		if is_instance_valid(cg):
 			_sensor_ghosts.append(SensorOutline.build_ghost_for(cg, "CANISTER GROUP", 1.6))
+	for i in range(_fleet_rovers.size()):
+		var rv := _fleet_rovers[i].get("node") as Node3D
+		if rv != null and is_instance_valid(rv):
+			var g := SensorOutline.build_ghost_for(rv, str(_fleet_rovers[i]["id"]), 2.2)
+			g["fleet_rover_idx"] = i
+			_sensor_ghosts.append(g)
+	for j in range(_fleet_units.size()):
+		var uo := _fleet_units[j].get("node") as Node3D
+		if uo != null and is_instance_valid(uo):
+			var gu := SensorOutline.build_ghost_for(uo, str(_fleet_units[j]["id"]), 1.2)
+			gu["fleet_unit_idx"] = j
+			_sensor_ghosts.append(gu)
 
 
 func _trigger_sensor_ping() -> void:
@@ -3797,6 +4018,14 @@ func _tick_sensor_outlines(dt: float) -> void:
 				var sp := cam.unproject_position(wp)
 				if sp.x >= 0.0 and sp.x <= vp_sz.x and sp.y >= 0.0 and sp.y <= vp_sz.y:
 					var lbl_str := str(g.get("label", ""))
+					if g.has("fleet_rover_idx"):
+						var r_i := int(g["fleet_rover_idx"])
+						if r_i >= 0 and r_i < _fleet_rovers.size():
+							lbl_str = "%s · %d%%" % [str(_fleet_rovers[r_i]["id"]), roundi(float(_fleet_rovers[r_i]["charge_pct"]))]
+					elif g.has("fleet_unit_idx"):
+						var u_i := int(g["fleet_unit_idx"])
+						if u_i >= 0 and u_i < _fleet_units.size():
+							lbl_str = "%s · %d%%" % [str(_fleet_units[u_i]["id"]), roundi(float(_fleet_units[u_i]["charge_pct"]))]
 					var nid := "scan_%d" % g_i
 					_scan_nav_targets[nid] = {"node": gn, "pos": gn.global_position, "label": lbl_str}
 					items.append({
@@ -5701,6 +5930,9 @@ func _tick_suit_and_shadow(dt: float) -> void:
 			_plugged_in = false
 			print("[POWER] DEPLETED_STANDBY")
 			_refresh_hud(true)
+	if mode == Mode.DRIVING and absf(rover_speed) > 0.05:
+		_rover_charge_pct = maxf(0.0, _rover_charge_pct - 0.025 * dt)
+	_tick_swap_fleet(dt)
 
 	if _frost_quad:
 		_frost_quad.visible = false
@@ -6508,6 +6740,18 @@ func handle_world_tap(ray_orig: Vector3, ray_dir: Vector3) -> bool:
 		var dbr := _ray_sphere_dist(ray_orig, ray_dir, _depot_battery_rack_pos + Vector3(0.0, 0.7, 0.0), 1.4, max_dist)
 		if dbr < best_d:
 			best_d = dbr; best_kind = "depot_battery_swap"
+		for fr_i in range(_fleet_rovers.size()):
+			var fr_n := _fleet_rovers[fr_i].get("node") as Node3D
+			if fr_n != null and is_instance_valid(fr_n):
+				var dfr := _ray_sphere_dist(ray_orig, ray_dir, fr_n.global_position + Vector3(0.0, 0.8, 0.0), 1.35, max_dist)
+				if dfr < best_d:
+					best_d = dfr; best_kind = "swap_rover:%d" % fr_i
+		for fu_j in range(_fleet_units.size()):
+			var fu_n := _fleet_units[fu_j].get("node") as Node3D
+			if fu_n != null and is_instance_valid(fu_n):
+				var dfu := _ray_sphere_dist(ray_orig, ray_dir, fu_n.global_position + Vector3(0.0, 0.95, 0.0), 0.75, max_dist)
+				if dfu < best_d:
+					best_d = dfu; best_kind = "swap_optimus:%d" % fu_j
 		if _hls_main and not _at_elev_bottom_arrival() and not _is_on_platform_footprint(player_pos) and Time.get_ticks_msec() >= _elev_step_until_ms:
 			var dmh := _ray_sphere_dist(ray_orig, ray_dir, _hls_main.to_global(Vector3(0.0, 1.8, 4.4)), 1.6, 10.0)
 			if dmh < best_d:
@@ -6602,6 +6846,10 @@ func handle_world_tap(ray_orig: Vector3, ray_dir: Vector3) -> bool:
 		_toggle_reactor_charge()
 	elif best_kind == "depot_battery_swap":
 		_start_battery_swap()
+	elif best_kind.begins_with("swap_rover:"):
+		_swap_to_rover(int(best_kind.trim_prefix("swap_rover:")))
+	elif best_kind.begins_with("swap_optimus:"):
+		_swap_to_optimus(int(best_kind.trim_prefix("swap_optimus:")))
 	elif best_kind == "call_top":
 		if elev_y >= ELEVATOR_TOP_Y - 0.8 or elev_dir > 0:
 			print("[ELEV] REFUSED ctrl=call_top reason=busy")
