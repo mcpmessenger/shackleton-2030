@@ -18,10 +18,14 @@ const ORBITAL_FIT_M := 8600.0
 const CRATER_FIT_M := 4240.0
 const GLASS_FILL_ALPHA := 0.55
 
+static var _persisted_range_mode: String = RANGE_LOCAL
+static var _persisted_selected_key: String = ""
+
 var _title: Label
 var _link_lbl: Label
 var _nav_lbl: Label
 var _coord_lbl: Label
+var _vb: VBoxContainer
 var _header_box: HBoxContainer
 var _footer_box: HBoxContainer
 var _canvas: _MapCanvas
@@ -50,7 +54,7 @@ class _MapCanvas extends Control:
 	var last_selected_info: Dictionary = {}
 
 	func _init() -> void:
-		custom_minimum_size = Vector2(1460, 390)
+		custom_minimum_size = Vector2(1512, 490)
 		size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		size_flags_vertical = Control.SIZE_EXPAND_FILL
 		mouse_filter = MOUSE_FILTER_IGNORE
@@ -463,11 +467,12 @@ func _init() -> void:
 	_panel_style.content_margin_top = 16
 	_panel_style.content_margin_bottom = 16
 	add_theme_stylebox_override("panel", _panel_style)
-	custom_minimum_size = Vector2(1520, 540)
+	custom_minimum_size = Vector2(1552, 640)
 
-	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 10)
-	add_child(vb)
+	_vb = VBoxContainer.new()
+	_vb.add_theme_constant_override("separation", 10)
+	add_child(_vb)
+	var vb := _vb
 
 	var header := HBoxContainer.new()
 	_header_box = header
@@ -535,8 +540,8 @@ func _init() -> void:
 
 func open_map(data: Dictionary) -> void:
 	_canvas.display_yaw = float(data.get("player_yaw", 0.0))
-	_canvas.selected_key = ""
-	set_range_mode(RANGE_LOCAL)
+	_canvas.selected_key = _persisted_selected_key
+	set_range_mode(_persisted_range_mode)
 	update_map(data)
 	visible = true
 
@@ -547,6 +552,7 @@ func set_range_mode(mode_name: String) -> void:
 		m = RANGE_WIDE
 	elif mode_name == RANGE_ORBITAL:
 		m = RANGE_ORBITAL
+	_persisted_range_mode = m
 	_canvas.range_mode = m
 	if _range_lbl != null:
 		_range_lbl.text = "RANGE: LOCAL 250M" if m == RANGE_LOCAL else ("RANGE: WIDE 2KM" if m == RANGE_WIDE else "RANGE: ORBITAL")
@@ -571,6 +577,7 @@ func toggle_range() -> void:
 
 
 func select_marker(key: String) -> void:
+	_persisted_selected_key = key
 	_canvas.selected_key = key
 	_refresh_header_readout()
 	_canvas.queue_redraw()
@@ -579,6 +586,7 @@ func select_marker(key: String) -> void:
 func clear_selection() -> void:
 	if _canvas.selected_key.is_empty():
 		return
+	_persisted_selected_key = ""
 	_canvas.selected_key = ""
 	_refresh_header_readout()
 	_canvas.queue_redraw()
@@ -625,13 +633,24 @@ func set_compact_mode(compact: bool, target_size: Vector2 = Vector2(640, 400)) -
 		_footer_box.visible = not compact
 	if _panel_style:
 		_panel_style.bg_color = Color(0.02, 0.025, 0.032, 0.96 if compact else GLASS_FILL_ALPHA)
-		_panel_style.content_margin_left = 4 if compact else 20
-		_panel_style.content_margin_right = 4 if compact else 20
-		_panel_style.content_margin_top = 4 if compact else 16
-		_panel_style.content_margin_bottom = 4 if compact else 16
+		_panel_style.set_border_width_all(0 if compact else 2)
+		_panel_style.set_corner_radius_all(0 if compact else 12)
+		_panel_style.content_margin_left = 0 if compact else 20
+		_panel_style.content_margin_right = 0 if compact else 20
+		_panel_style.content_margin_top = 0 if compact else 16
+		_panel_style.content_margin_bottom = 0 if compact else 16
+	if _vb:
+		_vb.add_theme_constant_override("separation", 0 if compact else 10)
 	custom_minimum_size = target_size
 	size = target_size
-	_canvas.custom_minimum_size = target_size - Vector2(8, 8) if compact else Vector2(1460, 390)
+	_canvas.custom_minimum_size = target_size if compact else Vector2(1512, 490)
+	if compact:
+		_canvas.size = target_size
+		if _vb:
+			_vb.size = target_size
+		set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		call_deferred("set_size", target_size)
+		_canvas.call_deferred("set_size", target_size)
 
 
 func get_marker_viewport_px(key: String) -> Vector2:
@@ -729,6 +748,8 @@ func _refresh_header_readout() -> void:
 
 
 func update_map(data: Dictionary) -> void:
+	if _canvas.range_mode != _persisted_range_mode:
+		set_range_mode(_persisted_range_mode)
 	var yaw := float(data.get("player_yaw", 0.0))
 	_canvas.target_yaw = yaw
 	_canvas.map_data = data

@@ -91,7 +91,7 @@ func build() -> void:
 
 	map_panel = VisorMapPanel.new()
 	map_panel.name = "SuitMapPanel"
-	map_panel.position = Vector2(40, 192)
+	map_panel.position = Vector2(24, 104)
 	map_panel.close_map()
 	root.add_child(map_panel)
 
@@ -117,6 +117,8 @@ func build() -> void:
 	map_panel.visibility_changed.connect(func() -> void:
 		if card != null:
 			card.visible = not map_panel.visible
+		if pill != null and map_panel.visible:
+			pill.visible = false
 		if nav_lbl != null:
 			nav_lbl.visible = (not map_panel.visible) and (not _nav_text.is_empty()))
 
@@ -201,6 +203,8 @@ func set_stat_label(stat_id: String, stat_label: String) -> void:
 func _process(delta: float) -> void:
 	if map_panel != null and map_panel.visible:
 		map_panel.tick_rotation(delta)
+		if pill != null and pill.visible:
+			pill.visible = false
 
 
 func set_nav_readout(txt: String) -> void:

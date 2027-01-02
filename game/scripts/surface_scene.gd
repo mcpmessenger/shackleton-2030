@@ -2189,8 +2189,8 @@ func _build_rover_tv() -> void:
 	add_child(_rover_tv_vp)
 	_rover_tv_map = VisorMapPanel.new()
 	_rover_tv_map.name = "RoverTvMap"
-	_rover_tv_map.set_compact_mode(true, Vector2(640, 400))
 	_rover_tv_vp.add_child(_rover_tv_map)
+	_rover_tv_map.set_compact_mode(true, Vector2(640, 400))
 	_rover_tv_timer = 1.0
 	_rover.set_display_texture(_rover_tv_vp.get_texture())
 

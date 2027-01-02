@@ -299,8 +299,8 @@ def main():
         click_hud_ctrl(mcp, "open_map")
         step_frames(mcp, 2)
         rmode_reopen = str(call_m(mcp, map_path, "get_range_mode", []))
-        step("S21.5b range_toggle_and_reopen_local",
-             rmode_crater in ("wide", "crater") and rmode_reopen == "local",
+        step("S21.5b range_toggle_and_reopen_persists",
+             rmode_crater in ("wide", "crater") and rmode_reopen == rmode_crater,
              f"after_toggle={rmode_crater}, after_reopen={rmode_reopen}")
 
         # (5) Scan-fed sweep rules: LZ scan -> ship live, depot last-known; scan at (160, 20) -> zone0 known, zone1 unknown
