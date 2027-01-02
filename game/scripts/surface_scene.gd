@@ -5953,6 +5953,8 @@ func _is_hatch_locked(hatch_id: String) -> bool:
 	elif hatch_id == "airlock_inner":
 		return step < 3
 	elif hatch_id == "airlock_outer":
+		if player_pos.z <= AIRLOCK_OUTER_Z and (elev_y < ELEVATOR_TOP_Y - 0.8 or elev_dir != 0):
+			return true
 		if step < 3:
 			return true
 		if step == 3 and not _airlock_inner_entered and player_pos.z < AIRLOCK_INNER_Z:
@@ -6081,6 +6083,10 @@ func _try_activate_hatch(hatch_id: String) -> void:
 			asm.call("set_light_state", "cycle")
 		print("[HATCH] REFUSED hatch=%s reason=zone" % hatch_id)
 		_show_refusal_hint("STEP CLOSER — %s" % _hatch_dest_label(hatch_id))
+		return
+	if hatch_id == "airlock_outer" and player_pos.z <= AIRLOCK_OUTER_Z and (elev_y < ELEVATOR_TOP_Y - 0.8 or elev_dir != 0):
+		print("[HATCH] REFUSED hatch=airlock_outer reason=elevator_not_at_top elev_y=%.2f elev_dir=%d" % [elev_y, elev_dir])
+		_show_refusal_hint("ELEVATOR NOT AT DECK — CALL CAR FIRST")
 		return
 	if _is_hatch_locked(hatch_id):
 		_open_locked_panel(hatch_id)
@@ -6273,8 +6279,8 @@ func handle_world_tap(ray_orig: Vector3, ray_dir: Vector3) -> bool:
 			var ddc := _ray_sphere_dist(ray_orig, ray_dir, _depot_cradle_pos, 1.4, max_dist)
 			if ddc < best_d:
 				best_d = ddc; best_kind = "deposit_depot"
-		if _hls_main:
-			var dmh := _ray_sphere_dist(ray_orig, ray_dir, _hls_main.to_global(Vector3(0.0, 1.8, 4.4)), 2.1, 10.0)
+		if _hls_main and not _at_elev_bottom_arrival() and not _is_on_platform_footprint(player_pos) and Time.get_ticks_msec() >= _elev_step_until_ms:
+			var dmh := _ray_sphere_dist(ray_orig, ray_dir, _hls_main.to_global(Vector3(0.0, 1.8, 4.4)), 1.6, 10.0)
 			if dmh < best_d:
 				best_d = dmh; best_kind = "board_ship:main"
 		if _elevator_group and elev_dir == 0 and elev_y <= ELEVATOR_BOTTOM_Y + 0.8:
@@ -6626,6 +6632,8 @@ func _refresh_hud(_force: bool) -> void:
 				lbl = "LOCKED — AIRLOCK"
 			elif cid == "airlock_inner_out" and _is_hatch_locked("airlock_inner"):
 				lbl = "LOCKED — DECK 2 AIRLOCK"
+			elif cid == "airlock_outer_out" and (elev_y < ELEVATOR_TOP_Y - 0.8 or elev_dir != 0):
+				lbl = "ELEVATOR NOT AT DECK — CALL CAR"
 			elif cid == "airlock_outer_out" and _is_hatch_locked("airlock_outer"):
 				lbl = "LOCKED — ELEVATOR DECK"
 			elif cid == "airlock_outer_in" and _is_hatch_locked("airlock_outer"):
