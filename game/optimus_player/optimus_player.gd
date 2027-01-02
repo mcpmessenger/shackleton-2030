@@ -46,6 +46,10 @@ var _pitch_target := 0.0
 var _pitch := 0.0
 var _seated := false
 var _sit := 0.0                    ## linear 0..1 progress
+var _carrying := false
+var _carry_blend := 0.0
+var _pickup_timer := 0.0
+var _pickup_dur := 0.45
 var _built := false
 
 var _mat_shell: StandardMaterial3D
@@ -106,6 +110,20 @@ func set_seated(seated: bool) -> void:
 	_seated = seated
 
 
+func set_carry_pose(carrying: bool) -> void:
+	_carrying = carrying
+
+
+func play_pickup_anim(duration: float = 0.45) -> void:
+	_pickup_dur = maxf(duration, 0.1)
+	_pickup_timer = _pickup_dur
+
+
+func play_setdown_anim(duration: float = 0.35) -> void:
+	_pickup_dur = maxf(duration, 0.1)
+	_pickup_timer = _pickup_dur
+
+
 func get_eye_height() -> float:
 	return lerpf(STAND_EYE_HEIGHT, SEATED_EYE_HEIGHT, _sit_eased())
 
@@ -152,7 +170,13 @@ func advance(delta: float) -> void:
 		_speed = _speed_target
 	_pitch = lerpf(_pitch, _pitch_target, 1.0 - exp(-12.0 * delta))
 	_sit = move_toward(_sit, 1.0 if _seated else 0.0, delta / _SIT_TIME)
+	_carry_blend = move_toward(_carry_blend, 1.0 if _carrying else 0.0, delta * 4.5)
+	if _pickup_timer > 0.0:
+		_pickup_timer = maxf(0.0, _pickup_timer - delta)
 	_pose(delta)
+	if _spine and _pickup_timer > 0.0:
+		var u := 1.0 - (_pickup_timer / maxf(_pickup_dur, 0.01))
+		_spine.rotation.x += sin(PI * clampf(u, 0.0, 1.0)) * 0.42
 	if _first_person:
 		_sync_camera()
 
@@ -274,10 +298,25 @@ func _pose_arm(i: int, side: float, sit: float, idle: float) -> void:
 	var seat_shoulder := Vector3(0.14, 0.0, side * 0.035)
 	var seat_elbow := Vector3(1.00, side * 0.17, 0.0)
 	var seat_wrist := Vector3(0.20, 0.0, 0.0)
+	# Carry: two-gripper front-chest carry pose (plus bend reach during pickup/setdown)
+	var reach_dip := 0.0
+	if _pickup_timer > 0.0:
+		var u := 1.0 - (_pickup_timer / maxf(_pickup_dur, 0.01))
+		reach_dip = sin(PI * clampf(u, 0.0, 1.0)) * 0.45
+	var carry_shoulder := Vector3(0.55 - reach_dip, 0.0, -side * 0.14)
+	var carry_elbow := Vector3(1.15 - reach_dip * 0.6, -side * 0.22, 0.0)
+	var carry_wrist := Vector3(0.18, 0.0, 0.0)
 
-	_shoulders[i].rotation = shoulder.lerp(seat_shoulder, sit)
-	_elbows[i].rotation = elbow.lerp(seat_elbow, sit)
-	_wrists[i].rotation = wrist.lerp(seat_wrist, sit)
+	var base_s := shoulder.lerp(carry_shoulder, _carry_blend)
+	var base_e := elbow.lerp(carry_elbow, _carry_blend)
+	var base_w := wrist.lerp(carry_wrist, _carry_blend)
+	if _pickup_timer > 0.0 and _carry_blend < 0.5:
+		var pu := sin(PI * clampf(1.0 - (_pickup_timer / maxf(_pickup_dur, 0.01)), 0.0, 1.0))
+		base_s = base_s.lerp(carry_shoulder, pu)
+		base_e = base_e.lerp(carry_elbow, pu)
+	_shoulders[i].rotation = base_s.lerp(seat_shoulder, sit)
+	_elbows[i].rotation = base_e.lerp(seat_elbow, sit)
+	_wrists[i].rotation = base_w.lerp(seat_wrist, sit)
 
 
 # ---------------------------------------------------------------- construction

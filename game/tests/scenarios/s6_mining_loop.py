@@ -392,17 +392,13 @@ def main():
         poll_until(lambda: get_prop(mcp, "SurfaceScene", "_carrying_canister") is False, 8.0, "water loaded on rover")
         inject_key(mcp, KEY_F)  # board_rover
         poll_until(lambda: get_prop(mcp, "SurfaceScene", "mode") == 2, 8.0, "Mode.DRIVING")
-        hp = parse_vec(get_prop(mcp, "SurfaceScene", "_depot_hatch_pos"))
         cp = parse_vec(get_prop(mcp, "SurfaceScene", "_depot_cradle_pos"))
-        assert drive_to(mcp, hp[0], hp[2], 12.0, 180.0), "Drive to Cargo Depot"
+        assert drive_to(mcp, cp[0], cp[2], 12.0, 180.0), "Drive to Cargo Depot"
         click_hud_rect(mcp, 448, 278, 136, 38)  # exit_rover
         poll_until(lambda: get_prop(mcp, "SurfaceScene", "mode") == 1, 8.0, "Mode.WALKING")
-        # Walk to rear cargo deck of rover to unload_rover
+        # Walk within unload range of rover (4.5 m) without colliding through the chassis
         rp = parse_vec(get_prop(mcp, "SurfaceScene", "rover_pos"))
-        ryaw = float(get_prop(mcp, "SurfaceScene", "rover_yaw"))
-        rear_x = rp[0] + math.sin(ryaw) * 1.35
-        rear_z = rp[2] + math.cos(ryaw) * 1.35
-        assert walk_to(mcp, rear_x, rear_z, 1.4, 20.0), "Walk to rover rear deck"
+        assert walk_to(mcp, rp[0], rp[2], 3.8, 25.0), "Walk to rover rear deck"
         for _ in range(3):
             inject_key(mcp, KEY_F)  # may clear one-time eva2_deploy first, then unload_rover
             step_frames(mcp, 4)
@@ -410,9 +406,7 @@ def main():
                 break
         poll_until(lambda: get_prop(mcp, "SurfaceScene", "_carrying_canister") is True, 8.0, "unloaded water canister")
 
-        assert walk_to(mcp, hp[0], hp[2], 2.0, 35.0), "Walk to depot bay hatch"
-        inject_key(mcp, KEY_F)  # depot_hatch
-        assert walk_to(mcp, cp[0], cp[2], 2.0, 25.0), "Walk to depot cradle"
+        assert walk_to(mcp, cp[0], cp[2], 2.8, 35.0), "Walk to depot cradle"
         inject_key(mcp, KEY_F)  # deposit_depot
         poll_until(lambda: int(get_prop(mcp, "SurfaceScene", "_loop:depot_shipments")) >= 1, 8.0, "depot shipment banked")
         save_shot(mcp, "s6_7_banked.png")

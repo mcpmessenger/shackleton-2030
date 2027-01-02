@@ -88,6 +88,7 @@ var _cycle := 0.0            # gait cycles; left foot strikes at whole numbers
 var _feet: Array[Dictionary] = []
 var _last_yaw := 0.0
 var _lean := 0.0
+var _body_pitch := 0.0
 
 
 func _ready() -> void:
@@ -105,6 +106,12 @@ func _notification(what: int) -> void:
 
 
 # ------------------------------------------------------------ public interface
+
+func set_body_pitch(rad: float) -> void:
+	_body_pitch = clampf(rad, -1.45, 1.45)
+	if _skeleton:
+		_skeleton.rotation.x = _body_pitch
+
 
 func set_pose(name: String) -> void:
 	if not POSES.has(name):

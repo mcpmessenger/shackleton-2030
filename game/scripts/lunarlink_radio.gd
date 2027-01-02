@@ -22,6 +22,7 @@ var signal_lost: bool = false
 var status_text: String = "STOPPED"
 var volume: float = 0.75
 var last_error: String = ""
+var _duck_scale: float = 1.0
 
 var _http: HTTPClient = null
 var _req_sent: bool = false
@@ -64,13 +65,26 @@ func _exit_tree() -> void:
 
 
 func _apply_volume() -> void:
-	var db := -80.0 if volume <= 0.01 else linear_to_db(clampf(volume, 0.01, 1.0))
+	var eff := volume * _duck_scale
+	var db := -80.0 if eff <= 0.01 else linear_to_db(clampf(eff, 0.01, 1.0))
 	if _player_a:
 		_player_a.volume_db = db
 	if _player_b:
 		_player_b.volume_db = db
 	if _synth_player:
 		_synth_player.volume_db = db
+
+
+func set_ducked(ducked: bool) -> void:
+	var tgt := 0.16 if ducked else 1.0
+	if absf(_duck_scale - tgt) < 0.01:
+		return
+	_duck_scale = tgt
+	_apply_volume()
+
+
+func is_ducked() -> bool:
+	return _duck_scale < 0.5
 
 
 func set_volume(v: float) -> void:

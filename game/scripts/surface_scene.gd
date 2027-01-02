@@ -65,7 +65,7 @@ const POWER_REFILL_PER_SEC := 4.5       # %/s near ship
 const POWER_DRAIN_PER_SEC := 0.08       # %/s
 const POWER_HEADLIGHT_EXTRA := 0.06     # %/s
 const SHIP_REFILL_RADIUS := 16.0        # m around HLS
-const SOFT_BOUND_RADIUS := 330.0        # m playable rim soft perimeter
+const SOFT_BOUND_RADIUS := 380.0        # m playable rim soft perimeter (encloses depot at 347 m)
 const SHADOW_ENTER_X := 220.0           # m east toward crater floor -> permanent shadow
 const PROSPECT_FIELD_SEED := 20300624
 const PROSPECT_HOTSPOTS := [
@@ -170,6 +170,20 @@ var _refusal_hint := ""
 var _refusal_timer := 0.0
 var _carrying_canister := false
 var _load_kg := 0.0
+var _carry_label := ""
+var _loose_containers: Array[Dictionary] = []
+var _held_loose_node: Node3D = null
+var _kowalski_voice_player: AudioStreamPlayer = null
+var _last_kowalski_step_spoken := -1
+var _last_kowalski_comm_idx := -1
+var _kowalski_voice_rng := RandomNumberGenerator.new()
+var _comp_deck := 0
+var _comp_transit_state := ""
+var _comp_transit_t := 0.0
+var _comp_transit_from := Vector3.ZERO
+var _comp_transit_to := Vector3.ZERO
+var _comp_transit_target_deck := 0
+var _comp_transit_dir := 0
 var _extracting := false
 var _extract_timer := 0.0
 var _extract_marker_idx := -1
@@ -465,6 +479,7 @@ func build(verify_cfg: Dictionary = {}) -> void:
 				_ship_root.add_child(_companion)
 			_companion.position = Vector3(0.95, FLOAT_CABIN_Y + 0.12, -1.65)
 			_companion.call("set_pose", "float")
+		_comp_deck = 0
 		_wake_active = true
 		_wake_elapsed = 0.0
 		_wake_ready_for_click = false
@@ -473,6 +488,7 @@ func build(verify_cfg: Dictionary = {}) -> void:
 	else:
 		# Surface mode starts on Deck 1 (Cabin Deck, y=38.0 m) facing the lit floor hatch
 		_player_deck = 1
+		_comp_deck = 1
 		_shaft_cooldown = 0.0
 		_is_belted = false
 		player_pos = CABIN_DECK_SPAWN
@@ -484,6 +500,7 @@ func build(verify_cfg: Dictionary = {}) -> void:
 				_companion.get_parent().remove_child(_companion)
 				_ship_root.add_child(_companion)
 			_companion.position = Vector3(1.25, DECK1_Y, 0.45)
+	_kowalski_voice_rng.seed = 20300626
 	_update_head_rig()
 	_update_robot_unit(0.0)
 	_voice.probe_recognizer()
@@ -1219,6 +1236,11 @@ func _build_surface_props_and_rocks() -> void:
 			_floodlight_nodes.append(inst)
 		if inst and (p.get("can_group", false) or p["mesh"] == "canister_o2" and absf(px + 8.2) < 0.2):
 			_canister_group_nodes.append(inst)
+		if inst and p["mesh"] in ["canister_water", "canister_o2", "canister_h2", "crate_stack"]:
+			var lc_kind := "o2" if p["mesh"] == "canister_o2" else ("propellant" if p["mesh"] == "canister_h2" else ("water" if p["mesh"] == "canister_water" else "crate"))
+			var lc_lbl := "O2 CANISTER" if p["mesh"] == "canister_o2" else ("H2 CANISTER" if p["mesh"] == "canister_h2" else ("WATER CANISTER" if p["mesh"] == "canister_water" else "SUPPLY CRATE"))
+			var lc_kg := 35.0 if p["mesh"] == "crate_stack" else 25.0
+			_loose_containers.append({"node": inst, "kind": lc_kind, "label": lc_lbl, "kg": lc_kg})
 
 	# Lunar rocks (4 Blender-modeled variants instanced via MultiMeshInstance3D, denser near rim)
 	var rock_paths := [
@@ -2360,9 +2382,60 @@ func _build_orion_pass() -> void:
 	add_child(_orion_pass)
 
 
+func _ensure_kowalski_voice_player() -> AudioStreamPlayer:
+	if _kowalski_voice_player == null:
+		_kowalski_voice_player = AudioStreamPlayer.new()
+		_kowalski_voice_player.name = "KowalskiVoicePlayer"
+		_kowalski_voice_player.bus = &"Master"
+		_kowalski_voice_player.volume_db = -2.0
+		add_child(_kowalski_voice_player)
+	return _kowalski_voice_player
+
+
+func _play_kowalski_wav(rel_name: String) -> void:
+	var path := "res://assets/audio/kowalski/%s.wav" % rel_name
+	var strm := ResourceLoader.load(path) as AudioStream
+	if strm == null:
+		return
+	var p := _ensure_kowalski_voice_player()
+	p.stream = strm
+	p.play()
+	if _radio:
+		_radio.set_ducked(true)
+	print("[KOWALSKI] VOICE_PLAY wav=%s radio_ducked=%s" % [rel_name, str(_radio.is_ducked() if _radio else false)])
+
+
+func _play_kowalski_step_line(step_idx: int) -> void:
+	var s_num := clampi(step_idx + 1, 1, 12)
+	var variant := "a" if _kowalski_voice_rng.randi_range(0, 1) == 0 else "b"
+	_play_kowalski_wav("step_%02d_%s" % [s_num, variant])
+
+
+func _play_kowalski_comm_line() -> void:
+	var idx := _kowalski_voice_rng.randi_range(0, 5)
+	if idx == _last_kowalski_comm_idx:
+		idx = (idx + 1 + _kowalski_voice_rng.randi_range(0, 4)) % 6
+	_last_kowalski_comm_idx = idx
+	_play_kowalski_wav("comm_%02d" % (idx + 1))
+
+
+func _tick_kowalski_voice() -> void:
+	if _objectives and _objectives.current_idx != _last_kowalski_step_spoken:
+		var is_initial := (_last_kowalski_step_spoken == -1)
+		_last_kowalski_step_spoken = _objectives.current_idx
+		if not is_initial or not _wake_active:
+			_play_kowalski_step_line(_last_kowalski_step_spoken)
+	var speaking := (_kowalski_voice_player != null and _kowalski_voice_player.playing)
+	if _radio and _radio.is_ducked() != speaking:
+		_radio.set_ducked(speaking)
+
+
 func _say(key: String, txt: String) -> void:
 	_current_caption = txt
 	_audio.play_chime()
+	if _kowalski_voice_player == null or not _kowalski_voice_player.playing:
+		if key.begins_with("crew") or key.begins_with("comm") or key.begins_with("airlock") or key.begins_with("deck") or key.begins_with("haul"):
+			_play_kowalski_comm_line()
 	print("[EVA] CALLOUT key=%s text=\"%s\"" % [key, txt])
 	_refresh_hud(true)
 
@@ -3164,6 +3237,62 @@ func _run_test_advance() -> void:
 	_execute_phase_step()
 
 
+func _pickup_loose_container(idx: int) -> void:
+	if _carrying_canister or idx < 0 or idx >= _loose_containers.size():
+		return
+	var lc: Dictionary = _loose_containers[idx]
+	var ln := lc.get("node") as Node3D
+	if ln == null or not is_instance_valid(ln) or not ln.visible:
+		return
+	if player_pos.distance_to(ln.global_position) > 4.5:
+		_show_refusal_hint("STEP CLOSER TO PICK UP")
+		return
+	_carrying_canister = true
+	_carry_kind = str(lc["kind"])
+	_carry_label = str(lc["label"])
+	_load_kg = float(lc["kg"])
+	_carry_ice_kg = 0.0
+	_held_loose_node = ln
+	ln.visible = false
+	if _carry_band_mat:
+		var col := _kind_color(_carry_kind)
+		_carry_band_mat.albedo_color = col
+		_carry_band_mat.emission = col
+	if _carry_canister:
+		_carry_canister.visible = true
+	if _robot:
+		_robot.set_carry_pose(true)
+		_robot.play_pickup_anim(0.55)
+	if _audio:
+		_audio.play_action()
+	print("[CARGO] PICKUP_LOOSE kind=%s label=\"%s\" kg=%.1f" % [_carry_kind, _carry_label, _load_kg])
+	_register_interact_points()
+	_refresh_hud(true)
+
+
+func _setdown_loose_container(drop_pos: Vector3) -> void:
+	if not _carrying_canister or _held_loose_node == null or not is_instance_valid(_held_loose_node):
+		return
+	var p := drop_pos
+	p.y = sample_terrain_y(p.x, p.z) - 0.03
+	_held_loose_node.global_position = p
+	_held_loose_node.visible = true
+	print("[CARGO] SETDOWN_LOOSE kind=%s kg=%.1f pos=(%.2f,%.2f,%.2f)" % [_carry_kind, _load_kg, p.x, p.y, p.z])
+	_held_loose_node = null
+	_carrying_canister = false
+	_load_kg = 0.0
+	_carry_label = ""
+	if _carry_canister:
+		_carry_canister.visible = false
+	if _robot:
+		_robot.play_setdown_anim(0.45)
+		_robot.set_carry_pose(false)
+	if _audio:
+		_audio.play_action()
+	_register_interact_points()
+	_refresh_hud(true)
+
+
 func _run_load_rover() -> void:
 	if not _carrying_canister or not _rover:
 		_show_refusal_hint("NO CANISTER IN HANDS")
@@ -3181,8 +3310,12 @@ func _run_load_rover() -> void:
 	_carrying_canister = false
 	_load_kg = 0.0
 	_carry_ice_kg = 0.0
+	_carry_label = ""
+	_held_loose_node = null
 	if _carry_canister:
 		_carry_canister.visible = false
+	if _robot:
+		_robot.set_carry_pose(false)
 	_refresh_loop_visuals()
 	if _objectives and _objectives.notify_event("haul_loaded_rover"):
 		_update_guide_light()
@@ -3342,8 +3475,12 @@ func _run_deposit_depot() -> void:
 	_carrying_canister = false
 	_load_kg = 0.0
 	_carry_ice_kg = 0.0
+	_carry_label = ""
+	_held_loose_node = null
 	if _carry_canister:
 		_carry_canister.visible = false
+	if _robot:
+		_robot.set_carry_pose(false)
 	_refresh_loop_visuals()
 	if _objectives and _objectives.notify_event("depot_shipment"):
 		_update_guide_light()
@@ -3962,14 +4099,10 @@ func _refresh_door_plates() -> void:
 
 
 func _sync_companion_in_rover() -> void:
-	if not _companion or not _rover:
-		return
-	if _companion.get_parent() != _rover:
-		_companion.get_parent().remove_child(_companion)
-		_rover.add_child(_companion)
-	_companion.call("set_pose", "seated_hls")
-	_companion.position = (_rover.get_node("SeatPassenger") as Node3D).position + ROVER_CREW_FIT_OFFSET
-	_companion.rotation = Vector3.ZERO
+	# Kowalski holds position on foot while player drives the rover; never teleports into seat.
+	if _companion:
+		_companion.call("set_locomotion", 0.0)
+		_companion.call("set_body_pitch", 0.0)
 
 
 func _register_interact_points() -> void:
@@ -4360,7 +4493,8 @@ func _process(delta: float) -> void:
 		return
 
 	_tick_flight(dt)
-	_update_companion_locomotion(dt)
+	_tick_kowalski_voice()
+	_tick_companion(dt)
 	_sync_audio_flags()
 
 	# Contract 1: One shared look resolver in every mode (float, descent, Deck 1, Deck 2, airlock, elevator, EVA walk, rover)
@@ -4634,6 +4768,7 @@ func _update_robot_unit(dt: float) -> void:
 	var cabin_seated := (_player_deck == 0 and _is_belted)
 	_robot.set_first_person(true)
 	_robot.set_seated(rover_seated or cabin_seated)
+	_robot.set_carry_pose(_carrying_canister and not rover_seated and not cabin_seated)
 	if rover_seated:
 		var sd := _rover.get_node_or_null("SeatDriver") as Node3D
 		var sd_local := sd.position if sd else Vector3(-0.46, 1.0, -0.05)
@@ -4790,13 +4925,6 @@ func _sync_player_on_elevator() -> void:
 	if _elevator_group:
 		_elevator_group.position = Vector3(0.0, elev_y, ELEVATOR_Z)
 	player_pos = Vector3(-0.35, elev_y, ELEVATOR_Z)
-	if _companion and not _script_cam_override:
-		if _companion.get_parent() != self:
-			_companion.get_parent().remove_child(_companion)
-			add_child(_companion)
-		_companion.position = Vector3(0.55, elev_y, ELEVATOR_Z - 0.15)
-		_companion.rotation_degrees = Vector3(0.0, 195.0, 0.0)
-		_companion.call("set_pose", "stand")
 
 
 func _tick_walking(dt: float) -> void:
@@ -4995,7 +5123,8 @@ func _tick_walking(dt: float) -> void:
 	elif wish.length() > 0.05:
 		if wish.length() > 1.0:
 			wish = wish.normalized()
-		var walk_sc := maxf(_loop.get_rover_speed_scale(), 0.70) if _nav_active else 1.0
+		var cargo_mass := _loop.get_rover_cargo_kg() if _nav_active else (_load_kg if _carrying_canister else 0.0)
+		var walk_sc := maxf(0.70, 1.0 - 0.30 * clampf(cargo_mass / 200.0, 0.0, 1.0)) if (_nav_active or _carrying_canister) else 1.0
 		wish = wish * (WALK_SPEED * walk_sc)
 		player_vel.x = wish.x
 		player_vel.z = wish.z
@@ -5040,10 +5169,6 @@ func _tick_walking(dt: float) -> void:
 					player_pos.x = fc_r.x; player_pos.z = fc_r.y
 				if not is_zero_g_drift:
 					player_pos.y = FLOAT_CABIN_Y
-			if _companion and not _script_cam_override:
-				var ctgt0 := Vector3(0.95, FLOAT_CABIN_Y + 0.12, -1.65)
-				_companion.position = _companion.position.lerp(ctgt0, clampf(dt * 3.0, 0.0, 1.0))
-				_companion.call("set_look_target", player_pos + Vector3(0.0, 1.65, 0.0))
 			return
 
 		# Deck 1 <-> Shaft <-> Deck 2 physical traversal (HatchTransit owns passage; open/cancelled shaft falls at 3.5 m/s^2 without firing objective)
@@ -5073,10 +5198,6 @@ func _tick_walking(dt: float) -> void:
 					d1_r = d1_r.normalized() * (DECK_DISC_RADIUS - 0.14)
 					player_pos.x = d1_r.x; player_pos.z = d1_r.y
 				player_pos.y = DECK1_Y
-			if _companion and not _script_cam_override:
-				var ctgt1 := Vector3(1.25, DECK1_Y, clampf(player_pos.z, -0.4, 2.1))
-				_companion.position = _companion.position.lerp(ctgt1, clampf(dt * 3.0, 0.0, 1.0))
-				_companion.call("set_look_target", player_pos + Vector3(0.0, 1.65, 0.0))
 			return
 
 		# Keep player safely inside Round Deck 2 Disc -> Cylindrical Airlock -> Outer Apron -> Top Elevator
@@ -5118,10 +5239,6 @@ func _tick_walking(dt: float) -> void:
 			_complete_top_exit()
 		else:
 			_was_on_platform = now_plat
-		if _companion and not _script_cam_override:
-			var ctgt := Vector3(0.55, ELEVATOR_TOP_Y, clampf(player_pos.z - 0.25, 1.3, ELEVATOR_Z + 0.4))
-			_companion.position = _companion.position.lerp(ctgt, clampf(dt * 3.0, 0.0, 1.0))
-			_companion.call("set_look_target", player_pos + Vector3(0.0, 1.65, 0.0))
 		return
 
 	# Surface level: soft playable perimeter & out-of-bounds rescue
@@ -5194,13 +5311,6 @@ func _tick_walking(dt: float) -> void:
 			if not _surface_started:
 				_surface_started = true
 				print("[EVA] SURFACE_START pos=(%.1f,%.1f,%.1f)" % [player_pos.x, player_pos.y, player_pos.z])
-
-	# Companion follows at 2.6 m trailing offset
-	if _companion:
-		var tgt := player_pos - fwd * 2.2 + right * 1.4
-		tgt.y = sample_terrain_y(tgt.x, tgt.z)
-		_companion.position = _companion.position.lerp(tgt, clampf(dt * 2.4, 0.0, 1.0))
-		_companion.call("set_look_target", player_pos + Vector3(0.0, 1.65, 0.0))
 
 
 func _tick_driving(dt: float) -> void:
@@ -6184,16 +6294,32 @@ func handle_world_tap(ray_orig: Vector3, ray_dir: Vector3) -> bool:
 		if dh < best_d:
 			best_d = dh; best_kind = "arm_hopper"
 
+	if not _on_airlock_deck and not _carrying_canister:
+		for lc_i in range(_loose_containers.size()):
+			var lc: Dictionary = _loose_containers[lc_i]
+			var ln := lc.get("node") as Node3D
+			if ln != null and is_instance_valid(ln) and ln.visible:
+				var dlc := _ray_sphere_dist(ray_orig, ray_dir, ln.global_position + Vector3(0.0, 0.35, 0.0), 0.75, 10.0)
+				if dlc < best_d:
+					best_d = dlc; best_kind = "pickup_loose:%d" % lc_i
+
 	if _companion:
 		var dcomp := _ray_sphere_dist(ray_orig, ray_dir, _companion.global_position + Vector3(0.0, 1.05, 0.0), 0.48, 10.0)
 		if dcomp < best_d:
 			best_d = dcomp; best_kind = "crew_talk"
 
 	if best_kind.is_empty():
+		if _carrying_canister and _held_loose_node != null and not _on_airlock_deck and mode == Mode.WALKING:
+			var hit := _raycast_terrain(ray_orig, ray_dir, 6.0)
+			if not hit.is_empty():
+				_setdown_loose_container(hit["pos"] as Vector3)
+				return true
 		return _try_ground_click_move(ray_orig, ray_dir)
 	_world_tap_frame = Engine.get_process_frames()
 	print("[HATCH] ASSEMBLY_CLICK target=%s dist=%.2f" % [best_kind, best_d])
-	if best_kind == "arm_hopper":
+	if best_kind.begins_with("pickup_loose:"):
+		_pickup_loose_container(int(best_kind.trim_prefix("pickup_loose:")))
+	elif best_kind == "arm_hopper":
 		_hopper_armed = true
 		print("[HOPPER] ARMED prop=%.1f" % (_hopper_drone.get_propellant() if _hopper_drone else 0.0))
 		_refresh_hud(true)
@@ -6451,6 +6577,9 @@ func _refresh_hud(_force: bool) -> void:
 				next_title = "Next: " + str(_objectives.steps[cur_idx + 1].get("text", ""))
 			elif _objectives and not has_cur:
 				next_title = "Return to HLS or continue EVA"
+			if _carrying_canister:
+				var clbl := _carry_label if not _carry_label.is_empty() else _carry_kind.to_upper()
+				next_title = "CARRYING: %s (%.0f KG)" % [clbl, _load_kg]
 			_visor_state.set_mission("OBJECTIVE · STEP %d OF %d" % [mini(cur_idx + 1, total_steps), maxi(total_steps, 1)], cur_title, next_title)
 
 		# 2. Clock chip (top-right)
@@ -6780,19 +6909,153 @@ func set_viewport_size(w: int, h: int) -> void:
 		get_window().size = Vector2i(w, h)
 
 
-func _update_companion_locomotion(dt: float) -> void:
-	if not _companion or not is_instance_valid(_companion):
+func _tick_companion(dt: float) -> void:
+	if not _companion or not is_instance_valid(_companion) or _script_cam_override:
 		return
-	var cur_p := _companion.global_position
-	if mode == Mode.DRIVING or mode == Mode.ELEVATOR or (_on_airlock_deck and _player_deck == 0) or _script_cam_override:
+	var p_deck: int = _player_deck if _on_airlock_deck else 3
+
+	# Ensure parent matches current companion deck without changing world position
+	var desired_parent: Node = _ship_root if _comp_deck <= 2 else self
+	if desired_parent and _companion.get_parent() != desired_parent:
+		var gp := _companion.global_position
+		_companion.get_parent().remove_child(_companion)
+		desired_parent.add_child(_companion)
+		_companion.global_position = gp
+
+	# Hold position while player drives the rover
+	if mode == Mode.DRIVING and _comp_deck == 3:
+		_companion.call("set_pose", "stand")
+		_companion.call("set_body_pitch", 0.0)
 		_companion.call("set_locomotion", 0.0)
-	else:
-		var spd := 0.0
-		if _comp_prev_valid and dt > 0.0001:
-			spd = Vector2(cur_p.x - _comp_prev_pos.x, cur_p.z - _comp_prev_pos.z).length() / dt
+		_companion.call("set_look_target", rover_pos + Vector3(0.0, 1.4, 0.0))
+		return
+
+	# Active head-first hatch or airlock-elevator traversal
+	if _comp_transit_state == "through_hatch":
+		_comp_transit_t += dt
+		var dur := 1.35
+		var t := clampf(_comp_transit_t / dur, 0.0, 1.0)
+		var sm := t * t * (3.0 - 2.0 * t)
+		_companion.position = _comp_transit_from.lerp(_comp_transit_to, sm)
+		_companion.call("set_pose", "stand")
+		_companion.call("set_locomotion", 1.45)
+		var pitch_amp := 1.35 if _comp_transit_dir < 0 else 0.85
+		_companion.call("set_body_pitch", sin(t * PI) * pitch_amp)
+		if t >= 1.0:
+			_comp_deck = _comp_transit_target_deck
+			_comp_transit_state = ""
+			_companion.call("set_body_pitch", 0.0)
+		return
+	elif _comp_transit_state == "airlock_drop":
+		_comp_transit_t += dt
+		var dur_d := 2.40
+		var t_d := clampf(_comp_transit_t / dur_d, 0.0, 1.0)
+		var sm_d := t_d * t_d * (3.0 - 2.0 * t_d)
+		_companion.position = _comp_transit_from.lerp(_comp_transit_to, sm_d)
+		_companion.call("set_pose", "stand")
+		_companion.call("set_locomotion", 1.6 if t_d < 0.35 or t_d > 0.75 else 0.8)
+		_companion.call("set_body_pitch", sin(t_d * PI) * 0.65 if t_d < 0.45 else 0.0)
+		if t_d >= 1.0:
+			_comp_deck = _comp_transit_target_deck
+			_comp_transit_state = ""
+			_companion.call("set_body_pitch", 0.0)
+		return
+
+	# Need to change decks? Walk to the connecting hatch/airlock and traverse head-first
+	if _comp_deck != p_deck:
+		var next_deck := _comp_deck + (1 if p_deck > _comp_deck else -1)
+		var wp := Vector3.ZERO
+		var dest := Vector3.ZERO
+		if _comp_deck == 0 and next_deck == 1:
+			wp = FLOAT_HATCH_POS
+			dest = Vector3(0.0, DECK1_Y, 1.10)
+		elif _comp_deck == 1 and next_deck == 0:
+			wp = Vector3(0.0, DECK1_Y, 1.10)
+			dest = FLOAT_HATCH_POS
+		elif _comp_deck == 1 and next_deck == 2:
+			wp = Vector3(0.0, DECK1_Y, 1.50)
+			dest = Vector3(0.0, ELEVATOR_TOP_Y, 1.50)
+		elif _comp_deck == 2 and next_deck == 1:
+			wp = Vector3(0.0, ELEVATOR_TOP_Y, 1.50)
+			dest = Vector3(0.0, DECK1_Y, 1.50)
+		elif _comp_deck == 2 and next_deck == 3:
+			wp = Vector3(0.45, ELEVATOR_TOP_Y, ELEVATOR_Z - 0.15)
+			dest = Vector3(0.55, sample_terrain_y(0.55, ELEVATOR_Z), ELEVATOR_Z)
+		elif _comp_deck == 3 and next_deck == 2:
+			wp = Vector3(0.55, sample_terrain_y(0.55, ELEVATOR_Z), ELEVATOR_Z)
+			dest = Vector3(0.45, ELEVATOR_TOP_Y, ELEVATOR_Z - 0.15)
+		var pos_cur := _companion.position
+		var dxz := Vector2(wp.x - pos_cur.x, wp.z - pos_cur.z)
+		var dist_wp := dxz.length()
+		if dist_wp <= 0.35:
+			_comp_transit_from = pos_cur
+			_comp_transit_to = dest
+			_comp_transit_target_deck = next_deck
+			_comp_transit_dir = -1 if next_deck > _comp_deck else 1
+			_comp_transit_t = 0.0
+			_comp_transit_state = "airlock_drop" if ((_comp_deck == 2 and next_deck == 3) or (_comp_deck == 3 and next_deck == 2)) else "through_hatch"
+			print("[KOWALSKI] HATCH_TRANSIT from_deck=%d to_deck=%d dir=%d head_first=true" % [_comp_deck, next_deck, _comp_transit_dir])
+			return
+		var dir_v := dxz / maxf(dist_wp, 0.001)
+		var spd := 2.15
+		_companion.position.x += dir_v.x * spd * dt
+		_companion.position.z += dir_v.y * spd * dt
+		if _comp_deck == 3:
+			_companion.position.y = sample_terrain_y(_companion.position.x, _companion.position.z)
+		_companion.rotation.y = lerp_angle(_companion.rotation.y, atan2(dir_v.x, dir_v.y), clampf(dt * 10.0, 0.0, 1.0))
+		_companion.call("set_pose", "stand")
+		_companion.call("set_body_pitch", 0.35 if (_comp_deck == 2 and pos_cur.z > 2.2) else 0.0)
 		_companion.call("set_locomotion", spd)
-	_comp_prev_pos = cur_p
-	_comp_prev_valid = true
+		return
+
+	# Same deck follow
+	if _comp_deck == 0 and _flight_stage == FlightStage.ORBIT_HOLD:
+		var ctgt0 := Vector3(0.95, FLOAT_CABIN_Y + 0.12, -1.65)
+		_companion.position = _companion.position.lerp(ctgt0, clampf(dt * 2.5, 0.0, 1.0))
+		_companion.call("set_pose", "float")
+		_companion.call("set_body_pitch", 0.0)
+		_companion.call("set_locomotion", 0.0)
+		_companion.call("set_look_target", player_pos + Vector3(0.0, 1.65, 0.0))
+		return
+
+	_companion.call("set_pose", "stand")
+	_companion.call("set_body_pitch", 0.0)
+	var fwd := Vector3(-sin(look_yaw), 0.0, -cos(look_yaw))
+	var right := Vector3(cos(look_yaw), 0.0, -sin(look_yaw))
+	var tgt := player_pos - fwd * 2.0 + right * 1.15
+	if _comp_deck == 0:
+		tgt.y = FLOAT_CABIN_Y
+		var r0 := Vector2(tgt.x, tgt.z)
+		if r0.length() > 3.1:
+			r0 = r0.normalized() * 3.1
+			tgt.x = r0.x; tgt.z = r0.y
+	elif _comp_deck == 1:
+		tgt.y = DECK1_Y
+		var r1 := Vector2(tgt.x, tgt.z)
+		if r1.length() > DECK_DISC_RADIUS - 0.35:
+			r1 = r1.normalized() * (DECK_DISC_RADIUS - 0.35)
+			tgt.x = r1.x; tgt.z = r1.y
+	elif _comp_deck == 2:
+		tgt.y = ELEVATOR_TOP_Y
+		tgt.z = clampf(tgt.z, -DECK_DISC_RADIUS + 0.35, AIRLOCK_INNER_Z - 0.25 if not _inner_door_open else ELEVATOR_Z + 0.35)
+		tgt.x = clampf(tgt.x, -1.2, 1.2)
+	else:
+		tgt.y = sample_terrain_y(tgt.x, tgt.z)
+
+	var delta_xz := Vector2(tgt.x - _companion.position.x, tgt.z - _companion.position.z)
+	var dist := delta_xz.length()
+	if dist > 0.45:
+		var spd := clampf(dist * 1.4, 1.35, 2.45)
+		var step_d := minf(spd * dt, dist)
+		var dir2 := delta_xz / dist
+		_companion.position.x += dir2.x * step_d
+		_companion.position.z += dir2.y * step_d
+		_companion.position.y = tgt.y if _comp_deck <= 2 else sample_terrain_y(_companion.position.x, _companion.position.z)
+		_companion.rotation.y = lerp_angle(_companion.rotation.y, atan2(dir2.x, dir2.y), clampf(dt * 10.0, 0.0, 1.0))
+		_companion.call("set_locomotion", spd)
+	else:
+		_companion.call("set_locomotion", 0.0)
+	_companion.call("set_look_target", player_pos + Vector3(0.0, 1.65, 0.0))
 
 
 func _sync_audio_flags() -> void:
