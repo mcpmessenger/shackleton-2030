@@ -2638,6 +2638,7 @@ func respawn_at_airlock(reason: String = "manual", announce: bool = true) -> voi
 	_hatch_needs_exit.clear()
 	_airlock_inner_entered = false
 	_extracting = false
+	_is_belted = false
 	_carrying_canister = false
 	_load_kg = 0.0
 	_refusal_hint = ""
@@ -6650,50 +6651,45 @@ func _refresh_hud(_force: bool) -> void:
 			if not ghost_hit:
 				_visor_state.clear_prompt()
 
-		# 5. ChipRail (driven from current mode & availability; UNBUCKLE is added when belted)
+		# 5. ChipRail (consistent standard set SCAN·LAMP·RADIO·MAP·MENU in all phases; max 7 chips)
+		var std_scan := {"id": "toggle_scanner", "icon": "radar", "label": "SCAN", "state": "active" if scanner_active else "idle"}
+		var std_lamp := {"id": "headlamp", "icon": "lamp", "label": "LAMP", "state": "active" if headlights_on else "idle"}
+		var std_radio := {"id": "open_radio", "icon": "mic", "label": "RADIO", "state": "active" if (panel != null and panel.radio_panel != null and panel.radio_panel.visible) else "idle"}
+		var std_map := {"id": "open_map", "icon": "radar", "label": "MAP", "state": "active" if _active_terminal_id == "map" else "idle"}
+		var std_menu := {"id": "menu", "icon": "grid", "label": "MENU", "state": "idle"}
 		var chips: Array = []
 		if mode == Mode.ELEVATOR:
 			chips = [
 				{"id": "reset_airlock", "icon": "door", "label": "RESPAWN", "state": "idle"},
-				{"id": "headlamp", "icon": "lamp", "label": "LAMP", "state": "active" if headlights_on else "idle"},
-				{"id": "voice_ptt", "icon": "mic", "label": "TALK", "state": "idle"},
-				{"id": "menu", "icon": "grid", "label": "MENU", "state": "idle"},
+				std_scan, std_lamp, std_radio, std_map, std_menu,
 			]
 		elif mode == Mode.DRIVING:
 			chips = [
 				{"id": "exit_rover", "icon": "exit", "label": "EXIT ROVER", "state": "primary"},
-				{"id": "headlamp", "icon": "lamp", "label": "LAMP", "state": "active" if headlights_on else "idle"},
-				{"id": "toggle_scanner", "icon": "radar", "label": "SCAN", "state": "active" if scanner_active else "idle"},
+				std_scan, std_lamp,
 				{"id": "drop_marker", "icon": "drop", "label": "MARK", "state": "idle"},
-				{"id": "menu", "icon": "grid", "label": "MENU", "state": "idle"},
+				std_radio, std_map, std_menu,
 			]
 		elif is_zero_g_drift():
 			chips = [
 				{"id": "drift_rise", "icon": "hop", "label": "RISE", "state": "active" if _hud_drive_held == "drift_rise" else "idle"},
-				{"id": "headlamp", "icon": "lamp", "label": "LAMP", "state": "active" if headlights_on else "idle"},
 				{"id": "drift_sink", "icon": "drop", "label": "SINK", "state": "active" if _hud_drive_held == "drift_sink" else "idle"},
-				{"id": "voice_ptt", "icon": "mic", "label": "TALK", "state": "idle"},
-				{"id": "menu", "icon": "grid", "label": "MENU", "state": "idle"},
+				std_scan, std_lamp, std_radio, std_map, std_menu,
 			]
 		elif _on_airlock_deck:
 			chips = [
-				{"id": "toggle_scanner", "icon": "radar", "label": "SCAN", "state": "active" if scanner_active else "idle"},
-				{"id": "headlamp", "icon": "lamp", "label": "LAMP", "state": "active" if headlights_on else "idle"},
-				{"id": "open_radio", "icon": "mic", "label": "RADIO", "state": "active" if (panel != null and panel.radio_panel != null and panel.radio_panel.visible) else "idle"},
-				{"id": "open_map", "icon": "radar", "label": "MAP", "state": "active" if _active_terminal_id == "map" else "idle"},
+				std_scan, std_lamp, std_radio, std_map,
 				{"id": "hop", "icon": "hop", "label": "HOP", "state": "disabled"},
-				{"id": "menu", "icon": "grid", "label": "MENU", "state": "idle"},
+				std_menu,
 			]
 		else:
 			chips = [
-				{"id": "toggle_scanner", "icon": "radar", "label": "SCAN", "state": "active" if scanner_active else "idle"},
+				std_scan, std_lamp,
 				{"id": "hop", "icon": "hop", "label": "HOP", "state": "idle" if can_hop() else "disabled"},
 				{"id": "jetpack", "icon": "hop", "label": "JET", "state": "disabled" if not can_jetpack() else ("active" if _jetpack_thrusting else "idle")},
-				{"id": "open_radio", "icon": "mic", "label": "RADIO", "state": "active" if (panel != null and panel.radio_panel != null and panel.radio_panel.visible) else "idle"},
-				{"id": "open_map", "icon": "radar", "label": "MAP", "state": "active" if _active_terminal_id == "map" else "idle"},
-				{"id": "menu", "icon": "grid", "label": "MENU", "state": "idle"},
+				std_radio, std_map, std_menu,
 			]
-		if _is_belted:
+		if _is_belted and _on_airlock_deck and _player_deck == 0:
 			chips.push_front({"id": "unbuckle_seatbelt", "icon": "exit", "label": "UNBUCKLE", "state": "primary"})
 		_visor_state.set_chips(chips)
 
