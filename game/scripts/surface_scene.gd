@@ -2336,25 +2336,16 @@ func _build_eva_stops_and_routes() -> void:
 		add_child(post)
 		_shadow_beacons.append(post)
 
-	# Hidden Flag & Plaque (revealed on FLAG interact)
+	# NASA Flag + LZ Plaque planted together at the LZ near the player's ship
 	_flag_group = Node3D.new()
 	_flag_group.name = "PoleFlagPlaque"
-	var fp := Vector3(12.0, sample_terrain_y(12.0, -26.0), -26.0)
+	var fp := Vector3(9.5, sample_terrain_y(9.5, -9.5), -9.5)
 	_flag_group.position = fp
-	_flag_group.visible = false
+	_flag_group.visible = true
 	add_child(_flag_group)
-	var pole := MeshInstance3D.new()
-	var plm := CylinderMesh.new(); plm.top_radius = 0.025; plm.bottom_radius = 0.025; plm.height = 2.4
-	var m_w := StandardMaterial3D.new(); m_w.albedo_color = Color(0.92, 0.94, 0.96)
-	pole.mesh = plm; pole.material_override = m_w; pole.position = Vector3(0.0, 1.2, 0.0)
-	pole.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_flag_group.add_child(pole)
-	var cloth := MeshInstance3D.new()
-	var cm := BoxMesh.new(); cm.size = Vector3(1.1, 0.65, 0.03)
-	var m_f := StandardMaterial3D.new(); m_f.albedo_color = Color(0.22, 0.42, 0.74)
-	cloth.mesh = cm; cloth.material_override = m_f; cloth.position = Vector3(0.55, 2.02, 0.0)
-	cloth.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_flag_group.add_child(cloth)
+	_spawn_glb_prop(_flag_group, "res://assets/props/nasa_flag.glb", Vector3.ZERO, -28.0, Vector3.ONE, 4, true)
+	var plaque_local := Vector3(-2.1, sample_terrain_y(7.4, -7.5) - fp.y, 2.0)
+	_spawn_glb_prop(_flag_group, "res://assets/props/lz_plaque.glb", plaque_local, 22.0, Vector3.ONE, 4, true)
 
 	# Hidden Deployed Instrument Package (real Ground & FX model, revealed via carry -> setdown -> setup)
 	_deploy_pkg = Node3D.new()
