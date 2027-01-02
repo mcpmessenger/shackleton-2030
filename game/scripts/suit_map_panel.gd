@@ -6,11 +6,16 @@ extends PanelContainer
 signal back_pressed
 
 const RANGE_LOCAL := "local"
-const RANGE_CRATER := "crater"
+const RANGE_WIDE := "wide"
+const RANGE_CRATER := "wide"
+const RANGE_ORBITAL := "orbital"
 const LOCAL_RADIUS_M := 250.0
-const CRATER_RADIUS_M := 500.0
+const WIDE_RADIUS_M := 2000.0
+const CRATER_RADIUS_M := 2000.0
 const LOCAL_FIT_M := 530.0
-const CRATER_FIT_M := 1060.0
+const WIDE_FIT_M := 4240.0
+const ORBITAL_FIT_M := 8600.0
+const CRATER_FIT_M := 4240.0
 const GLASS_FILL_ALPHA := 0.55
 
 var _title: Label
@@ -63,15 +68,17 @@ class _MapCanvas extends Control:
 
 	func map_px_to_world(local_px: Vector2) -> Vector2:
 		var center_px := size * 0.5
-		var is_local := (range_mode == "local")
-		var px_per_m := (minf(size.x, size.y) / LOCAL_FIT_M) if is_local else (minf(size.x, size.y) / CRATER_FIT_M)
+		var fit_m := LOCAL_FIT_M if range_mode == "local" else (WIDE_FIT_M if range_mode == "wide" else ORBITAL_FIT_M)
+		var px_per_m := minf(size.x, size.y) / fit_m
 		var p_pos: Vector3 = map_data.get("player_pos", Vector3.ZERO)
-		var yaw := display_yaw
+		var is_orbital := (range_mode == "orbital")
+		var origin_pos := Vector3.ZERO if is_orbital else p_pos
+		var yaw := 0.0 if is_orbital else display_yaw
 		var fwd_xz := Vector2(-sin(yaw), -cos(yaw))
 		var right_xz := Vector2(cos(yaw), -sin(yaw))
 		var dx_px := (local_px.x - center_px.x) / maxf(px_per_m, 0.0001)
 		var dy_px := (center_px.y - local_px.y) / maxf(px_per_m, 0.0001)
-		return Vector2(p_pos.x, p_pos.z) + right_xz * dx_px + fwd_xz * dy_px
+		return Vector2(origin_pos.x, origin_pos.z) + right_xz * dx_px + fwd_xz * dy_px
 
 	const UNDERLAY_COL := Color(0.0, 0.0, 0.0, 0.38)
 	const UNDERLAY_PAD_W := 2.0
@@ -126,7 +133,9 @@ class _MapCanvas extends Control:
 		var font := ThemeDB.fallback_font
 		var center_px := size * 0.5
 		var is_local := (range_mode == "local")
-		var px_per_m := (minf(size.x, size.y) / LOCAL_FIT_M) if is_local else (minf(size.x, size.y) / CRATER_FIT_M)
+		var is_orbital := (range_mode == "orbital")
+		var fit_m := LOCAL_FIT_M if is_local else (WIDE_FIT_M if range_mode == "wide" else ORBITAL_FIT_M)
+		var px_per_m := minf(size.x, size.y) / fit_m
 		last_px_per_m = px_per_m
 		last_label_rects.clear()
 		last_zone_draws.clear()
@@ -137,17 +146,19 @@ class _MapCanvas extends Control:
 		last_selected_info.clear()
 
 		var p_pos: Vector3 = map_data.get("player_pos", Vector3.ZERO)
-		var yaw := display_yaw
+		var map_origin := Vector3.ZERO if is_orbital else p_pos
+		var yaw := 0.0 if is_orbital else display_yaw
 
 		# 1. Subtle translucent hypsometric bands (higher = lighter)
 		var topo_all: Dictionary = map_data.get("topo", {})
-		var topo: Dictionary = topo_all.get("local" if is_local else "crater", {})
+		var topo_key := "local" if is_local else ("wide" if range_mode == "wide" else "orbital")
+		var topo: Dictionary = topo_all.get(topo_key, {})
 		if topo.has("hypso_tex") and topo["hypso_tex"] is Texture2D:
 			var tex: Texture2D = topo["hypso_tex"]
 			var half_ext := float(topo.get("half_extent", 420.0))
 			var right_xz := Vector2(cos(yaw), -sin(yaw))
 			var rot_ang := atan2(right_xz.y, right_xz.x)
-			var origin_off := _world_to_map(-half_ext, -half_ext, p_pos, yaw, center_px, px_per_m)
+			var origin_off := _world_to_map(-half_ext, -half_ext, map_origin, yaw, center_px, px_per_m)
 			draw_set_transform(origin_off, rot_ang, Vector2(px_per_m, px_per_m))
 			draw_texture_rect(tex, Rect2(0.0, 0.0, half_ext * 2.0, half_ext * 2.0), false, Color(1.0, 1.0, 1.0, 0.28))
 			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
@@ -160,7 +171,7 @@ class _MapCanvas extends Control:
 			var a := lerpf(-PI * 0.45, PI * 0.45, float(i) / 24.0)
 			var rx := maxf(shadow_x, cos(a) * rim_r)
 			var rz := sin(a) * rim_r
-			sh_pts.append(_world_to_map(rx, rz, p_pos, yaw, center_px, px_per_m))
+			sh_pts.append(_world_to_map(rx, rz, map_origin, yaw, center_px, px_per_m))
 		if sh_pts.size() >= 3:
 			draw_colored_polygon(sh_pts, Color(0.02, 0.022, 0.026, 0.24))
 
@@ -172,7 +183,7 @@ class _MapCanvas extends Control:
 				minor_scr.resize(minor_world.size())
 				for i in range(minor_world.size()):
 					var wpt := minor_world[i]
-					minor_scr[i] = _world_to_map(wpt.x, wpt.y, p_pos, yaw, center_px, px_per_m)
+					minor_scr[i] = _world_to_map(wpt.x, wpt.y, map_origin, yaw, center_px, px_per_m)
 				_trace_multiline(minor_scr, 4.0, minor_halo, 1.0, minor_core)
 		if topo.has("major_segs"):
 			var major_world: PackedVector2Array = topo["major_segs"]
@@ -181,14 +192,14 @@ class _MapCanvas extends Control:
 				major_scr.resize(major_world.size())
 				for i in range(major_world.size()):
 					var wpt := major_world[i]
-					major_scr[i] = _world_to_map(wpt.x, wpt.y, p_pos, yaw, center_px, px_per_m)
+					major_scr[i] = _world_to_map(wpt.x, wpt.y, map_origin, yaw, center_px, px_per_m)
 				_trace_multiline(major_scr, 5.5, major_halo, 1.6, major_core)
 
 		# Major contour elevation labels (crisp, >= 26 px)
 		var c_bounds := Rect2(8.0, 28.0, maxf(40.0, size.x - 16.0), maxf(40.0, size.y - 36.0))
 		for lbl_item in topo.get("major_labels", []):
 			var wp: Vector2 = lbl_item["pos"]
-			var sp := _world_to_map(wp.x, wp.y, p_pos, yaw, center_px, px_per_m)
+			var sp := _world_to_map(wp.x, wp.y, map_origin, yaw, center_px, px_per_m)
 			if c_bounds.has_point(sp):
 				var el_txt := "%dM" % roundi(float(lbl_item["elev"]))
 				_draw_outlined_string(font, sp + Vector2(3.0, -3.0), el_txt, 26, Color(0.86, 0.89, 0.94, 0.92))
@@ -199,19 +210,19 @@ class _MapCanvas extends Control:
 			var poly := PackedVector2Array()
 			for pt in rim_pts:
 				var v := pt as Vector2
-				poly.append(_world_to_map(v.x, v.y, p_pos, yaw, center_px, px_per_m))
+				poly.append(_world_to_map(v.x, v.y, map_origin, yaw, center_px, px_per_m))
 			poly.append(poly[0])
 			_trace_polyline(poly, 5.5, major_halo, 1.8, Color(0.75, 0.78, 0.84, 0.85))
 		else:
-			var rim_c := _world_to_map(0.0, 0.0, p_pos, yaw, center_px, px_per_m)
+			var rim_c := _world_to_map(0.0, 0.0, map_origin, yaw, center_px, px_per_m)
 			_trace_arc(rim_c, rim_r * px_per_m, 5.5, major_halo, 1.8, Color(0.75, 0.78, 0.84, 0.85), 64)
 
-		# 5. Latest scan sweep ring (120 M, glowing trace)
+		# 5. Latest scan sweep ring (120 M, LOCAL only)
 		var sweep: Dictionary = map_data.get("sweep", {})
-		if bool(sweep.get("fresh", false)):
+		if is_local and bool(sweep.get("fresh", false)):
 			var swp_pos: Vector3 = sweep.get("pos", Vector3.ZERO)
 			var swp_r := float(sweep.get("radius", 120.0)) * px_per_m
-			var swp_c := _world_to_map(swp_pos.x, swp_pos.z, p_pos, yaw, center_px, px_per_m)
+			var swp_c := _world_to_map(swp_pos.x, swp_pos.z, map_origin, yaw, center_px, px_per_m)
 			_trace_arc(swp_c, swp_r, 5.5, Color(0.92, 0.95, 1.0, 0.12), 1.4, Color(0.88, 0.90, 0.95, 0.45), 64)
 
 		# 6. Ice zones: true radius + glowing trace + "ICE — <DIST> M" label
@@ -222,10 +233,10 @@ class _MapCanvas extends Control:
 			var zp: Vector2 = z.get("pos", Vector2.ZERO)
 			var data_r := float(z.get("radius", 24.0))
 			var zr := data_r * px_per_m
-			var zc := _world_to_map(zp.x, zp.y, p_pos, yaw, center_px, px_per_m)
+			var zc := _world_to_map(zp.x, zp.y, map_origin, yaw, center_px, px_per_m)
 			var z_dist := Vector2(zp.x - p_pos.x, zp.y - p_pos.z).length()
 			var st := str(z.get("status", "unscanned"))
-			var is_known := bool(z.get("known", false))
+			var is_known := true if not is_local else bool(z.get("known", false))
 			last_zone_draws.append({
 				"pos": zc,
 				"radius_px": zr,
@@ -260,12 +271,13 @@ class _MapCanvas extends Control:
 				placed_rects.append(z_rect)
 				_draw_outlined_string(font, Vector2(z_rect.position.x, z_rect.position.y + 22.0), z_lbl, 26, muted)
 
-		# 7. Range rings centred on PLAYER (glowing traces)
-		var rings: Array = [50.0, 100.0, 250.0] if is_local else [100.0, 250.0, 500.0]
+		# 7. Range rings centred on origin (PLAYER in LOCAL/WIDE, terrain center in ORBITAL)
+		var rings: Array = [50.0, 100.0, 250.0] if is_local else ([500.0, 1000.0, 2000.0] if range_mode == "wide" else [1000.0, 2000.0, 4000.0])
 		for ring_m in rings:
 			var r_px := float(ring_m) * px_per_m
 			_trace_arc(center_px, r_px, 4.5, ring_halo, 1.2, ring_core, 64)
-			_draw_outlined_string(font, center_px + Vector2(6.0, -r_px + 26.0), "%dM" % int(ring_m), 26, muted)
+			var r_lbl := "%dKM" % (int(ring_m) / 1000) if float(ring_m) >= 1000.0 else "%dM" % int(ring_m)
+			_draw_outlined_string(font, center_px + Vector2(6.0, -r_px + 26.0), r_lbl, 26, muted)
 
 		# 8. Asset markers (+50% glowing glyphs, distance labels, selection support)
 		var assets: Dictionary = map_data.get("assets", {})
@@ -284,7 +296,7 @@ class _MapCanvas extends Control:
 			if assets.has(k):
 				var ad: Dictionary = assets[k]
 				wp = ad.get("pos", Vector3.ZERO)
-				is_live = bool(ad.get("live", true))
+				is_live = true if not is_local else bool(ad.get("live", true))
 				age_s = float(ad.get("age_s", 0.0))
 			elif map_data.has(k):
 				wp = map_data[k]
@@ -292,7 +304,7 @@ class _MapCanvas extends Control:
 				continue
 
 			var dist_m := Vector2(wp.x - p_pos.x, wp.z - p_pos.z).length()
-			var mp := _world_to_map(wp.x, wp.z, p_pos, yaw, center_px, px_per_m)
+			var mp := _world_to_map(wp.x, wp.z, map_origin, yaw, center_px, px_per_m)
 			var base_lbl := str(m_key["lbl"])
 			last_marker_screen_pos[k] = mp
 			last_marker_distances[base_lbl] = dist_m
@@ -348,15 +360,16 @@ class _MapCanvas extends Control:
 			_draw_outlined_string(font, baseline, lbl, 26, ink if is_live else muted)
 
 		# 8b. Selected marker glowing range line + midpoint distance
+		var player_scr := _world_to_map(p_pos.x, p_pos.z, map_origin, yaw, center_px, px_per_m) if is_orbital else center_px
 		if not selected_key.is_empty() and last_marker_screen_pos.has(selected_key):
 			var sel_mp: Vector2 = last_marker_screen_pos[selected_key]
 			var sel_wp: Vector3 = last_marker_world_pos[selected_key]
 			var sel_lbl: String = last_marker_labels[selected_key]
 			var sel_dist := Vector2(sel_wp.x - p_pos.x, sel_wp.z - p_pos.z).length()
 			var brg := int(roundi(fposmod(rad_to_deg(atan2(sel_wp.x - p_pos.x, -(sel_wp.z - p_pos.z))), 360.0))) % 360
-			_trace_line(center_px, sel_mp, 7.0, hi_halo, 2.2, hi_core)
+			_trace_line(player_scr, sel_mp, 7.0, hi_halo, 2.2, hi_core)
 			_trace_arc(sel_mp, 16.0, 5.5, hi_halo, 1.8, hi_core, 24)
-			var mid_pt := (center_px + sel_mp) * 0.5 + Vector2(8.0, -6.0)
+			var mid_pt := (player_scr + sel_mp) * 0.5 + Vector2(8.0, -6.0)
 			mid_pt.x = clampf(mid_pt.x, 12.0, size.x - 110.0)
 			mid_pt.y = clampf(mid_pt.y, 32.0, size.y - 12.0)
 			_draw_outlined_string(font, mid_pt, "%d M" % roundi(sel_dist), 26, hi_core)
@@ -371,27 +384,30 @@ class _MapCanvas extends Control:
 		var nav: Dictionary = map_data.get("nav", {})
 		if bool(nav.get("has_dest", false)):
 			var nav_wp: Vector3 = nav.get("pos", Vector3.ZERO)
-			var nav_mp := _world_to_map(nav_wp.x, nav_wp.z, p_pos, yaw, center_px, px_per_m)
+			var nav_mp := _world_to_map(nav_wp.x, nav_wp.z, map_origin, yaw, center_px, px_per_m)
 			var nav_dist := Vector2(nav_wp.x - p_pos.x, nav_wp.z - p_pos.z).length()
 			var nav_lbl := str(nav.get("label", "DEST"))
 			var pulse := 0.5 + 0.5 * sin(float(Time.get_ticks_msec()) * 0.007)
 			var nav_r := 11.0 + pulse * 6.0
-			_trace_line(center_px, nav_mp, 7.0, hi_halo, 2.2, hi_core)
+			_trace_line(player_scr, nav_mp, 7.0, hi_halo, 2.2, hi_core)
 			_trace_arc(nav_mp, nav_r, 5.5, hi_halo, 2.0, Color(1.0, 1.0, 1.0, 0.70 + 0.30 * pulse), 28)
 			_trace_line(nav_mp + Vector2(-9.0, 0.0), nav_mp + Vector2(9.0, 0.0), 4.0, hi_halo, 1.6, hi_core)
 			_trace_line(nav_mp + Vector2(0.0, -9.0), nav_mp + Vector2(0.0, 9.0), 4.0, hi_halo, 1.6, hi_core)
-			var n_mid := (center_px + nav_mp) * 0.5 + Vector2(10.0, 18.0)
+			var n_mid := (player_scr + nav_mp) * 0.5 + Vector2(10.0, 18.0)
 			n_mid.x = clampf(n_mid.x, 12.0, maxf(24.0, size.x - 160.0))
 			n_mid.y = clampf(n_mid.y, 32.0, maxf(44.0, size.y - 12.0))
 			_draw_outlined_string(font, n_mid, "NAV %s · %d M" % [nav_lbl, roundi(nav_dist)], 24, hi_core)
 
-		# 9. Player arrow fixed at centre, pointing UP (glowing trace)
+		# 9. Player arrow (fixed at centre pointing UP in LOCAL/WIDE; at world pos rotated by heading in ORBITAL)
+		var p_ang := -display_yaw if is_orbital else 0.0
+		var p_fwd := Vector2(-sin(p_ang), -cos(p_ang))
+		var p_rgt := Vector2(cos(p_ang), -sin(p_ang))
 		var arrow := PackedVector2Array([
-			center_px + Vector2(0.0, -16.5),
-			center_px + Vector2(9.75, 10.5),
-			center_px + Vector2(0.0, 6.0),
-			center_px + Vector2(-9.75, 10.5),
-			center_px + Vector2(0.0, -16.5),
+			player_scr + p_fwd * 16.5,
+			player_scr - p_fwd * 10.5 + p_rgt * 9.75,
+			player_scr - p_fwd * 6.0,
+			player_scr - p_fwd * 10.5 - p_rgt * 9.75,
+			player_scr + p_fwd * 16.5,
 		])
 		draw_colored_polygon(arrow, ink)
 		_trace_polyline(arrow, 6.5, hi_halo, 2.0, hi_core)
@@ -526,21 +542,32 @@ func open_map(data: Dictionary) -> void:
 
 
 func set_range_mode(mode_name: String) -> void:
-	var m := RANGE_CRATER if mode_name == RANGE_CRATER else RANGE_LOCAL
+	var m := RANGE_LOCAL
+	if mode_name == RANGE_WIDE or mode_name == "crater":
+		m = RANGE_WIDE
+	elif mode_name == RANGE_ORBITAL:
+		m = RANGE_ORBITAL
 	_canvas.range_mode = m
 	if _range_lbl != null:
-		_range_lbl.text = "RANGE: LOCAL" if m == RANGE_LOCAL else "RANGE: CRATER"
+		_range_lbl.text = "RANGE: LOCAL 250M" if m == RANGE_LOCAL else ("RANGE: WIDE 2KM" if m == RANGE_WIDE else "RANGE: ORBITAL")
 	if _legend_lbl != null:
-		_legend_lbl.text = (
-			"LOCAL 250M · 2/10M TOPO · SWEEP 120M"
-			if m == RANGE_LOCAL
-			else "CRATER 500M · 10/50M TOPO · SWEEP 120M"
-		)
+		if m == RANGE_LOCAL:
+			_legend_lbl.text = "LOCAL 250M · 2/10M TOPO · SWEEP"
+		elif m == RANGE_WIDE:
+			_legend_lbl.text = "WIDE 2KM · 25/100M TOPO · ORBITAL SURVEY"
+		else:
+			_legend_lbl.text = "ORBITAL · FULL TERRAIN · ORBITAL SURVEY"
+	_refresh_header_readout()
 	_canvas.queue_redraw()
 
 
 func toggle_range() -> void:
-	set_range_mode(RANGE_CRATER if _canvas.range_mode == RANGE_LOCAL else RANGE_LOCAL)
+	if _canvas.range_mode == RANGE_LOCAL:
+		set_range_mode(RANGE_WIDE)
+	elif _canvas.range_mode == RANGE_WIDE:
+		set_range_mode(RANGE_ORBITAL)
+	else:
+		set_range_mode(RANGE_LOCAL)
 
 
 func select_marker(key: String) -> void:
@@ -665,7 +692,8 @@ func get_canvas_center() -> Vector2:
 
 func get_contour_samples() -> Array:
 	var topo_all: Dictionary = _canvas.map_data.get("topo", {})
-	var topo: Dictionary = topo_all.get("local" if _canvas.range_mode == RANGE_LOCAL else "crater", {})
+	var k := "local" if _canvas.range_mode == RANGE_LOCAL else ("wide" if _canvas.range_mode == RANGE_WIDE else "orbital")
+	var topo: Dictionary = topo_all.get(k, {})
 	return topo.get("major_labels", [])
 
 
@@ -696,7 +724,8 @@ func _refresh_header_readout() -> void:
 		_coord_lbl.text = "%s · %d M · BRG %03d°" % [lbl, roundi(dist_m), brg]
 	else:
 		var hdg := int(roundi(fposmod(-rad_to_deg(yaw), 360.0))) % 360
-		_coord_lbl.text = "X: %+.1f M  Z: %+.1f M  HDG %03d°" % [p.x, p.z, hdg]
+		var rng_tag := "LOCAL 250M · SWEEP" if _canvas.range_mode == RANGE_LOCAL else ("WIDE 2KM · ORBITAL SURVEY" if _canvas.range_mode == RANGE_WIDE else "ORBITAL · ORBITAL SURVEY")
+		_coord_lbl.text = "%s  |  X: %+.0f  Z: %+.0f  HDG %03d°" % [rng_tag, p.x, p.z, hdg]
 
 
 func update_map(data: Dictionary) -> void:
@@ -716,7 +745,8 @@ func close_map() -> void:
 static func precompute_topo(terrain_sampler: Callable) -> Dictionary:
 	return {
 		"local": _build_topo_range(terrain_sampler, 420.0, 12.0, 2.0, 10.0),
-		"crater": _build_topo_range(terrain_sampler, 600.0, 20.0, 10.0, 50.0),
+		"wide": _build_topo_range(terrain_sampler, 2200.0, 55.0, 25.0, 100.0),
+		"orbital": _build_topo_range(terrain_sampler, 4200.0, 100.0, 50.0, 200.0),
 	}
 
 

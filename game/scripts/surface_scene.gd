@@ -5733,6 +5733,9 @@ func set_nav_from_map(marker_key: String, px: Vector2) -> void:
 			set_nav_world(live[marker_key], str(lbl_map.get(marker_key, "ASSET")), marker_key)
 			return
 	if panel and panel.map_panel:
+		if panel.map_panel.get_range_mode() != VisorMapPanel.RANGE_LOCAL:
+			_show_refusal_hint("NAV SETPOINTS LOCAL RANGE ONLY")
+			return
 		var wp2: Vector2 = panel.map_panel.map_px_to_world(px)
 		var wy := sample_terrain_y(wp2.x, wp2.y)
 		set_nav_world(Vector3(wp2.x, wy, wp2.y), "WAYPOINT", "")
