@@ -18,7 +18,7 @@ def main():
         step("S1.1 launch_game", bool(run_res.get("bridge_ready")), f"bridge_ready={run_res.get('bridge_ready')}")
         poll_until(lambda: get_prop(mcp, ".", "active_mode") == "mission_select", 10.0, "mission_select")
 
-        inject_key(mcp, 49)  # KEY_1 -> NEW GAME
+        inject_key(mcp, 50)  # KEY_2 -> HLS CABIN (direct entry)
         poll_until(lambda: get_prop(mcp, ".", "active_mode") == "surface", 10.0, "active_mode == surface")
         step("S1.2 new_game_enter", True, "active_mode=surface")
 

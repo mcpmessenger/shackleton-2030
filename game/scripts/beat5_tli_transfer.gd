@@ -7,11 +7,14 @@ signal beat_completed(beat_id: String)
 signal handoff_to_cabin()
 signal menu_requested()
 
+enum Stage { TLI_READY, TLI_BURN, COAST_LOI, LOI_ARRIVAL }
+
 var panel: BeatPanel
 var audio: MissionAudio
 var camera_anchor := Vector3(0.0, 12.0, 66.0)
 var camera_look_at := Vector3(0.0, 12.0, 0.0)
 
+var _stage: int = Stage.TLI_READY
 var _stack: Node3D
 var _hls: Node3D
 var _orion: Node3D
@@ -27,6 +30,13 @@ var _coast_rcs_logged := false
 var _loi_logged := false
 var _handoff_done := false
 var _panel_timer: float = 0.0
+var _hud_layer: CanvasLayer = null
+var _chip_rail: VisorChipRail = null
+var _chip_status: Label = null
+var _lamp_on := false
+var _radio_on := false
+var _map_open := false
+var _scan_active := false
 
 
 func build() -> void:
@@ -86,7 +96,10 @@ func build() -> void:
 	audio = MissionAudio.new()
 	add_child(audio)
 	audio.caption_changed.connect(func(txt: String): panel.set_caption(txt))
-	audio.play_callout("b5_tli", "res://audio/wave2/mc_b5_tli.wav", "HLS Raptors lit. Translunar injection burn underway.")
+	audio.play_callout("b5_ready", "res://audio/wave2/mc_b5_tli.wav", "Docked stack aligned in Earth orbit. Ignite HLS Raptors for TLI when ready.")
+
+	_build_hud_rail()
+	_refresh_panel(0.0, 400.0, "TLI READY")
 
 	print("[FARFIELD] beat=beat5 body=earth real_r_km=6371.0 scene_r_m=360.0 dist_m=860.0 scale=1:17697")
 	print("[FARFIELD] beat=beat5 body=moon real_r_km=1737.4 scene_r_m=24.0 dist_m=905.0 scale=1:72392")
@@ -162,8 +175,104 @@ func _build_tunnel() -> void:
 	_tunnel.add_child(_hatch_glow)
 
 
+func _build_hud_rail() -> void:
+	_hud_layer = CanvasLayer.new()
+	_hud_layer.name = "Beat5HudLayer"
+	_hud_layer.layer = 12
+	add_child(_hud_layer)
+
+	var root := Control.new()
+	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hud_layer.add_child(root)
+
+	_chip_status = Label.new()
+	_chip_status.text = ""
+	_chip_status.position = Vector2(40, 730)
+	_chip_status.size = Vector2(1520, 32)
+	_chip_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_chip_status.add_theme_font_size_override("font_size", 18)
+	_chip_status.add_theme_color_override("font_color", Color(0.86, 0.88, 0.90))
+	_chip_status.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(_chip_status)
+
+	var center := CenterContainer.new()
+	center.position = Vector2(0, 768)
+	center.size = Vector2(1600, 120)
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(center)
+
+	_chip_rail = VisorChipRail.new()
+	_chip_rail.name = "Beat5ChipRail"
+	_chip_rail.chip_pressed.connect(_on_chip_pressed)
+	center.add_child(_chip_rail)
+	_refresh_chip_rail()
+
+
+func _refresh_chip_rail() -> void:
+	if _chip_rail == null:
+		return
+	var defs: Array = [
+		{"id": "scan", "icon": "radar", "label": "SCAN", "state": "active" if _scan_active else "idle"},
+		{"id": "lamp", "icon": "lamp", "label": "LAMP", "state": "active" if _lamp_on else "idle"},
+		{"id": "radio", "icon": "radio", "label": "RADIO", "state": "active" if _radio_on else "idle"},
+		{"id": "map", "icon": "map", "label": "MAP", "state": "active" if _map_open else "idle"},
+	]
+	match _stage:
+		Stage.TLI_READY:
+			defs.append({"id": "tli_burn", "icon": "hop", "label": "TLI BURN", "state": "primary"})
+		Stage.LOI_ARRIVAL:
+			defs.append({"id": "next", "icon": "rise", "label": "ENTER CABIN", "state": "primary"})
+		_:
+			defs.append({"id": "next", "icon": "rise", "label": "ENTER CABIN", "state": "idle"})
+	defs.append({"id": "menu", "icon": "grid", "label": "MENU", "state": "idle"})
+	_chip_rail.set_chips(defs)
+
+
+func _on_chip_pressed(id: String) -> void:
+	match id:
+		"tli_burn":
+			_start_tli_burn()
+		"next":
+			_trigger_handoff()
+		"menu":
+			menu_requested.emit()
+		"scan":
+			_scan_active = not _scan_active
+			if _chip_status:
+				_chip_status.text = "ORBITAL SCAN: EARTH + MOON TRAJECTORY LOCKED" if _scan_active else ""
+			_refresh_chip_rail()
+		"lamp":
+			_lamp_on = not _lamp_on
+			if _chip_status:
+				_chip_status.text = "CABIN FLOOD LAMP: ON" if _lamp_on else "CABIN FLOOD LAMP: OFF"
+			_refresh_chip_rail()
+		"radio":
+			_radio_on = not _radio_on
+			if _chip_status:
+				_chip_status.text = "COMMS RADIO: DEEP SPACE NETWORK NOMINAL" if _radio_on else ""
+			_refresh_chip_rail()
+		"map":
+			_map_open = not _map_open
+			if _chip_status:
+				_chip_status.text = "TRAJECTORY MAP: EARTH 400 KM -> SHACKLETON LLO" if _map_open else ""
+			_refresh_chip_rail()
+
+
+func _start_tli_burn() -> void:
+	if _stage != Stage.TLI_READY:
+		return
+	_stage = Stage.TLI_BURN
+	_t = 0.0
+	print("[BEAT5] TLI_IGNITION_BY_PLAYER")
+	audio.play_callout("b5_tli", "res://audio/wave2/mc_b5_tli.wav", "HLS Raptors lit. Translunar injection burn underway.")
+	_refresh_chip_rail()
+
+
 func _on_btn(id: String) -> void:
-	if id == "next":
+	if id == "tli_burn":
+		_start_tli_burn()
+	elif id == "next":
 		_trigger_handoff()
 	elif id == "menu":
 		menu_requested.emit()
@@ -179,20 +288,25 @@ func _trigger_handoff() -> void:
 
 
 func _process(delta: float) -> void:
-	_t += delta
 	_panel_timer += delta
 	var h_plume := _hls.get_node_or_null("EnginePlume") as MeshInstance3D
-	var phase := "TLI BURN"
+	var phase := "TLI READY"
 	var day_num := 0.0
-	var alt_km := 384400.0
+	var alt_km := 400.0
 
-	if _t < 9.0:
+	if _stage == Stage.TLI_READY:
+		if h_plume:
+			h_plume.visible = false
+		audio.set_rumble(0.0)
+		phase = "TLI READY"
+	elif _stage == Stage.TLI_BURN:
+		_t += delta
 		if not _tli_rcs_logged:
 			_tli_rcs_logged = true
 			_hls_rcs.fire("plus_z", "start")
 			_orion_rcs.fire("minus_z", "start")
 			audio.play_rcs_puff()
-		var u := _t / 9.0
+		var u := clampf(_t / 9.0, 0.0, 1.0)
 		if h_plume:
 			h_plume.visible = true
 			h_plume.scale = Vector3(1.15, 1.0 + 0.2 * sin(_t * 22.0), 1.15)
@@ -201,15 +315,20 @@ func _process(delta: float) -> void:
 		var ms := lerpf(1.0, 5.5, u)
 		_moon.scale = Vector3(ms, ms, ms)
 		alt_km = lerpf(400.0, 145000.0, u)
+		day_num = lerpf(0.0, 0.5, u)
 		audio.set_rumble(0.75)
 		phase = "TLI BURN"
-	elif _t < 17.0:
+		if _t >= 9.0:
+			_stage = Stage.COAST_LOI
+			_refresh_chip_rail()
+	elif _stage == Stage.COAST_LOI:
+		_t += delta
 		if not _coast_rcs_logged:
 			_coast_rcs_logged = true
 			_hls_rcs.fire("minus_z", "stop")
 			_orion_rcs.fire("plus_z", "stop")
 			audio.play_rcs_puff()
-		var u := (_t - 9.0) / 8.0
+		var u := clampf((_t - 9.0) / 8.0, 0.0, 1.0)
 		if h_plume:
 			h_plume.visible = (u > 0.72)
 		var es := lerpf(0.24, 0.12, u)
@@ -219,7 +338,7 @@ func _process(delta: float) -> void:
 		day_num = lerpf(0.5, 4.0, u)
 		alt_km = lerpf(145000.0, 100.0, u)
 		audio.set_rumble(0.60 if u > 0.72 else 0.0)
-		phase = "COAST → LOI"
+		phase = "COAST -> LOI"
 		if u > 0.78 and not _loi_logged:
 			_loi_logged = true
 			_hls_rcs.fire("plus_z", "undock")
@@ -229,29 +348,53 @@ func _process(delta: float) -> void:
 			print("[FARFIELD] beat=beat5 body=moon real_r_km=1737.4 scene_r_m=420.0 dist_m=905.0 scale=1:4137")
 			print("[BEAT5] LOI_COMPLETE alt_km=100.0")
 			audio.play_callout("b5_loi", "res://audio/wave2/mc_b5_loi.wav", "Lunar orbit insertion complete. Altitude 100 kilometers. Cleared for crew transfer.")
+		if _t >= 17.0:
+			_stage = Stage.LOI_ARRIVAL
+			if h_plume:
+				h_plume.visible = false
+			audio.set_rumble(0.0)
+			if _tunnel:
+				_tunnel.visible = true
+			_refresh_chip_rail()
 	else:
-		_trigger_handoff()
-		return
+		if h_plume:
+			h_plume.visible = false
+		audio.set_rumble(0.0)
+		day_num = 4.0
+		alt_km = 100.0
+		phase = "LOI COMPLETE"
 
 	if _panel_timer >= 0.25 and panel.visible:
 		_panel_timer = 0.0
-		panel.set_content({
-			"dialect": "spacex",
-			"title": "BEAT 5  ·  TLI, COAST & TUNNEL TRANSFER",
-			"subtitle": "DOCKED ORION + HLS STACK  ·  EARTH → LOW LUNAR ORBIT",
-			"badge": phase,
-			"metrics": [
-				{"label": "COAST DAY", "value": "DAY %.1f" % day_num},
-				{"label": "MOON DIST", "value": "%.0f KM" % alt_km},
-				{"label": "PHASE", "value": phase},
-				{"label": "NEXT", "value": "HLS CABIN"},
-			],
-			"bars": [
-				{"label": "TRANSLUNAR PROGRESS", "pct": clampf(_t / 24.0 * 100.0, 0.0, 100.0), "text": "%.0f%%" % clampf(_t / 24.0 * 100.0, 0.0, 100.0)},
-			],
-			"buttons": [
-				{"id": "next", "label": "BOARD HLS CABIN NOW", "rect": Rect2(24, 214, 444, 46), "accent": _loi_logged},
-				{"id": "menu", "label": "MISSION SELECT", "rect": Rect2(492, 214, 444, 46)},
-			],
-			"status_line": "SCALED FAR-FIELD LOGGED · DOCKING TUNNEL TO WAVE 1 CABIN",
-		})
+		_refresh_panel(day_num, alt_km, phase)
+
+
+func _refresh_panel(day_num: float, alt_km: float, phase: String) -> void:
+	if panel == null:
+		return
+	var primary_btn: Dictionary
+	if _stage == Stage.TLI_READY:
+		primary_btn = {"id": "tli_burn", "label": "IGNITE TLI BURN", "rect": Rect2(24, 214, 444, 46), "accent": true}
+	else:
+		primary_btn = {"id": "next", "label": "BOARD HLS CABIN NOW", "rect": Rect2(24, 214, 444, 46), "accent": _loi_logged}
+	var prog := 0.0 if _stage == Stage.TLI_READY else (100.0 if _stage == Stage.LOI_ARRIVAL else clampf(_t / 17.0 * 100.0, 0.0, 100.0))
+	panel.set_content({
+		"dialect": "spacex",
+		"title": "BEAT 5  ·  TLI, COAST & TUNNEL TRANSFER",
+		"subtitle": "DOCKED ORION + HLS STACK  ·  EARTH -> LOW LUNAR ORBIT",
+		"badge": phase,
+		"metrics": [
+			{"label": "COAST DAY", "value": "DAY %.1f" % day_num},
+			{"label": "MOON DIST", "value": "%.0f KM" % alt_km},
+			{"label": "PHASE", "value": phase},
+			{"label": "NEXT", "value": "HLS CABIN"},
+		],
+		"bars": [
+			{"label": "TRANSLUNAR PROGRESS", "pct": prog, "text": "%.0f%%" % prog},
+		],
+		"buttons": [
+			primary_btn,
+			{"id": "menu", "label": "MISSION SELECT", "rect": Rect2(492, 214, 444, 46)},
+		],
+		"status_line": "PLAYER-OPERATED TLI · DOCKING TUNNEL TO WAVE 1 CABIN",
+	})

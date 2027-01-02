@@ -9,7 +9,7 @@ func test_parked_beats_are_blocked_and_active_beats_admitted() -> void:
 
 	assert_str(main_node.active_mode).is_equal("mission_select")
 
-	for parked in ["mission_control", "beat4", "beat5"]:
+	for parked in ["mission_control"]:
 		main_node._enter_mode(parked, false)
 		assert_str(main_node.active_mode).override_failure_message(
 			"Parked mode '%s' should stay at mission_select" % parked

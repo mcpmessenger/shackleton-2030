@@ -96,13 +96,13 @@ func _refresh_panel() -> void:
 	if not panel:
 		return
 	var btns := [
-		{"id": "new_game", "label": "1  ·  NEW GAME  ·  HLS SHACKLETON  (CABIN → DESCENT → SURFACE)", "sub": "Active spine: Float Cabin → Powered Descent → Surface Mining Loop", "rect": Rect2(26, 84, 908, 86), "primary": true},
-		{"id": "cabin", "label": "2  ·  HLS CABIN", "sub": "Direct: wake & zero-G float", "rect": Rect2(26, 186, 292, 86)},
+		{"id": "beat4", "label": "1  ·  NEW GAME  ·  ORION → TANKER → TLI → SHACKLETON", "sub": "Full Mission: Orion Launch → Orbital Refueling → TLI → Descent → Surface", "rect": Rect2(26, 84, 908, 86), "primary": true},
+		{"id": "cabin", "label": "2  ·  HLS CABIN", "sub": "Direct: Float Cabin wake & descent", "rect": Rect2(26, 186, 292, 86)},
 		{"id": "descent", "label": "3  ·  POWERED DESCENT", "sub": "Direct: 1,000 m → Shackleton Rim", "rect": Rect2(334, 186, 292, 86)},
 		{"id": "surface", "label": "4  ·  SURFACE / EVA", "sub": "Direct: airlock, elevator & rover", "rect": Rect2(642, 186, 292, 86)},
 		{"id": "mission_control", "label": "5  ·  MISSION CONTROL", "sub": "Prologue · Parked", "rect": Rect2(26, 326, 292, 82), "disabled": true},
-		{"id": "beat4", "label": "6  ·  ORION RIDE", "sub": "Prologue · Parked", "rect": Rect2(334, 326, 292, 82), "disabled": true},
-		{"id": "beat5", "label": "7  ·  TLI, COAST & TRANSFER", "sub": "Prologue · Parked", "rect": Rect2(642, 326, 292, 82), "disabled": true},
+		{"id": "beat4_solo", "label": "6  ·  ORION RIDE + REFUEL", "sub": "Prologue: Capsule, Launch & Tanker", "rect": Rect2(334, 326, 292, 82)},
+		{"id": "beat5", "label": "7  ·  TLI BURN & TRANSFER", "sub": "Prologue: TLI Burn → HLS Cabin", "rect": Rect2(642, 326, 292, 82)},
 	]
 	for b in btns:
 		if str(b.get("id", "")) == _parked_notice_id:
@@ -161,7 +161,11 @@ func _process(delta: float) -> void:
 
 
 func _on_button(btn_id: String) -> void:
-	if btn_id == "new_game" or btn_id == "full":
+	if btn_id == "new_game" or btn_id == "full" or btn_id == "beat4":
+		beat_selected.emit("beat4", true)
+	elif btn_id == "beat4_solo":
+		beat_selected.emit("beat4", false)
+	elif btn_id == "cabin":
 		beat_selected.emit("cabin", true)
 	else:
 		beat_selected.emit(btn_id, false)

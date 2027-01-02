@@ -39,6 +39,16 @@ var _pitch_max := -999.0
 var _roll_min := 999.0
 var _roll_max := -999.0
 
+# Player-operated prologue state (v0.32.0 Item 2)
+var _stage := "ORION_BELTED"   # ORION_BELTED -> ASCENT -> ORBIT_READY -> DOCKING -> DOCKED_TANKER -> TRANSFERRING -> REFUEL_COMPLETE -> UNDOCKED
+var _stage_t := 0.0
+var _is_belted := true
+var _lamp_on := true
+var _fuel_pct := 0.0
+var _hud_layer: CanvasLayer = null
+var _chip_rail: VisorChipRail = null
+var _hud_status_lbl: Label = null
+
 
 func build() -> void:
 	name = "Beat4_Orion"
@@ -134,7 +144,87 @@ func build() -> void:
 	audio.caption_changed.connect(func(txt: String): panel.set_caption(txt))
 
 	print("[FARFIELD] beat=beat4 body=earth real_r_km=6371.0 scene_r_m=520.0 dist_m=895.0 scale=1:12252")
-	_set_phase("LIFTOFF")
+	_build_hud_rail()
+	_set_phase("ORION_BELTED")
+
+
+func _build_hud_rail() -> void:
+	_hud_layer = CanvasLayer.new()
+	_hud_layer.layer = 12
+	add_child(_hud_layer)
+	var root := Control.new()
+	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hud_layer.add_child(root)
+	_hud_status_lbl = VisorTheme.label("ORION CM · BELTED · CLICK LAUNCH TO IGNITE", 20, VisorTheme.INK, true)
+	_hud_status_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_hud_status_lbl.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	_hud_status_lbl.offset_top = -126
+	_hud_status_lbl.offset_bottom = -96
+	root.add_child(_hud_status_lbl)
+	_chip_rail = VisorChipRail.new()
+	_chip_rail.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	_chip_rail.offset_left = -360
+	_chip_rail.offset_right = 360
+	_chip_rail.offset_top = -90
+	_chip_rail.offset_bottom = -22
+	_chip_rail.chip_pressed.connect(_on_chip_pressed)
+	root.add_child(_chip_rail)
+	_refresh_chip_rail()
+
+
+func _refresh_chip_rail() -> void:
+	if _chip_rail == null:
+		return
+	var chips: Array = []
+	if _is_belted:
+		chips.append({"id": "unbuckle", "icon": "exit", "label": "UNBUCKLE", "state": "primary"})
+	else:
+		chips.append({"id": "buckle", "icon": "exit", "label": "BUCKLE", "state": "idle"})
+	if _stage == "ORION_BELTED":
+		chips.append({"id": "launch", "icon": "hop", "label": "LAUNCH", "state": "primary"})
+	elif _stage == "ORBIT_READY":
+		chips.append({"id": "dock", "icon": "radar", "label": "DOCK", "state": "primary"})
+	elif _stage == "DOCKED_TANKER":
+		chips.append({"id": "transfer_fuel", "icon": "drop", "label": "TRANSFER", "state": "primary"})
+	elif _stage == "REFUEL_COMPLETE":
+		chips.append({"id": "undock", "icon": "exit", "label": "UNDOCK", "state": "primary"})
+	elif _stage == "UNDOCKED":
+		chips.append({"id": "next", "label": "TLI", "icon": "hop", "state": "primary"})
+	# Standard 5 vc100 chips (max 7 total)
+	if chips.size() <= 2:
+		chips.append({"id": "scan", "icon": "radar", "label": "SCAN", "state": "idle"})
+		chips.append({"id": "lamp", "icon": "lamp", "label": "LAMP", "state": "active" if _lamp_on else "idle"})
+		chips.append({"id": "radio", "icon": "mic", "label": "RADIO", "state": "idle"})
+		chips.append({"id": "map", "icon": "radar", "label": "MAP", "state": "idle"})
+		chips.append({"id": "menu", "icon": "grid", "label": "MENU", "state": "idle"})
+	_chip_rail.set_chips(chips)
+
+
+func _on_chip_pressed(cid: String) -> void:
+	if cid == "unbuckle":
+		_is_belted = false
+		if _hud_status_lbl: _hud_status_lbl.text = "UNBUCKLED IN ORION CM · CLICK BUCKLE OR LAUNCH"
+		_refresh_chip_rail()
+	elif cid == "buckle":
+		_is_belted = true
+		if _hud_status_lbl: _hud_status_lbl.text = "BELTED IN ORION CM · READY FOR LAUNCH"
+		_refresh_chip_rail()
+	elif cid == "lamp":
+		_lamp_on = not _lamp_on
+		var fl := capsule.get_node_or_null("Lights/CabinFore") as Light3D
+		if fl: fl.visible = _lamp_on
+		_refresh_chip_rail()
+	elif cid == "scan":
+		if _hud_status_lbl: _hud_status_lbl.text = "ORION TELEMETRY NOMINAL · STAGE: %s · FUEL: %.0f%%" % [_stage, _fuel_pct]
+	elif cid == "radio":
+		if audio: audio.play_callout("b4_radio", "res://audio/wave2/mc_b4_meco.wav", "Houston: Orion flight loop nominal.", "BEAT4")
+	elif cid == "map":
+		if _hud_status_lbl: _hud_status_lbl.text = "ORBITAL TRACK: LEO → TANKER RENDEZVOUS (FUEL %.0f%%)" % _fuel_pct
+	elif cid == "menu" or cid == "__menu":
+		menu_requested.emit()
+	else:
+		_on_btn(cid)
 
 
 func _spawn_orion_crew() -> void:
@@ -168,7 +258,33 @@ static func _disable_crew_shadows(astro: Node3D) -> void:
 
 
 func _on_btn(id: String) -> void:
-	if id == "next":
+	if id == "launch" and _stage == "ORION_BELTED":
+		_is_belted = true
+		_stage = "ASCENT"
+		_stage_t = 0.0
+		_set_phase("LIFTOFF")
+		_refresh_chip_rail()
+		print("[BEAT4] PLAYER_LAUNCH")
+	elif id == "dock" and _stage == "ORBIT_READY":
+		_stage = "DOCKING"
+		_stage_t = 0.0
+		_set_phase("HLS_REVEAL")
+		_refresh_chip_rail()
+		print("[BEAT4] PLAYER_DOCK_START")
+	elif id == "transfer_fuel" and _stage == "DOCKED_TANKER":
+		_stage = "TRANSFERRING"
+		_stage_t = 0.0
+		_refresh_chip_rail()
+		print("[BEAT4] PLAYER_FUEL_TRANSFER_START")
+	elif id == "undock" and _stage == "REFUEL_COMPLETE":
+		_stage = "UNDOCKED"
+		_stage_t = 0.0
+		if _hls_target:
+			_hls_target.position = Vector3(0.0, 1.50, -72.0)
+		_refresh_chip_rail()
+		print("[BEAT4] PLAYER_UNDOCK fuel=%.0f%%" % _fuel_pct)
+		if _hud_status_lbl: _hud_status_lbl.text = "TANKER UNDOCKED · FUEL 100% · PROCEED TO TLI"
+	elif id == "next":
 		next_requested.emit()
 	elif id == "menu":
 		menu_requested.emit()
@@ -207,18 +323,18 @@ func _set_phase(p: String) -> void:
 
 func _process(delta: float) -> void:
 	_t += delta
+	_stage_t += delta
 	_panel_timer += delta
 	_look_timer += delta
-	var phase := "LIFTOFF"
+	var phase := _stage
 	var met_str := "00:00"
 	var range_m := 80.0
 	var closure := 0.0
-	var badge := "ASCENT"
+	var badge := _stage
 
-	# Update crew head look targets: clear during ascent & HARD DOCK; track player during coast & approach
 	if _look_timer >= 0.15:
 		_look_timer = 0.0
-		var track_player := (_t >= 10.0 and _t < 24.0)
+		var track_player := (_stage in ["ORBIT_READY", "DOCKING"])
 		var player_eye := capsule.to_global(Vector3(0.34, 1.16, -0.04))
 		for c in _crew:
 			var a: Node3D = c["node"]
@@ -227,114 +343,103 @@ func _process(delta: float) -> void:
 			else:
 				a.call("clear_look_target")
 
-	if _t < 5.0:
-		var u := _t / 5.0
-		_set_cap_state("ascent")
-		var pitch := lerpf(90.0, 56.0, u)
-		var roll := lerpf(0.0, 14.0, u)
-		var yaw := lerpf(90.0, 92.0, u)
-		capsule.call("set_attitude", pitch, roll, yaw)
-		_pitch_min = minf(_pitch_min, pitch); _pitch_max = maxf(_pitch_max, pitch)
-		_roll_min = minf(_roll_min, roll); _roll_max = maxf(_roll_max, roll)
-		_env.background_color = Color(0.24, 0.44, 0.78).lerp(Color(0.05, 0.12, 0.28), u)
-		audio.set_rumble(0.90)
-		met_str = "00:%02d" % int(u * 58.0)
-		phase = "LIFTOFF"
-		badge = "SLS ASCENT"
-	elif _t < 10.0:
-		var u := (_t - 5.0) / 5.0
-		_set_cap_state("ascent")
-		var pitch := lerpf(56.0, 22.0, u)
-		var roll := lerpf(14.0, 2.0, u)
-		capsule.call("set_attitude", pitch, roll, 92.0)
-		_pitch_min = minf(_pitch_min, pitch); _pitch_max = maxf(_pitch_max, pitch)
-		_roll_min = minf(_roll_min, roll); _roll_max = maxf(_roll_max, roll)
-		if not _clip_sep_played:
-			_clip_sep_played = true
-			capsule.call("play_camera_feed", "booster_sep")
-		_env.background_color = Color(0.05, 0.12, 0.28).lerp(Color(0.002, 0.004, 0.008), u)
-		audio.set_rumble(0.45)
-		met_str = "02:12" if u < 0.2 else "05:%02d" % int(u * 50.0)
-		phase = "SRB_SEP"
-		badge = "SRB SEP 02:12"
-	elif _t < 14.0:
-		if not _att_logged:
-			_att_logged = true
-			print("[BEAT4] ATTITUDE_RANGE pitch=%.1f..%.1f roll=%.1f..%.1f" % [_pitch_min, _pitch_max, _roll_min, _roll_max])
-		_set_cap_state("coast")
-		capsule.call("set_attitude", 18.0, 0.0, 90.0)
-		_earth.visible = true
+	if _stage == "ORION_BELTED":
+		_set_cap_state("pad")
+		capsule.call("set_attitude", 90.0, 0.0, 90.0)
+		_env.background_color = Color(0.24, 0.44, 0.78)
 		audio.set_rumble(0.0)
-		met_str = "08:00"
-		phase = "MECO"
-		badge = "ZERO-G · MECO"
-	elif _t < 24.0:
-		var u := (_t - 14.0) / 10.0
-		_set_cap_state("docked")
+		badge = "PAD · BELTED" if _is_belted else "PAD · UNBUCKLED"
+	elif _stage == "ASCENT":
+		var u := clampf(_stage_t / 4.0, 0.0, 1.0)
+		_set_cap_state("ascent")
+		capsule.call("set_attitude", lerpf(90.0, 18.0, u), lerpf(0.0, 10.0, sin(u * PI)), 90.0)
+		_env.background_color = Color(0.24, 0.44, 0.78).lerp(Color(0.002, 0.004, 0.008), u)
+		audio.set_rumble(0.85 * (1.0 - u))
+		met_str = "00:%02d" % int(u * 58.0)
+		badge = "SLS ASCENT"
+		if u >= 0.5 and _last_phase != "SRB_SEP":
+			_set_phase("SRB_SEP")
+		if u >= 1.0:
+			_stage = "ORBIT_READY"
+			_stage_t = 0.0
+			_set_phase("MECO")
+			_hls_target.visible = true
+			_hls_target.position = Vector3(2.1, 1.50, -134.4)
+			_refresh_chip_rail()
+			if _hud_status_lbl: _hud_status_lbl.text = "IN ORBIT · TANKER STARSHIP AT 80M · CLICK DOCK"
+	elif _stage == "ORBIT_READY":
+		_set_cap_state("coast")
 		capsule.call("set_attitude", 0.0, 0.0, 90.0)
 		_earth.visible = true
 		_hls_target.visible = true
-		if not _approach_rcs_logged and _hls_rcs:
-			_approach_rcs_logged = true
-			_hls_rcs.fire("minus_z", "start")
-			audio.play_rcs_puff()
-		if u >= 0.85 and not _brake_rcs_logged and _hls_rcs:
-			_brake_rcs_logged = true
-			_hls_rcs.fire("plus_z", "stop")
-			audio.play_rcs_puff()
-		range_m = lerpf(80.0, 4.0, u)
-		closure = 7.6 if u < 0.85 else 1.2
-		# Approach along WindowReveal -Z / docking axis until HLS nose collar reaches Orion z = -2.30
-		var ax := lerpf(1.4, 0.0, u)
-		var ay := lerpf(-1.0, 0.0, u)
-		var ar := lerpf(0.8, 0.0, u)
-		capsule.call("set_dock_telemetry", range_m, closure, ax, ay, ar)
-		# With rotation (+90,0,0), HLS base at y=0..52.1 points its nose (+Y) toward +Z; place base at z = -(54.4 + range_m)
-		# so the nose collar (at local +52.1) reaches world z = -2.30 at range_m = 0!
-		_hls_target.position = Vector3(ax * 1.5, 1.50 + ay * 1.2, -(54.4 + range_m))
-		_hls_target.rotation_degrees = Vector3(90.0, 0.0, ar)
-		if range_m <= 80.0 and not _reveal_80_logged:
-			_reveal_80_logged = true
-			print("[BEAT4] HLS_WINDOW_REVEAL range_m=%.1f" % range_m)
-		if range_m <= 18.0 and not _reveal_18_logged:
-			_reveal_18_logged = true
-			print("[BEAT4] HLS_WINDOW_REVEAL range_m=%.1f" % range_m)
-		met_str = "01:14:%02d" % int(u * 55.0)
-		phase = "HLS_REVEAL"
-		badge = "PROX OPS"
-	else:
+		range_m = 80.0
+		badge = "TANKER RENDEZVOUS"
+	elif _stage == "DOCKING":
+		var u := clampf(_stage_t / 3.5, 0.0, 1.0)
 		_set_cap_state("docked")
+		_earth.visible = true
 		_hls_target.visible = true
-		_hls_target.position = Vector3(0.0, 1.50, -54.4)   # Nose collar mated at z = -2.30!
-		_hls_target.rotation_degrees = Vector3(90.0, 0.0, 0.0)
-		capsule.call("set_dock_telemetry", 0.0, 0.0, 0.0, 0.0, 0.0)
+		range_m = lerpf(80.0, 0.0, u)
+		closure = 2.4
+		_hls_target.position = Vector3(lerpf(2.1, 0.0, u), 1.50, -(54.4 + range_m))
+		capsule.call("set_dock_telemetry", range_m, closure, 0.0, 0.0, 0.0)
+		badge = "DOCKING"
+		if u >= 1.0:
+			_stage = "DOCKED_TANKER"
+			_stage_t = 0.0
+			_set_phase("CAPTURE")
+			_refresh_chip_rail()
+			if _hud_status_lbl: _hud_status_lbl.text = "TANKER MATED · CLICK TRANSFER TO REFUEL"
+	elif _stage == "DOCKED_TANKER":
 		range_m = 0.0
-		closure = 0.0
-		met_str = "01:28:10"
-		phase = "CAPTURE"
-		badge = "HARD CAPTURE"
-		if not _completed:
+		badge = "DOCKED · READY"
+	elif _stage == "TRANSFERRING":
+		var u := clampf(_stage_t / 3.0, 0.0, 1.0)
+		_fuel_pct = u * 100.0
+		range_m = 0.0
+		badge = "REFUELING %.0f%%" % _fuel_pct
+		if u >= 1.0:
+			_fuel_pct = 100.0
+			_stage = "REFUEL_COMPLETE"
 			_completed = true
-			print("[BEAT4] COMPLETE leak_check=nominal hls_computer_spoke=false")
-			beat_completed.emit("beat4")
+			_refresh_chip_rail()
+			if audio: audio.play_callout("b4_refuel_done", "res://audio/wave2/mc_b4_capture.wav", "Propellant transfer 100%. Cleared to undock.", "BEAT4")
+			if _hud_status_lbl: _hud_status_lbl.text = "FUEL 100% · CLICK UNDOCK TO SEPARATE"
+	elif _stage == "REFUEL_COMPLETE":
+		range_m = 0.0
+		badge = "FUEL 100%"
+	elif _stage == "UNDOCKED":
+		range_m = 18.0
+		badge = "UNDOCKED · TLI READY"
 
-	_set_phase(phase)
-	if _panel_timer >= 0.25:
+	if _panel_timer >= 0.20:
 		_panel_timer = 0.0
+		var btns := []
+		if _stage == "ORION_BELTED":
+			btns.append({"id": "launch", "label": "IGNITE SLS & LAUNCH", "rect": Rect2(24, 152, 444, 52), "accent": true})
+		elif _stage == "ORBIT_READY":
+			btns.append({"id": "dock", "label": "DOCK WITH HLS TANKER", "rect": Rect2(24, 152, 444, 52), "accent": true})
+		elif _stage == "DOCKED_TANKER":
+			btns.append({"id": "transfer_fuel", "label": "TRANSFER PROPELLANT (0%)", "rect": Rect2(24, 152, 444, 52), "accent": true})
+		elif _stage == "REFUEL_COMPLETE":
+			btns.append({"id": "undock", "label": "UNDOCK TANKER", "rect": Rect2(24, 152, 444, 52), "accent": true})
+		elif _stage == "UNDOCKED":
+			btns.append({"id": "next", "label": "PROCEED: TLI BURN", "rect": Rect2(24, 152, 444, 52), "accent": true})
+		btns.append({"id": "menu", "label": "MISSION SELECT", "rect": Rect2(492, 152, 444, 52)})
 		panel.set_content({
 			"dialect": "nasa",
-			"title": "ORION CM  ·  FD-1",
-			"subtitle": "CAPSULE INTEGRATED · MC LOOP ONLY",
+			"title": "ORION CM · PROLOGUE",
+			"subtitle": "LAUNCH → TANKER REFUEL → UNDOCK",
 			"badge": badge,
 			"metrics": [
 				{"label": "MET", "value": "T+" + met_str},
-				{"label": "RANGE", "value": "%.1f M" % range_m},
-				{"label": "CLOSURE", "value": "%.1f M/S" % closure},
-				{"label": "LEAK CHECK", "value": "NOMINAL" if _completed else "PENDING"},
+				{"label": "TANKER RNG", "value": "%.1f M" % range_m},
+				{"label": "BELT", "value": "LOCKED" if _is_belted else "FREE"},
+				{"label": "FUEL GAUGE", "value": "%.0f%%" % _fuel_pct},
 			],
-			"buttons": [
-				{"id": "next", "label": "NEXT: BEAT 5 (TLI + TRANSFER)", "rect": Rect2(24, 152, 444, 52), "accent": _completed},
-				{"id": "menu", "label": "MISSION SELECT", "rect": Rect2(492, 152, 444, 52)},
+			"bars": [
+				{"label": "TANKER PROPELLANT TRANSFER", "pct": _fuel_pct, "text": "%.0f%%" % _fuel_pct},
 			],
-			"status_line": "ORION CAPSULE · NO SHIP COMPUTER",
+			"buttons": btns,
+			"status_line": "PLAYER-OPERATED · ORION → TANKER → TLI",
 		})

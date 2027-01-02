@@ -265,7 +265,7 @@ func _align_menu_camera(anchor: Vector3, look_tgt: Vector3) -> void:
 
 
 func _enter_mode(mode: String, is_full_run: bool, from_beat5: bool = false) -> void:
-	if mode == "mission_control" or mode == "beat4" or mode == "beat5":
+	if mode == "mission_control":
 		print("[GAME] BLOCKED parked=%s" % mode)
 		if active_scene and active_scene.has_method("show_parked_notice"):
 			active_scene.call("show_parked_notice", mode)
@@ -381,7 +381,7 @@ func _enter_mode(mode: String, is_full_run: bool, from_beat5: bool = false) -> v
 		var b5 := Beat5TliTransfer.new()
 		add_child(b5)
 		b5.build()
-		b5.handoff_to_cabin.connect(func(): _enter_mode("cabin", full_run, true))
+		b5.handoff_to_cabin.connect(func(): _enter_mode("cabin", true, false))
 		b5.menu_requested.connect(func(): _enter_mode("mission_select", false))
 		active_scene = b5
 		_align_menu_camera(b5.camera_anchor, b5.camera_look_at)
@@ -806,8 +806,8 @@ func _input(event: InputEvent) -> void:
 		elif active_mode == "cabin" and kc == KEY_F and rig and rig.camera.global_position.distance_to(Vector3(0.0, 0.35, 1.10)) <= 2.4:
 			_begin_descent("hatch")
 		elif active_mode == "mission_select":
-			if kc == KEY_1: _enter_mode("cabin", true)
-			elif kc == KEY_2: _enter_mode("cabin", false)
+			if kc == KEY_1: _enter_mode("beat4", true)
+			elif kc == KEY_2: _enter_mode("cabin", true)
 			elif kc == KEY_3: _enter_mode("descent", false)
 			elif kc == KEY_4: _enter_mode("surface", false)
 			elif kc == KEY_5: _enter_mode("mission_control", false)

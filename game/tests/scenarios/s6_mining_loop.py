@@ -177,8 +177,8 @@ def main():
         run_id = res.get("id")
         poll_until(lambda: get_prop(mcp, ".", "active_mode") == "mission_select", 10.0, "mission_select")
 
-        # S6.1 Enter: NEW GAME (1) -> wake -> descent -> unbuckle -> Deck 1 -> Deck 2 -> Airlock -> Elevator -> Surface
-        inject_key(mcp, KEY_1)
+        # S6.1 Enter: HLS CABIN (2) -> wake -> descent -> unbuckle -> Deck 1 -> Deck 2 -> Airlock -> Elevator -> Surface
+        inject_key(mcp, 50)
         poll_until(lambda: get_prop(mcp, ".", "active_mode") == "surface", 10.0, "surface")
         reserves = get_prop(mcp, "SurfaceScene", "_loop:site_reserves")
         assert isinstance(reserves, dict) and len(reserves) == 4, f"Expected 4 site reserves, got {reserves}"
