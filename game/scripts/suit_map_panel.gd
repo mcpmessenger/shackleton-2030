@@ -554,9 +554,9 @@ func set_range_mode(mode_name: String) -> void:
 		if m == RANGE_LOCAL:
 			_legend_lbl.text = "LOCAL 250M · 2/10M TOPO · SWEEP"
 		elif m == RANGE_WIDE:
-			_legend_lbl.text = "WIDE 2KM · 25/100M TOPO · ORBITAL SURVEY"
+			_legend_lbl.text = "WIDE 2KM · 25/100M TOPO · ORBITAL SURVEY (LRO)"
 		else:
-			_legend_lbl.text = "ORBITAL · FULL TERRAIN · ORBITAL SURVEY"
+			_legend_lbl.text = "ORBITAL · FULL TERRAIN · ORBITAL SURVEY (LRO)"
 	_refresh_header_readout()
 	_canvas.queue_redraw()
 

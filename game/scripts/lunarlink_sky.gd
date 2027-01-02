@@ -6,10 +6,17 @@ extends Node3D
 const SKY_RADIUS_M := 2800.0
 const CONSTELLATION_COUNT := 9
 const TRAIN_COUNT := 6
-const TOTAL_SATS := 15
+const HERITAGE_COUNT := 3
+const TOTAL_SATS := 18
 const ORBIT_PERIOD_S := 180.0
 const TRAIN_PERIOD_S := 240.0
+const HERITAGE_PERIOD_S := 7200.0
 const TRAIN_SPACING_RAD := 0.042 # ~2.4 deg along track
+const HERITAGE_DEFS := [
+	{"name": "LRO", "raan_deg": 12.0, "incl_deg": 89.2, "phase0_deg": 84.0},
+	{"name": "CHANDRAYAAN-2", "raan_deg": 72.0, "incl_deg": 89.8, "phase0_deg": 65.0},
+	{"name": "DANURI", "raan_deg": 135.0, "incl_deg": 89.5, "phase0_deg": 115.0},
+]
 
 var sky_clock_s: float = 0.0
 var _core_mm: MultiMesh
@@ -18,6 +25,7 @@ var _sat_positions: Array[Vector3] = []
 var _visible_count: int = 0
 var _constellation_visible: int = 0
 var _train_visible: int = 0
+var _heritage_visible: int = 0
 
 
 func _ready() -> void:
@@ -135,12 +143,33 @@ func _update_orbits(t_s: float) -> void:
 
 	_constellation_visible = vis_c
 	_train_visible = vis_t
-	_visible_count = vis_c + vis_t
+	var vis_h := 0
+	for h_i in range(HERITAGE_COUNT):
+		var hd: Dictionary = HERITAGE_DEFS[h_i]
+		var idx := CONSTELLATION_COUNT + TRAIN_COUNT + h_i
+		var raan := deg_to_rad(float(hd["raan_deg"]))
+		var incl := deg_to_rad(float(hd["incl_deg"]))
+		var phase := deg_to_rad(float(hd["phase0_deg"])) + (TAU / HERITAGE_PERIOD_S) * t_s
+		var pos := _orbit_pos(incl, raan, phase)
+		_sat_positions[idx] = pos
+		# Sunlit overhead; eclipsed when below horizon or deep in lunar shadow
+		var in_shadow_cone := (pos.x > 650.0 and pos.y < 520.0)
+		var above := pos.y > 0.0 and not in_shadow_cone
+		if above:
+			vis_h += 1
+		var zenith_sc := lerpf(0.75, 1.35, clampf(pos.y / SKY_RADIUS_M, 0.0, 1.0)) if above else 0.001
+		var xf := Transform3D(Basis.from_scale(Vector3.ONE * zenith_sc), pos if above else Vector3(0.0, -500.0, 0.0))
+		_core_mm.set_instance_transform(idx, xf)
+		_halo_mm.set_instance_transform(idx, xf)
+	_heritage_visible = vis_h
+	_visible_count = vis_c + vis_t + vis_h
 
 
 func get_link_text() -> String:
 	if _visible_count <= 0:
 		return "LUNARLINK · NO PASS"
+	if _heritage_visible > 0:
+		return "LUNARLINK · %d SATS (+%d HERITAGE)" % [_visible_count, _heritage_visible]
 	return "LUNARLINK · %d SATS" % _visible_count
 
 
@@ -148,7 +177,12 @@ func get_visible_satellites() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for i in range(_sat_positions.size()):
 		var p: Vector3 = _sat_positions[i]
-		if p.y > 0.0:
+		if i >= CONSTELLATION_COUNT + TRAIN_COUNT:
+			var in_shadow_cone := (p.x > 650.0 and p.y < 520.0)
+			if p.y > 0.0 and not in_shadow_cone:
+				var h_idx := i - (CONSTELLATION_COUNT + TRAIN_COUNT)
+				out.append({"name": str(HERITAGE_DEFS[h_idx]["name"]), "pos": p})
+		elif p.y > 0.0:
 			out.append({"name": "LUNARLINK-%02d" % (i + 1), "pos": p})
 	return out
 
