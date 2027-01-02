@@ -1082,6 +1082,78 @@ func _extract_glb_mesh(res_path: String) -> Mesh:
 	return found
 
 
+func _spawn_kit_prop(parent: Node3D, kit_path: String, mesh_name: String, pos: Vector3, yaw_deg: float = 0.0, scl: Vector3 = Vector3.ONE, layer_mask: int = 4, cast_shadows: bool = false) -> Node3D:
+	var ps := ResourceLoader.load(kit_path) as PackedScene
+	if ps == null:
+		return null
+	var kit := ps.instantiate() as Node3D
+	if kit == null:
+		return null
+	var target := kit.find_child(mesh_name, true, false) as Node3D
+	if target == null:
+		kit.queue_free()
+		return null
+	var dup := target.duplicate() as Node3D
+	kit.queue_free()
+	if dup == null:
+		return null
+	dup.position = pos
+	dup.rotation_degrees = Vector3(0.0, yaw_deg, 0.0)
+	dup.scale = scl
+	parent.add_child(dup)
+	if layer_mask > 0:
+		_set_layer_recursive(dup, layer_mask)
+	var shadow_mode := GeometryInstance3D.SHADOW_CASTING_SETTING_ON if cast_shadows else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var stack: Array[Node] = [dup]
+	while not stack.is_empty():
+		var cur: Node = stack.pop_back()
+		if cur is MeshInstance3D:
+			(cur as MeshInstance3D).cast_shadow = shadow_mode
+		for c in cur.get_children():
+			stack.append(c)
+	return dup
+
+
+func _configure_fx_additive(node: Node3D, is_billboard: bool = false) -> void:
+	if node == null:
+		return
+	var stack: Array[Node] = [node]
+	while not stack.is_empty():
+		var cur: Node = stack.pop_back()
+		if cur is MeshInstance3D:
+			var mi := cur as MeshInstance3D
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			if mi.mesh:
+				for si in range(mi.mesh.get_surface_count()):
+					var src_mat := mi.get_active_material(si)
+					if src_mat is StandardMaterial3D:
+						var m := (src_mat as StandardMaterial3D).duplicate() as StandardMaterial3D
+						m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+						m.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+						m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+						m.cull_mode = BaseMaterial3D.CULL_DISABLED
+						if is_billboard:
+							m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+							m.billboard_keep_scale = true
+						mi.set_surface_override_material(si, m)
+		for c in cur.get_children():
+			stack.append(c)
+
+
+func _attach_floodlight_cones(tower: Node3D) -> void:
+	if tower == null:
+		return
+	for lx in [-0.40, 0.40]:
+		var pivot := Node3D.new()
+		pivot.name = "LampConePivot"
+		pivot.position = Vector3(lx, 4.84, 0.19)
+		# Aim +Z and 25 deg down: light_cone narrow end is at y=5.0, flaring to y=0
+		pivot.rotation_degrees = Vector3(-65.0, 0.0, 0.0)
+		tower.add_child(pivot)
+		var cone := _spawn_kit_prop(pivot, "res://assets/ground_fx/fx_kit.glb", "light_cone", Vector3(0.0, -5.0, 0.0), 0.0, Vector3.ONE, 4, false)
+		_configure_fx_additive(cone, false)
+
+
 func _is_rock_clear_zone(x: float, z: float) -> bool:
 	# Keep walking/driving corridor (lander -> rover -> prospect site) clear
 	if x >= -25.0 and x <= 325.0 and absf(z) < 42.0:
@@ -1103,30 +1175,50 @@ func _build_surface_props_and_rocks() -> void:
 	props_root.name = "SurfacePropKit"
 	add_child(props_root)
 
-	# Lander LZ staging props
-	var lz_props := [
-		{"path": "res://assets/props/supply_crates.glb", "x": 8.5, "z": -5.5, "yaw": 28.0, "scl": Vector3(0.85, 0.85, 0.85), "sh": true},
-		{"path": "res://assets/props/o2_h2_tanks.glb", "x": -8.2, "z": -4.8, "yaw": -42.0, "scl": Vector3(0.95, 0.95, 0.95), "sh": true},
-		{"path": "res://assets/props/cable_spool.glb", "x": 5.8, "z": 6.4, "yaw": 65.0, "scl": Vector3(0.85, 0.85, 0.85), "sh": false},
-		{"path": "res://assets/props/light_mast.glb", "x": 11.2, "z": 3.5, "yaw": -125.0, "scl": Vector3(1.0, 1.0, 1.0), "sh": true},
+	# Lander LZ staging props (Pass 1 props_kit.glb + fx_kit.glb floodlight cones)
+	var kit_path := "res://assets/ground_fx/props_kit.glb"
+	var fx_path := "res://assets/ground_fx/fx_kit.glb"
+	var lz_kit := [
+		{"mesh": "crate_stack", "x": 8.5, "z": -5.5, "yaw": 28.0, "scl": Vector3.ONE, "sh": true},
+		{"mesh": "canister_o2", "x": -8.2, "z": -4.8, "yaw": -42.0, "scl": Vector3.ONE, "sh": true},
+		{"mesh": "canister_h2", "x": -7.5, "z": -4.6, "yaw": -25.0, "scl": Vector3.ONE, "sh": true},
+		{"mesh": "cable_spool", "x": 5.8, "z": 6.4, "yaw": 65.0, "scl": Vector3.ONE, "sh": false},
+		{"mesh": "floodlight_tower", "x": 11.2, "z": 3.5, "yaw": -125.0, "scl": Vector3.ONE, "sh": true, "cones": true},
 	]
-	# Prospect / mining work site props (near teaching hotspot (268, 18), clear of rover drive line)
-	lz_props.append_array([
-		{"path": "res://assets/props/mining_rig.glb", "x": 274.0, "z": 25.0, "yaw": -135.0, "scl": Vector3(1.15, 1.15, 1.15), "sh": true},
-		{"path": "res://assets/props/cable_spool.glb", "x": 270.0, "z": 28.5, "yaw": 18.0, "scl": Vector3(0.9, 0.9, 0.9), "sh": false},
-		{"path": "res://assets/props/light_mast.glb", "x": 278.0, "z": 21.0, "yaw": 140.0, "scl": Vector3(1.0, 1.0, 1.0), "sh": true},
+	# Prospect / mining work site: Pass 1 extractor_rig.glb + drill dust FX + props
+	var ext_pos := Vector3(274.0, sample_terrain_y(274.0, 25.0) - 0.03, 25.0)
+	var ext := _spawn_glb_prop(props_root, "res://assets/ground_fx/extractor_rig.glb", ext_pos, -135.0, Vector3.ONE, 4, true)
+	if ext:
+		var ds := _spawn_kit_prop(ext, fx_path, "dust_sheet", Vector3(0.0, 0.03, 0.35), 0.0, Vector3(0.65, 1.0, 0.65), 4, false)
+		_configure_fx_additive(ds, false)
+		var dp := _spawn_kit_prop(ext, fx_path, "dust_puff", Vector3(0.0, 0.15, 0.35), 0.0, Vector3(0.85, 0.85, 0.85), 4, false)
+		_configure_fx_additive(dp, true)
+	lz_kit.append_array([
+		{"mesh": "cable_spool", "x": 270.0, "z": 28.5, "yaw": 18.0, "scl": Vector3.ONE, "sh": false},
+		{"mesh": "floodlight_tower", "x": 278.0, "z": 21.0, "yaw": 140.0, "scl": Vector3.ONE, "sh": true, "cones": true},
 	])
 	# Reactor yard support props (around (-82, -195))
-	lz_props.append_array([
-		{"path": "res://assets/props/o2_h2_tanks.glb", "x": -71.0, "z": -188.0, "yaw": 20.0, "scl": Vector3(1.05, 1.05, 1.05), "sh": true},
-		{"path": "res://assets/props/supply_crates.glb", "x": -73.5, "z": -201.0, "yaw": -15.0, "scl": Vector3(0.95, 0.95, 0.95), "sh": true},
-		{"path": "res://assets/props/light_mast.glb", "x": -91.0, "z": -186.0, "yaw": 48.0, "scl": Vector3(1.0, 1.0, 1.0), "sh": true},
+	lz_kit.append_array([
+		{"mesh": "canister_o2", "x": -71.0, "z": -188.0, "yaw": 20.0, "scl": Vector3.ONE, "sh": true},
+		{"mesh": "canister_h2", "x": -70.3, "z": -187.8, "yaw": 10.0, "scl": Vector3.ONE, "sh": true},
+		{"mesh": "crate_stack", "x": -73.5, "z": -201.0, "yaw": -15.0, "scl": Vector3.ONE, "sh": true},
+		{"mesh": "floodlight_tower", "x": -91.0, "z": -186.0, "yaw": 48.0, "scl": Vector3.ONE, "sh": true, "cones": true},
 	])
-	for p in lz_props:
+	# Cargo depot beside cargo Starship (-265, -240): processor_depot.glb + canisters
+	var dep_pos := Vector3(-254.0, sample_terrain_y(-254.0, -236.0) - 0.03, -236.0)
+	_spawn_glb_prop(props_root, "res://assets/ground_fx/processor_depot.glb", dep_pos, -110.0, Vector3.ONE, 4, true)
+	lz_kit.append_array([
+		{"mesh": "canister_water", "x": -251.0, "z": -232.0, "yaw": 15.0, "scl": Vector3.ONE, "sh": true},
+		{"mesh": "canister_o2", "x": -250.3, "z": -231.8, "yaw": 5.0, "scl": Vector3.ONE, "sh": true},
+		{"mesh": "canister_h2", "x": -249.6, "z": -231.6, "yaw": -10.0, "scl": Vector3.ONE, "sh": true},
+	])
+	for p in lz_kit:
 		var px: float = p["x"]
 		var pz: float = p["z"]
 		var py: float = sample_terrain_y(px, pz) - 0.03
-		_spawn_glb_prop(props_root, p["path"], Vector3(px, py, pz), p["yaw"], p["scl"], 4, p["sh"])
+		var inst := _spawn_kit_prop(props_root, kit_path, p["mesh"], Vector3(px, py, pz), p["yaw"], p["scl"], 4, p["sh"])
+		if p.get("cones", false):
+			_attach_floodlight_cones(inst)
 
 	# Lunar rocks (4 Blender-modeled variants instanced via MultiMeshInstance3D, denser near rim)
 	var rock_paths := [
