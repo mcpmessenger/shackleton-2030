@@ -260,6 +260,13 @@ var rover_steer := 0.0
 var rover_headlights := false
 
 var power_pct := 100.0
+var _plugged_in := false
+var _power_depleted := false
+var _reactor_charge_pad_pos := Vector3.ZERO
+var _depot_battery_rack_pos := Vector3.ZERO
+var _charge_cable: MeshInstance3D = null
+var _battery_swap_timer := 0.0
+var _swap_unit_mesh: MeshInstance3D = null
 var dust_pct := 8.0
 var in_shadow := false
 var headlights_on := false
@@ -1048,6 +1055,23 @@ func _build_reactor_and_viper() -> void:
 	_reactor_yard.call("set_night_mode", false)
 	_set_layer_recursive(_reactor_yard, 4)
 
+	# Reactor charge pad + cable (Section H)
+	_reactor_charge_pad_pos = Vector3(-78.5, sample_terrain_y(-78.5, -195.0), -195.0)
+	var rpad := MeshInstance3D.new()
+	var rpm := CylinderMesh.new(); rpm.top_radius = 0.55; rpm.bottom_radius = 0.65; rpm.height = 0.12
+	var m_rpad := StandardMaterial3D.new(); m_rpad.albedo_color = Color(0.28, 0.30, 0.34); m_rpad.metallic = 0.6; m_rpad.roughness = 0.38
+	rpad.mesh = rpm; rpad.material_override = m_rpad; rpad.position = _reactor_charge_pad_pos + Vector3(0.0, 0.06, 0.0)
+	add_child(rpad)
+	var rpost := MeshInstance3D.new()
+	var rpm2 := CylinderMesh.new(); rpm2.top_radius = 0.08; rpm2.bottom_radius = 0.10; rpm2.height = 1.35
+	rpost.mesh = rpm2; rpost.material_override = m_rpad; rpost.position = _reactor_charge_pad_pos + Vector3(-0.45, 0.675, 0.0)
+	add_child(rpost)
+	_charge_cable = MeshInstance3D.new()
+	var ccm := CylinderMesh.new(); ccm.top_radius = 0.022; ccm.bottom_radius = 0.022; ccm.height = 1.0
+	var m_cab := StandardMaterial3D.new(); m_cab.albedo_color = Color(0.14, 0.15, 0.18); m_cab.roughness = 0.6
+	_charge_cable.mesh = ccm; _charge_cable.material_override = m_cab; _charge_cable.visible = false
+	add_child(_charge_cable)
+
 	_viper_rover = VIPER_ROVER_SCENE.instantiate() as Node3D
 	_viper_rover.name = "ViperRover"
 	var vp := Vector3(198.0, sample_terrain_y(198.0, 18.0), 18.0)
@@ -1226,6 +1250,25 @@ func _build_surface_props_and_rocks() -> void:
 	var dep_pos := Vector3(-254.0, sample_terrain_y(-254.0, -236.0) - 0.03, -236.0)
 	_depot_node = _spawn_glb_prop(props_root, "res://assets/ground_fx/processor_depot.glb", dep_pos, -110.0, Vector3.ONE, 4, true)
 	_depot_cradle_pos = dep_pos + Vector3(0.0, 0.85, 0.0)
+	# Depot battery swap rack (Section H)
+	_depot_battery_rack_pos = Vector3(-251.5, sample_terrain_y(-251.5, -238.5), -238.5)
+	var brack := Node3D.new()
+	brack.name = "DepotBatteryRack"
+	brack.position = _depot_battery_rack_pos
+	add_child(brack)
+	var m_rack := StandardMaterial3D.new(); m_rack.albedo_color = Color(0.26, 0.28, 0.32); m_rack.metallic = 0.7; m_rack.roughness = 0.35
+	var m_cell := StandardMaterial3D.new(); m_cell.albedo_color = Color(0.76, 0.78, 0.82); m_cell.metallic = 0.5; m_cell.roughness = 0.3
+	var rframe := MeshInstance3D.new(); var rfm := BoxMesh.new(); rfm.size = Vector3(1.1, 1.25, 0.42)
+	rframe.mesh = rfm; rframe.material_override = m_rack; rframe.position = Vector3(0.0, 0.625, 0.0)
+	brack.add_child(rframe)
+	for ci in range(3):
+		var cell := MeshInstance3D.new(); var cm := BoxMesh.new(); cm.size = Vector3(0.24, 0.34, 0.28)
+		cell.mesh = cm; cell.material_override = m_cell; cell.position = Vector3(-0.32 + float(ci) * 0.32, 0.72, 0.14)
+		brack.add_child(cell)
+	_swap_unit_mesh = MeshInstance3D.new()
+	var swm := BoxMesh.new(); swm.size = Vector3(0.24, 0.34, 0.24)
+	_swap_unit_mesh.mesh = swm; _swap_unit_mesh.material_override = m_cell; _swap_unit_mesh.visible = false
+	add_child(_swap_unit_mesh)
 	lz_kit.append_array([
 		{"mesh": "canister_water", "x": -251.0, "z": -232.0, "yaw": 15.0, "scl": Vector3.ONE, "sh": true, "can_group": true},
 		{"mesh": "canister_o2", "x": -250.3, "z": -231.8, "yaw": 5.0, "scl": Vector3.ONE, "sh": true},
@@ -2669,7 +2712,14 @@ func respawn_at_airlock(reason: String = "manual", announce: bool = true) -> voi
 	_look.set_angles(PI, -0.05)
 	look_yaw = _look.yaw
 	look_pitch = _look.pitch
-	power_pct = 100.0
+	if reason == "power_depleted" or _power_depleted:
+		power_pct = 50.0
+		_power_depleted = false
+	else:
+		power_pct = 100.0
+	_plugged_in = false
+	if _charge_cable:
+		_charge_cable.visible = false
 	jetpack_propellant = 100.0
 	_airborne = false
 	_hop_vel_y = 0.0
@@ -4140,6 +4190,16 @@ func _sync_companion_in_rover() -> void:
 func _register_interact_points() -> void:
 	_interact.clear_points()
 	_interact.register_point(
+		"reactor_charge", "PLUG IN — REACTOR CHARGE", _reactor_charge_pad_pos, 3.2,
+		func() -> bool: return mode == Mode.WALKING and not _on_airlock_deck and player_pos.distance_to(_reactor_charge_pad_pos) <= 3.2,
+		func() -> void: _toggle_reactor_charge()
+	)
+	_interact.register_point(
+		"depot_battery_swap", "SWAP BATTERY UNIT", _depot_battery_rack_pos, 3.2,
+		func() -> bool: return mode == Mode.WALKING and not _on_airlock_deck and player_pos.distance_to(_depot_battery_rack_pos) <= 3.2,
+		func() -> void: _start_battery_swap()
+	)
+	_interact.register_point(
 		"float_hatch_down", "CLIMB DOWN — DECK 1 BERTHS", Vector3(0.0, FLOAT_CABIN_Y, 1.10), 2.4,
 		func() -> bool: return mode == Mode.WALKING and _on_airlock_deck and _player_deck == 0 and not _is_belted and _flight_stage == FlightStage.LANDED and _can_activate_hatch("float_floor"),
 		func() -> void:
@@ -5071,6 +5131,8 @@ func _tick_walking(dt: float) -> void:
 		return
 
 	var move_in := _gather_move_input() + _script_walk
+	if _power_depleted:
+		move_in = Vector2.ZERO
 	if _player_deck == 0 and _is_belted:
 		if move_in.length() > 0.15:
 			_show_refusal_hint("SEATBELT FASTENED — UNBUCKLE TO MOVE")
@@ -5400,7 +5462,7 @@ func _tick_walking(dt: float) -> void:
 func _tick_driving(dt: float) -> void:
 	if not _active_terminal_id.is_empty() and _active_terminal_id != "map":
 		return
-	var drv := _gather_move_input() + _script_drive
+	var drv := Vector2.ZERO if _power_depleted else (_gather_move_input() + _script_drive)
 	var throt := clampf(-drv.y, -1.0, 1.0)
 	var steer := clampf(drv.x, -1.0, 1.0)
 
@@ -5555,15 +5617,90 @@ func _gather_move_input(manual_only: bool = false) -> Vector2:
 	return Vector2.ZERO
 
 
+func _toggle_reactor_charge() -> void:
+	if _on_airlock_deck or mode != Mode.WALKING or player_pos.distance_to(_reactor_charge_pad_pos) > 3.5:
+		_show_refusal_hint("STEP TO REACTOR CHARGE PAD")
+		return
+	_plugged_in = not _plugged_in
+	if _charge_cable:
+		_charge_cable.visible = _plugged_in
+	if _audio:
+		_audio.play_action()
+	print("[POWER] REACTOR_PLUG plugged=%s power=%.1f" % [str(_plugged_in), power_pct])
+	_refresh_hud(true)
+
+
+func _start_battery_swap() -> void:
+	if _on_airlock_deck or mode != Mode.WALKING or player_pos.distance_to(_depot_battery_rack_pos) > 3.5:
+		_show_refusal_hint("STEP TO BATTERY RACK")
+		return
+	if _battery_swap_timer > 0.0:
+		return
+	_battery_swap_timer = 1.10
+	if _robot:
+		_robot.play_pickup_anim(0.55)
+	if _swap_unit_mesh:
+		_swap_unit_mesh.visible = true
+		_swap_unit_mesh.position = player_pos + Vector3(0.0, 1.05, 0.0)
+	if _audio:
+		_audio.play_action()
+	print("[POWER] BATTERY_SWAP_START power=%.1f" % power_pct)
+	_refresh_hud(true)
+
+
 func _tick_suit_and_shadow(dt: float) -> void:
 	var near_ship := (player_pos.distance_to(Vector3(0.0, player_pos.y, 0.0)) <= SHIP_REFILL_RADIUS)
 	if _hls_cargo != null:
 		near_ship = near_ship or (player_pos.distance_to(Vector3(_hls_cargo.position.x, player_pos.y, _hls_cargo.position.z)) <= SHIP_REFILL_RADIUS)
+	if _plugged_in:
+		if _on_airlock_deck or mode != Mode.WALKING or player_pos.distance_to(_reactor_charge_pad_pos) > 3.5:
+			_plugged_in = false
+			if _charge_cable:
+				_charge_cable.visible = false
+			print("[POWER] REACTOR_UNPLUG reason=moved_away")
+		else:
+			power_pct = minf(100.0, power_pct + 4.0 * dt)
+			_power_depleted = false
+			if _charge_cable:
+				var p_a := _reactor_charge_pad_pos + Vector3(-0.45, 1.05, 0.0)
+				var p_b := player_pos + Vector3(0.0, 1.05, 0.0)
+				_charge_cable.visible = true
+				_charge_cable.position = (p_a + p_b) * 0.5
+				var diff := p_b - p_a
+				var dist_c := maxf(diff.length(), 0.05)
+				_charge_cable.scale = Vector3(1.0, dist_c, 1.0)
+				_charge_cable.look_at_from_position(_charge_cable.position, p_b, Vector3.UP)
+				_charge_cable.rotate_object_local(Vector3.RIGHT, PI * 0.5)
+	if _battery_swap_timer > 0.0:
+		_battery_swap_timer = maxf(0.0, _battery_swap_timer - dt)
+		var u := 1.0 - (_battery_swap_timer / 1.10)
+		if _swap_unit_mesh:
+			var back_p := player_pos + Vector3(0.0, 1.10, 0.0)
+			var rack_p := _depot_battery_rack_pos + Vector3(0.0, 0.90, 0.0)
+			var arc_t := 1.0 - absf(u * 2.0 - 1.0)
+			_swap_unit_mesh.position = back_p.lerp(rack_p, arc_t) + Vector3(0.0, sin(u * PI) * 0.45, 0.0)
+		if _battery_swap_timer <= 0.0:
+			if _swap_unit_mesh:
+				_swap_unit_mesh.visible = false
+			if _robot:
+				_robot.play_setdown_anim(0.45)
+			power_pct = 100.0
+			_power_depleted = false
+			if _audio:
+				_audio.play_chime()
+			print("[POWER] BATTERY_SWAP_DONE power=100.0")
+			_refresh_hud(true)
 	if near_ship:
 		power_pct = minf(100.0, power_pct + POWER_REFILL_PER_SEC * dt)
-	elif mode != Mode.ELEVATOR:
+		_power_depleted = false
+	elif not _plugged_in and mode != Mode.ELEVATOR:
 		var p_drain := POWER_DRAIN_PER_SEC + (POWER_HEADLIGHT_EXTRA if headlights_on else 0.0)
 		power_pct = maxf(0.0, power_pct - p_drain * dt)
+		if power_pct <= 0.0 and not _on_airlock_deck and not _power_depleted:
+			_power_depleted = true
+			_plugged_in = false
+			print("[POWER] DEPLETED_STANDBY")
+			_refresh_hud(true)
 
 	if _frost_quad:
 		_frost_quad.visible = false
@@ -6365,6 +6502,12 @@ func handle_world_tap(ray_orig: Vector3, ray_dir: Vector3) -> bool:
 			var ddc := _ray_sphere_dist(ray_orig, ray_dir, _depot_cradle_pos, 1.4, max_dist)
 			if ddc < best_d:
 				best_d = ddc; best_kind = "deposit_depot"
+		var drp := _ray_sphere_dist(ray_orig, ray_dir, _reactor_charge_pad_pos + Vector3(0.0, 0.6, 0.0), 1.4, max_dist)
+		if drp < best_d:
+			best_d = drp; best_kind = "reactor_charge"
+		var dbr := _ray_sphere_dist(ray_orig, ray_dir, _depot_battery_rack_pos + Vector3(0.0, 0.7, 0.0), 1.4, max_dist)
+		if dbr < best_d:
+			best_d = dbr; best_kind = "depot_battery_swap"
 		if _hls_main and not _at_elev_bottom_arrival() and not _is_on_platform_footprint(player_pos) and Time.get_ticks_msec() >= _elev_step_until_ms:
 			var dmh := _ray_sphere_dist(ray_orig, ray_dir, _hls_main.to_global(Vector3(0.0, 1.8, 4.4)), 1.6, 10.0)
 			if dmh < best_d:
@@ -6455,6 +6598,10 @@ func handle_world_tap(ray_orig: Vector3, ray_dir: Vector3) -> bool:
 		_board_starship(_hls_main)
 	elif best_kind == "deposit_depot":
 		_registry.execute("deposit_depot")
+	elif best_kind == "reactor_charge":
+		_toggle_reactor_charge()
+	elif best_kind == "depot_battery_swap":
+		_start_battery_swap()
 	elif best_kind == "call_top":
 		if elev_y >= ELEVATOR_TOP_Y - 0.8 or elev_dir > 0:
 			print("[ELEV] REFUSED ctrl=call_top reason=busy")
@@ -6678,8 +6825,10 @@ func _refresh_hud(_force: bool) -> void:
 		# 2. Clock chip (top-right)
 		var st_word := "NOMINAL"
 		var st_state := "nominal"
-		if power_pct < 25.0:
-			st_word = "LOW PWR"; st_state = "warning"
+		if _power_depleted or power_pct <= 0.0:
+			st_word = "POWER DEPLETED"; st_state = "warning"
+		elif power_pct <= 20.0:
+			st_word = "LOW POWER"; st_state = "warning"
 		elif dust_pct > 85.0:
 			st_word = "DUST HIGH"; st_state = "warning"
 		elif power_pct < 40.0 or dust_pct > 60.0:
@@ -6703,7 +6852,9 @@ func _refresh_hud(_force: bool) -> void:
 
 		# 4. PromptPill (single contextual prompt)
 		var ctx := _interact.resolve_active(player_pos)
-		if _hopper_armed:
+		if _power_depleted:
+			_visor_state.show_prompt("warning", "POWER DEPLETED — RESPAWN TO STARSHIP")
+		elif _hopper_armed:
 			_visor_state.show_prompt("hop", "HOPPER ARMED — CLICK TERRAIN TO HOP")
 		elif not _refusal_hint.is_empty() and _refusal_timer > 0.0:
 			_visor_state.show_prompt("gear", _refusal_hint)
@@ -6743,7 +6894,10 @@ func _refresh_hud(_force: bool) -> void:
 					_visor_state.show_prompt("radar", "%s — %d M" % [g_lbl, roundi(g_best)])
 					ghost_hit = true
 			if not ghost_hit:
-				_visor_state.clear_prompt()
+				if power_pct <= 20.0 and not _power_depleted and not _on_airlock_deck:
+					_visor_state.show_prompt("warning", "LOW POWER — %.0f%%" % power_pct)
+				else:
+					_visor_state.clear_prompt()
 
 		# 5. ChipRail (consistent standard set SCAN·LAMP·RADIO·MAP·MENU in all phases; max 7 chips)
 		var std_scan := {"id": "toggle_scanner", "icon": "radar", "label": "SCAN", "state": "active" if scanner_active else "idle"}
@@ -6785,6 +6939,8 @@ func _refresh_hud(_force: bool) -> void:
 			]
 		if _is_belted and _on_airlock_deck and _player_deck == 0:
 			chips.push_front({"id": "unbuckle_seatbelt", "icon": "exit", "label": "UNBUCKLE", "state": "primary"})
+		if _power_depleted:
+			chips = [{"id": "reset_airlock", "icon": "door", "label": "RESPAWN", "state": "primary"}]
 		_visor_state.set_chips(chips)
 
 		if not _active_terminal_id.is_empty() and _active_terminal_id != "map":
