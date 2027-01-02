@@ -54,7 +54,7 @@ class _MapCanvas extends Control:
 	var last_selected_info: Dictionary = {}
 
 	func _init() -> void:
-		custom_minimum_size = Vector2(1512, 490)
+		custom_minimum_size = Vector2(1512, 414)
 		size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		size_flags_vertical = Control.SIZE_EXPAND_FILL
 		mouse_filter = MOUSE_FILTER_IGNORE
@@ -467,7 +467,7 @@ func _init() -> void:
 	_panel_style.content_margin_top = 16
 	_panel_style.content_margin_bottom = 16
 	add_theme_stylebox_override("panel", _panel_style)
-	custom_minimum_size = Vector2(1552, 640)
+	custom_minimum_size = Vector2(1552, 564)
 
 	_vb = VBoxContainer.new()
 	_vb.add_theme_constant_override("separation", 10)
@@ -643,7 +643,7 @@ func set_compact_mode(compact: bool, target_size: Vector2 = Vector2(640, 400)) -
 		_vb.add_theme_constant_override("separation", 0 if compact else 10)
 	custom_minimum_size = target_size
 	size = target_size
-	_canvas.custom_minimum_size = target_size if compact else Vector2(1512, 490)
+	_canvas.custom_minimum_size = target_size if compact else Vector2(1512, 414)
 	if compact:
 		_canvas.size = target_size
 		if _vb:

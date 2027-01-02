@@ -71,8 +71,8 @@ def main():
         # (b) Size check
         pos = parse_vec(get_prop(mcp, map_path, "position"))
         sz = parse_vec(get_prop(mcp, map_path, "size"))
-        assert pos[0] == 24.0 and pos[1] == 104.0, f"Unexpected pos: {pos}"
-        assert sz[0] >= 1552.0 and sz[1] >= 640.0, f"Unexpected size: {sz}"
+        assert pos[0] == 24.0 and pos[1] == 184.0, f"Unexpected pos: {pos}"
+        assert sz[0] >= 1552.0 and sz[1] >= 564.0, f"Unexpected size: {sz}"
         step("I3.b size", True, f"pos={pos}, size={sz}")
 
         click_hud_ctrl(mcp, "__back")

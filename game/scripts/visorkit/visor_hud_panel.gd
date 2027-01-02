@@ -91,7 +91,7 @@ func build() -> void:
 
 	map_panel = VisorMapPanel.new()
 	map_panel.name = "SuitMapPanel"
-	map_panel.position = Vector2(24, 104)
+	map_panel.position = Vector2(24, 184)
 	map_panel.close_map()
 	root.add_child(map_panel)
 
