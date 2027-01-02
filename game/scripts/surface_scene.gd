@@ -231,6 +231,10 @@ var _stops: Array[Dictionary] = []
 var _completed_stops: Dictionary = {}
 var _flag_group: Node3D
 var _deploy_pkg: Node3D
+var _deploy_mast_pivot: Node3D = null
+var _deploy_anim_stage := ""
+var _deploy_anim_t := 0.0
+var _deploy_base_pos := Vector3.ZERO
 var _shadow_beacons: Array[MeshInstance3D] = []
 
 # Live state
@@ -2352,18 +2356,32 @@ func _build_eva_stops_and_routes() -> void:
 	cloth.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_flag_group.add_child(cloth)
 
-	# Hidden Deployed Instrument Package (revealed on DEPLOY)
+	# Hidden Deployed Instrument Package (real Ground & FX model, revealed via carry -> setdown -> setup)
 	_deploy_pkg = Node3D.new()
 	_deploy_pkg.name = "InstrumentPackage"
 	var dp := Vector3(-28.0, sample_terrain_y(-28.0, -182.0), -182.0)
+	_deploy_base_pos = dp
 	_deploy_pkg.position = dp
 	_deploy_pkg.visible = false
 	add_child(_deploy_pkg)
-	var pkg := MeshInstance3D.new()
-	var pk := BoxMesh.new(); pk.size = Vector3(0.85, 0.55, 0.65)
-	pkg.mesh = pk; pkg.material_override = m_bcn; pkg.position = Vector3(0.0, 0.28, 0.0)
-	pkg.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_deploy_pkg.add_child(pkg)
+	var eq_rig := _spawn_glb_prop(_deploy_pkg, "res://assets/ground_fx/extractor_rig.glb", Vector3.ZERO, 22.0, Vector3(0.34, 0.34, 0.34), 4, true)
+	if eq_rig == null:
+		eq_rig = _spawn_kit_prop(_deploy_pkg, "res://assets/ground_fx/props_kit.glb", "crate_stack", Vector3.ZERO, 22.0, Vector3(0.75, 0.75, 0.75), 4, true)
+	_deploy_mast_pivot = Node3D.new()
+	_deploy_mast_pivot.name = "DeployMastPivot"
+	_deploy_mast_pivot.position = Vector3(0.0, 0.85, 0.0)
+	_deploy_mast_pivot.rotation_degrees = Vector3(-85.0, 0.0, 0.0)
+	_deploy_pkg.add_child(_deploy_mast_pivot)
+	var mast_bar := MeshInstance3D.new()
+	var mbm := CylinderMesh.new(); mbm.top_radius = 0.025; mbm.bottom_radius = 0.03; mbm.height = 0.75
+	var m_mono := StandardMaterial3D.new(); m_mono.albedo_color = Color(0.72, 0.74, 0.78); m_mono.metallic = 0.65; m_mono.roughness = 0.35
+	mast_bar.mesh = mbm; mast_bar.material_override = m_mono; mast_bar.position = Vector3(0.0, 0.375, 0.0)
+	_deploy_mast_pivot.add_child(mast_bar)
+	var sensor_panel := MeshInstance3D.new()
+	var spm := BoxMesh.new(); spm.size = Vector3(0.55, 0.03, 0.35)
+	var m_panel := StandardMaterial3D.new(); m_panel.albedo_color = Color(0.20, 0.22, 0.26); m_panel.metallic = 0.4; m_panel.roughness = 0.4
+	sensor_panel.mesh = spm; sensor_panel.material_override = m_panel; sensor_panel.position = Vector3(0.0, 0.74, 0.0)
+	_deploy_mast_pivot.add_child(sensor_panel)
 
 
 func _build_orion_pass() -> void:
@@ -4326,10 +4344,61 @@ func _complete_stop(s: Dictionary) -> void:
 	elif kind == "traverse":
 		print("[EVA] TRAVERSE_STOP id=%s" % sid)
 	elif kind == "deploy":
-		if _deploy_pkg:
-			_deploy_pkg.visible = true
+		_start_deploy_sequence()
 		print("[EVA] DEPLOY id=%s" % sid)
 	_say("stop_" + sid, str(s["line"]))
+
+
+func _start_deploy_sequence() -> void:
+	if not _deploy_pkg:
+		return
+	_deploy_anim_stage = "carrying"
+	_deploy_anim_t = 0.0
+	_deploy_pkg.visible = true
+	_deploy_pkg.scale = Vector3(0.6, 0.6, 0.6)
+	_deploy_pkg.position = _deploy_base_pos + Vector3(0.0, 0.85, 0.0)
+	if _deploy_mast_pivot:
+		_deploy_mast_pivot.rotation_degrees = Vector3(-85.0, 0.0, 0.0)
+	if _robot:
+		_robot.set_carry_pose(true)
+	print("[DEPLOY] STAGE=carrying")
+
+
+func _tick_deploy_seq(dt: float) -> void:
+	if _deploy_anim_stage.is_empty() or _deploy_anim_stage == "done" or not _deploy_pkg:
+		return
+	_deploy_anim_t += dt
+	if _deploy_anim_stage == "carrying":
+		if _deploy_anim_t >= 0.55:
+			_deploy_anim_stage = "setdown"
+			_deploy_anim_t = 0.0
+			if _robot:
+				_robot.play_setdown_anim(0.55)
+				_robot.set_carry_pose(false)
+			print("[DEPLOY] STAGE=setdown")
+	elif _deploy_anim_stage == "setdown":
+		var u := clampf(_deploy_anim_t / 0.55, 0.0, 1.0)
+		var sm := u * u * (3.0 - 2.0 * u)
+		_deploy_pkg.position = _deploy_base_pos + Vector3(0.0, lerpf(0.85, 0.0, sm), 0.0)
+		var sc := lerpf(0.6, 1.0, sm)
+		_deploy_pkg.scale = Vector3(sc, sc, sc)
+		if u >= 1.0:
+			_deploy_anim_stage = "setup"
+			_deploy_anim_t = 0.0
+			if _audio:
+				_audio.play_action()
+			print("[DEPLOY] STAGE=setup")
+	elif _deploy_anim_stage == "setup":
+		var u := clampf(_deploy_anim_t / 1.10, 0.0, 1.0)
+		var sm := u * u * (3.0 - 2.0 * u)
+		_deploy_pkg.position = _deploy_base_pos + Vector3(0.0, lerpf(0.0, -0.04, sm), 0.0)
+		if _deploy_mast_pivot:
+			_deploy_mast_pivot.rotation_degrees = Vector3(lerpf(-85.0, 0.0, sm), 0.0, 0.0)
+		if u >= 1.0:
+			_deploy_anim_stage = "done"
+			if _audio:
+				_audio.play_chime()
+			print("[DEPLOY] STAGE=done")
 
 
 func _input(event: InputEvent) -> void:
@@ -4496,6 +4565,7 @@ func _process(delta: float) -> void:
 	_tick_flight(dt)
 	_tick_kowalski_voice()
 	_tick_companion(dt)
+	_tick_deploy_seq(dt)
 	_sync_audio_flags()
 
 	# Contract 1: One shared look resolver in every mode (float, descent, Deck 1, Deck 2, airlock, elevator, EVA walk, rover)
